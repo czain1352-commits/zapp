@@ -1,0 +1,22 @@
+[
+  { "kind": "truth", "prompt": "What is the most embarrassing song you secretly love?" },
+  { "kind": "truth", "prompt": "Who in this room would survive the longest on a deserted island, and why?" },
+  { "kind": "truth", "prompt": "What is the funniest text you accidentally sent to the wrong person?" },
+  { "kind": "truth", "prompt": "What hobby did you try once and immediately quit?" },
+  { "kind": "truth", "prompt": "What is one unpopular food opinion you stand by 100%?" },
+  { "kind": "truth", "prompt": "Which movie made you laugh harder than any other?" },
+  { "kind": "truth", "prompt": "What is the weirdest midnight snack you have ever made?" },
+  { "kind": "truth", "prompt": "If you could swap lives with anyone in this group for a day, who would it be?" },
+  { "kind": "truth", "prompt": "What was your childhood dream job?" },
+  { "kind": "truth", "prompt": "What is a harmless white lie you told recently?" },
+  { "kind": "dare", "prompt": "Speak in a dramatic movie trailer voice until the next round ends." },
+  { "kind": "dare", "prompt": "Send a random compliment in the room chat to the player above you." },
+  { "kind": "dare", "prompt": "Type your next chat message using only emojis." },
+  { "kind": "dare", "prompt": "Hum the chorus of a famous pop song while on the voice call (or describe it without naming it)." },
+  { "kind": "dare", "prompt": "Rename your bio for 10 minutes to 'Official Snack Inspector'." },
+  { "kind": "dare", "prompt": "Make up a 2-line rap about the last thing you ate." },
+  { "kind": "dare", "prompt": "Do your best impression of a sports commentator describing someone making tea." },
+  { "kind": "dare", "prompt": "Share the last photo you saved or describe your phone lock screen in detail." },
+  { "kind": "dare", "prompt": "End every sentence in chat for the next 3 minutes with 'over and out'." },
+  { "kind": "dare", "prompt": "Challenge another player to a 10-second staring contest or tongue twister." }
+]

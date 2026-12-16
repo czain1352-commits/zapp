@@ -1,0 +1,6 @@
+{
+  "name": "Zapp",
+  "description": "Zapp is a messenger and hangout app for groups of friends with real-time chat, WebRTC voice calls, multiplayer mini-games, and weekly leaderboards.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

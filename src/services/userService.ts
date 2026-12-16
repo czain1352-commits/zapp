@@ -1,0 +1,222 @@
+import {
+  collection,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  where,
+  writeBatch,
+  Unsubscribe,
+} from 'firebase/firestore';
+import { COLLECTIONS, AVATAR_PRESETS } from '../core/constants';
+import { db, handleFirestoreError, OperationType } from '../core/firebase';
+import { isValidUsernameFormat, normalizeUsername } from '../core/utils';
+import { AppUser } from '../models/types';
+
+export async function isUsernameAvailable(rawUsername: string): Promise<boolean> {
+  const username = normalizeUsername(rawUsername);
+  if (!isValidUsernameFormat(username)) return false;
+  const path = `${COLLECTIONS.USERNAMES}/${username}`;
+  try {
+    const snap = await getDoc(doc(db, COLLECTIONS.USERNAMES, username));
+    return !snap.exists();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function getUserProfile(uid: string): Promise<AppUser | null> {
+  const path = `${COLLECTIONS.USERS}/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, COLLECTIONS.USERS, uid));
+    if (!snap.exists()) return null;
+    return snap.data() as AppUser;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function getUserEmail(uid: string): Promise<string> {
+  const path = `${COLLECTIONS.USERS}/${uid}/${COLLECTIONS.PRIVATE}/account`;
+  try {
+    const snap = await getDoc(doc(db, COLLECTIONS.USERS, uid, COLLECTIONS.PRIVATE, 'account'));
+    if (!snap.exists()) return '';
+    return String(snap.data().email || '');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribeUserProfile(
+  uid: string,
+  onData: (user: AppUser | null) => void,
+): Unsubscribe {
+  const path = `${COLLECTIONS.USERS}/${uid}`;
+  return onSnapshot(
+    doc(db, COLLECTIONS.USERS, uid),
+    (snap) => {
+      onData(snap.exists() ? (snap.data() as AppUser) : null);
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, path),
+  );
+}
+
+export async function createUserProfile(params: {
+  uid: string;
+  email: string;
+  displayName: string;
+  username: string;
+  bio?: string;
+  photoUrl?: string;
+}): Promise<AppUser> {
+  const username = normalizeUsername(params.username);
+  if (!isValidUsernameFormat(username)) {
+    throw new Error('Username must be 3-30 lowercase letters, numbers, or underscores.');
+  }
+  const available = await isUsernameAvailable(username);
+  if (!available) {
+    throw new Error('That username is already taken.');
+  }
+
+  const displayName = params.displayName.trim().slice(0, 60);
+  if (!displayName) {
+    throw new Error('Display name is required.');
+  }
+
+  const bio = (params.bio || '').trim().slice(0, 200);
+  const photoUrl = params.photoUrl || AVATAR_PRESETS[0];
+
+  const batch = writeBatch(db);
+  const now = serverTimestamp();
+
+  batch.set(doc(db, COLLECTIONS.USERNAMES, username), {
+    uid: params.uid,
+    createdAt: now,
+  });
+
+  batch.set(doc(db, COLLECTIONS.USERS, params.uid), {
+    uid: params.uid,
+    displayName,
+    username,
+    bio,
+    photoUrl,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  batch.set(doc(db, COLLECTIONS.USERS, params.uid, COLLECTIONS.PRIVATE, 'account'), {
+    email: params.email.trim().slice(0, 254),
+    fcmToken: '',
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  try {
+    await batch.commit();
+    return {
+      uid: params.uid,
+      displayName,
+      username,
+      bio,
+      photoUrl,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${COLLECTIONS.USERS}/${params.uid}`);
+  }
+}
+
+export async function updateUserProfile(params: {
+  uid: string;
+  currentUsername: string;
+  displayName: string;
+  username: string;
+  bio: string;
+  photoUrl: string;
+}): Promise<void> {
+  const newUsername = normalizeUsername(params.username);
+  if (!isValidUsernameFormat(newUsername)) {
+    throw new Error('Username must be 3-30 lowercase letters, numbers, or underscores.');
+  }
+
+  const displayName = params.displayName.trim().slice(0, 60);
+  if (!displayName) {
+    throw new Error('Display name cannot be empty.');
+  }
+
+  const bio = params.bio.trim().slice(0, 200);
+  const photoUrl = params.photoUrl.slice(0, 150000);
+  const batch = writeBatch(db);
+  const now = serverTimestamp();
+
+  if (newUsername !== params.currentUsername) {
+    const available = await isUsernameAvailable(newUsername);
+    if (!available) {
+      throw new Error('That username is already taken.');
+    }
+    batch.delete(doc(db, COLLECTIONS.USERNAMES, params.currentUsername));
+    batch.set(doc(db, COLLECTIONS.USERNAMES, newUsername), {
+      uid: params.uid,
+      createdAt: now,
+    });
+  }
+
+  batch.update(doc(db, COLLECTIONS.USERS, params.uid), {
+    displayName,
+    username: newUsername,
+    bio,
+    photoUrl,
+    updatedAt: now,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${COLLECTIONS.USERS}/${params.uid}`);
+  }
+}
+
+export async function searchUsersByUsername(rawQuery: string, excludeUid: string): Promise<AppUser[]> {
+  const qText = normalizeUsername(rawQuery);
+  if (!qText) return [];
+  const path = COLLECTIONS.USERS;
+  try {
+    const q = query(
+      collection(db, COLLECTIONS.USERS),
+      where('username', '>=', qText),
+      where('username', '<=', `${qText}\uf8ff`),
+      limit(15),
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as AppUser)
+      .filter((u) => u.uid !== excludeUid);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchUsersMap(uids: string[]): Promise<Record<string, AppUser>> {
+  const unique = Array.from(new Set(uids.filter(Boolean)));
+  const result: Record<string, AppUser> = {};
+  if (unique.length === 0) return result;
+
+  // Firestore 'in' queries support up to 30 IDs per chunk
+  for (let i = 0; i < unique.length; i += 30) {
+    const chunk = unique.slice(i, i + 30);
+    const path = COLLECTIONS.USERS;
+    try {
+      const q = query(collection(db, COLLECTIONS.USERS), where(documentId(), 'in', chunk), limit(30));
+      const snap = await getDocs(q);
+      for (const d of snap.docs) {
+        result[d.id] = d.data() as AppUser;
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+  return result;
+}

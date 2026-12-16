@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public profile details for a Zapp user (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 30, "pattern": "^[a-z0-9_]+$" },
+        "bio": { "type": "string", "maxLength": 200 },
+        "photoUrl": { "type": "string", "maxLength": 150000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "username", "bio", "photoUrl", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private PII and device messaging token for a Zapp user.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 254 },
+        "fcmToken": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "fcmToken", "createdAt", "updatedAt"]
+    },
+    "UsernameClaim": {
+      "title": "UsernameClaim",
+      "description": "Maps a unique lowercase username to a user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "createdAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request between two users.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "status", "createdAt", "updatedAt"]
+    },
+    "FriendLink": {
+      "title": "FriendLink",
+      "description": "Accepted friendship reference stored under a user.",
+      "type": "object",
+      "properties": {
+        "friendUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "since": { "type": "string", "format": "date-time" }
+      },
+      "required": ["friendUid", "since"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "One-to-one chat thread metadata.",
+      "type": "object",
+      "properties": {
+        "members": { "type": "array" },
+        "lastMessage": { "type": "string", "maxLength": 1000 },
+        "lastTime": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["members", "lastMessage", "lastTime", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Chat or room message with reactions, seen status, and soft delete.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "maxLength": 2000 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "time": { "type": "string", "format": "date-time" },
+        "seenBy": { "type": "array" },
+        "reactions": { "type": "object" },
+        "deleted": { "type": "boolean" },
+        "isSystem": { "type": "boolean" }
+      },
+      "required": ["text", "senderUid", "time", "seenBy", "reactions", "deleted"]
+    },
+    "TypingStatus": {
+      "title": "TypingStatus",
+      "description": "Live typing indicator for a chat participant.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isTyping": { "type": "boolean" },
+        "time": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "isTyping", "time"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Group hangout room with admin and members.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "members": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "icon", "adminUid", "members", "createdAt", "updatedAt"]
+    },
+    "CallParticipant": {
+      "title": "CallParticipant",
+      "description": "Active voice call participant state in a room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "muted": { "type": "boolean" },
+        "speaking": { "type": "boolean" }
+      },
+      "required": ["uid", "joinedAt", "muted", "speaking"]
+    },
+    "WebRTCSignal": {
+      "title": "WebRTCSignal",
+      "description": "WebRTC SDP or ICE candidate signal between room members.",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["offer", "answer", "candidate"] },
+        "payload": { "type": "string", "minLength": 1, "maxLength": 16000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "toUid", "type", "payload", "createdAt"]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Synchronized multiplayer mini-game state inside a room.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["antakshari", "quiz", "truthdare"] },
+        "status": { "type": "string", "enum": ["lobby", "active", "finished"] },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "players": { "type": "array" },
+        "eliminated": { "type": "array" },
+        "currentTurnUid": { "type": "string", "maxLength": 128 },
+        "turnEndsAt": { "type": "number" },
+        "currentPrompt": { "type": "string", "maxLength": 500 },
+        "currentOptions": { "type": "array" },
+        "correctIndex": { "type": "number" },
+        "words": { "type": "array" },
+        "questionIndex": { "type": "number" },
+        "roundAnswers": { "type": "object" },
+        "scores": { "type": "object" },
+        "loserUid": { "type": "string", "maxLength": 128 },
+        "loserTask": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "status", "hostUid", "players", "eliminated", "currentTurnUid", "turnEndsAt", "currentPrompt", "currentOptions", "correctIndex", "words", "questionIndex", "roundAnswers", "scores", "loserUid", "loserTask", "createdAt", "updatedAt"]
+    },
+    "PlayerWeeklyScore": {
+      "title": "PlayerWeeklyScore",
+      "description": "Weekly leaderboard score stats for a player in a room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "points": { "type": "number" },
+        "laughReactionsReceived": { "type": "number" },
+        "messagesSent": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "points", "laughReactionsReceived", "messagesSent", "updatedAt"]
+    },
+    "WeeklySummary": {
+      "title": "WeeklySummary",
+      "description": "Weekly room summary highlighting champion, funniest, and most active member.",
+      "type": "object",
+      "properties": {
+        "weekId": { "type": "string", "minLength": 6, "maxLength": 16, "pattern": "^[0-9]{4}-W[0-9]{2}$" },
+        "championUid": { "type": "string", "maxLength": 128 },
+        "funniestUid": { "type": "string", "maxLength": 128 },
+        "mostActiveUid": { "type": "string", "maxLength": 128 },
+        "postedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["weekId", "championUid", "funniestUid", "mostActiveUid", "postedAt"]
+    },
+    "LoserTask": {
+      "title": "LoserTask",
+      "description": "Custom fun loser task added by a room member.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["text", "createdByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public profile directory for Zapp users."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only PII and FCM token."
+    },
+    "/users/{userId}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendLink" },
+      "description": "User's accepted friends subcollection."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameClaim" },
+      "description": "Unique username reservation index."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend request state between two users."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/Chat" },
+      "description": "One-to-one chat thread metadata."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "One-to-one chat messages."
+    },
+    "/chats/{chatId}/typing/{uid}": {
+      "schema": { "$ref": "#/entities/TypingStatus" },
+      "description": "Live typing indicator for one-to-one chat."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Hangout room metadata and membership."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/Message" },
+      "description": "Group hangout room messages."
+    },
+    "/rooms/{roomId}/call/{uid}": {
+      "schema": { "$ref": "#/entities/CallParticipant" },
+      "description": "Active voice call participants in a room."
+    },
+    "/rooms/{roomId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/WebRTCSignal" },
+      "description": "WebRTC peer signalling messages for voice calls."
+    },
+    "/rooms/{roomId}/games/{gameId}": {
+      "schema": { "$ref": "#/entities/GameSession" },
+      "description": "Mini-game session state inside a room."
+    },
+    "/rooms/{roomId}/scores/{weekId}/players/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerWeeklyScore" },
+      "description": "Weekly player score stats for a room."
+    },
+    "/rooms/{roomId}/weeklySummaries/{weekId}": {
+      "schema": { "$ref": "#/entities/WeeklySummary" },
+      "description": "Computed weekly summary per room."
+    },
+    "/rooms/{roomId}/loserTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/LoserTask" },
+      "description": "Custom loser tasks added by room members."
+    }
+  }
+}
