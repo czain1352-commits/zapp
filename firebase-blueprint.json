@@ -74,7 +74,7 @@
     },
     "Message": {
       "title": "Message",
-      "description": "Chat or room message with reactions, seen status, and soft delete.",
+      "description": "Chat or room message with reactions, seen status, soft delete, and optional call history metadata.",
       "type": "object",
       "properties": {
         "text": { "type": "string", "maxLength": 2000 },
@@ -83,7 +83,9 @@
         "seenBy": { "type": "array" },
         "reactions": { "type": "object" },
         "deleted": { "type": "boolean" },
-        "isSystem": { "type": "boolean" }
+        "isSystem": { "type": "boolean" },
+        "messageType": { "type": "string", "enum": ["text", "call"] },
+        "callMeta": { "type": "object" }
       },
       "required": ["text", "senderUid", "time", "seenBy", "reactions", "deleted"]
     },
@@ -114,19 +116,43 @@
     },
     "CallParticipant": {
       "title": "CallParticipant",
-      "description": "Active voice call participant state in a room.",
+      "description": "Active voice or video call participant state in a room.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "joinedAt": { "type": "string", "format": "date-time" },
         "muted": { "type": "boolean" },
-        "speaking": { "type": "boolean" }
+        "speaking": { "type": "boolean" },
+        "videoEnabled": { "type": "boolean" },
+        "callMode": { "type": "string", "enum": ["voice", "video"] }
       },
       "required": ["uid", "joinedAt", "muted", "speaking"]
     },
+    "DirectCall": {
+      "title": "DirectCall",
+      "description": "One-to-one voice or video call session between two chat friends.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "callerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "calleeUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "members": { "type": "array" },
+        "callType": { "type": "string", "enum": ["voice", "video"] },
+        "status": { "type": "string", "enum": ["ringing", "accepted", "connected", "declined", "missed", "busy", "ended", "failed"] },
+        "callerMuted": { "type": "boolean" },
+        "calleeMuted": { "type": "boolean" },
+        "callerVideo": { "type": "boolean" },
+        "calleeVideo": { "type": "boolean" },
+        "durationSec": { "type": "number" },
+        "endedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "callerUid", "calleeUid", "members", "callType", "status", "callerMuted", "calleeMuted", "callerVideo", "calleeVideo", "durationSec", "endedByUid", "createdAt", "updatedAt"]
+    },
     "WebRTCSignal": {
       "title": "WebRTCSignal",
-      "description": "WebRTC SDP or ICE candidate signal between room members.",
+      "description": "WebRTC SDP or ICE candidate signal between call participants.",
       "type": "object",
       "properties": {
         "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -199,6 +225,69 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["text", "createdByUid", "createdAt"]
+    },
+    "CallPrivacySettings": {
+      "title": "CallPrivacySettings",
+      "description": "Owner-private call authorization and network privacy preferences.",
+      "type": "object",
+      "properties": {
+        "callPrivacy": { "type": "string", "enum": ["everyone", "friends", "nobody"] },
+        "silenceUnknownCallers": { "type": "boolean" },
+        "relayOnlyIce": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callPrivacy", "silenceUnknownCallers", "relayOnlyIce", "updatedAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "User-owned blocklist entry denying calls, messages, and friend requests.",
+      "type": "object",
+      "properties": {
+        "blockedUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockedUid", "reason", "createdAt"]
+    },
+    "AbuseReport": {
+      "title": "AbuseReport",
+      "description": "Immutable abuse and call harassment report submitted by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contextType": { "type": "string", "enum": ["direct_call", "group_call", "chat", "profile"] },
+        "contextId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "enum": ["harassment", "spam_calls", "inappropriate_media", "impersonation", "other"] },
+        "details": { "type": "string", "maxLength": 500 },
+        "blockRequested": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["submitted"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "reportedUid", "contextType", "contextId", "reason", "details", "blockRequested", "status", "createdAt"]
+    },
+    "SharedWorldSession": {
+      "title": "SharedWorldSession",
+      "description": "Synchronized shared virtual environment state for an active 1-to-1 or group video call.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "environmentKind": { "type": "string", "enum": ["world3d", "replace", "animated"] },
+        "world3dId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "presetId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "world3dCamera": { "type": "object" },
+        "bgBrightness": { "type": "number" },
+        "naturalLighting": { "type": "number" },
+        "pendingInviteFromUid": { "type": "string", "maxLength": 128 },
+        "pendingInviteTargetUids": { "type": "array" },
+        "participantStates": { "type": "object" },
+        "revision": { "type": "number" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["status", "hostUid", "environmentKind", "world3dId", "presetId", "world3dCamera", "bgBrightness", "naturalLighting", "pendingInviteFromUid", "pendingInviteTargetUids", "participantStates", "revision", "updatedByUid", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -265,6 +354,34 @@
     "/rooms/{roomId}/loserTasks/{taskId}": {
       "schema": { "$ref": "#/entities/LoserTask" },
       "description": "Custom loser tasks added by room members."
+    },
+    "/rooms/{roomId}/sharedWorld/{sessionId}": {
+      "schema": { "$ref": "#/entities/SharedWorldSession" },
+      "description": "Synchronized shared virtual environment state for group video calls."
+    },
+    "/directCalls/{callId}": {
+      "schema": { "$ref": "#/entities/DirectCall" },
+      "description": "One-to-one voice and video call signaling and status between friends."
+    },
+    "/directCalls/{callId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/WebRTCSignal" },
+      "description": "WebRTC SDP and ICE signals for one-to-one direct calls."
+    },
+    "/directCalls/{callId}/sharedWorld/{sessionId}": {
+      "schema": { "$ref": "#/entities/SharedWorldSession" },
+      "description": "Synchronized shared virtual environment state for one-to-one direct video calls."
+    },
+    "/users/{userId}/privacy/{docId}": {
+      "schema": { "$ref": "#/entities/CallPrivacySettings" },
+      "description": "Owner-private call authorization and TURN relay settings."
+    },
+    "/users/{userId}/blocked/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Users blocked by userId from calling, messaging, or sending requests."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/AbuseReport" },
+      "description": "Immutable abuse and safety reports filed by users."
     }
   }
 }

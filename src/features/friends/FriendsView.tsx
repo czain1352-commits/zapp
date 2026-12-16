@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { Check, MessageSquare, Search, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import {
+  Ban,
+  Check,
+  MessageSquare,
+  Search,
+  ShieldAlert,
+  UserMinus,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { BlockReportModal } from '../../components/BlockReportModal';
 import { UserAvatar } from '../../components/UserAvatar';
 import { AppUser, FriendRequest } from '../../models/types';
 import {
@@ -8,6 +19,7 @@ import {
   removeFriend,
   sendFriendRequest,
 } from '../../services/friendService';
+import { unblockUser } from '../../services/safetyService';
 import { searchUsersByUsername } from '../../services/userService';
 
 export const FriendsView: React.FC<{
@@ -16,14 +28,24 @@ export const FriendsView: React.FC<{
   incomingRequests: FriendRequest[];
   outgoingRequests: FriendRequest[];
   usersMap: Record<string, AppUser>;
+  blockedUids?: Set<string>;
   onOpenChat: (friendUid: string) => void;
-}> = ({ currentUser, friends, incomingRequests, outgoingRequests, usersMap, onOpenChat }) => {
+}> = ({
+  currentUser,
+  friends,
+  incomingRequests,
+  outgoingRequests,
+  usersMap,
+  blockedUids,
+  onOpenChat,
+}) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<AppUser[]>([]);
   const [searching, setSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [activeTab, setActiveTab] = useState<'friends' | 'requests' | 'search'>('friends');
+  const [safetyTargetUid, setSafetyTargetUid] = useState<string | null>(null);
 
   const friendUidSet = new Set(friends.map((f) => f.uid));
   const outgoingUidSet = new Set(outgoingRequests.map((r) => r.toUid));
@@ -56,23 +78,23 @@ export const FriendsView: React.FC<{
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-6">
+    <div className="max-w-5xl mx-auto p-4 sm:p-6 pb-24 md:pb-8 space-y-6 zapp-enter">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Friends</h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-[var(--zapp-muted)]">
             {friends.length} friends · {incomingRequests.length} pending requests
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800/70 rounded-xl self-start">
+        <div className="zapp-surface inline-flex items-center gap-1 p-1 border rounded-xl self-start">
           <button
             type="button"
             onClick={() => setActiveTab('friends')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors ${
+            className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all active:scale-[0.97] ${
               activeTab === 'friends'
-                ? 'bg-white dark:bg-[#1C1928] text-violet-700 dark:text-violet-300 shadow-sm'
-                : 'text-slate-600 dark:text-slate-300'
+                ? 'zapp-btn-primary'
+                : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
             }`}
           >
             All Friends ({friends.length})
@@ -80,10 +102,10 @@ export const FriendsView: React.FC<{
           <button
             type="button"
             onClick={() => setActiveTab('requests')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors ${
+            className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all active:scale-[0.97] ${
               activeTab === 'requests'
-                ? 'bg-white dark:bg-[#1C1928] text-violet-700 dark:text-violet-300 shadow-sm'
-                : 'text-slate-600 dark:text-slate-300'
+                ? 'zapp-btn-primary'
+                : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
             }`}
           >
             Requests ({incomingRequests.length})
@@ -91,10 +113,10 @@ export const FriendsView: React.FC<{
           <button
             type="button"
             onClick={() => setActiveTab('search')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors ${
+            className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all active:scale-[0.97] ${
               activeTab === 'search'
-                ? 'bg-white dark:bg-[#1C1928] text-violet-700 dark:text-violet-300 shadow-sm'
-                : 'text-slate-600 dark:text-slate-300'
+                ? 'zapp-btn-primary'
+                : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
             }`}
           >
             Find by Username
@@ -103,40 +125,40 @@ export const FriendsView: React.FC<{
       </div>
 
       {feedback && (
-        <div className="text-sm px-4 py-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800">
+        <div className="zapp-card text-sm px-4 py-2.5 rounded-xl zapp-enter">
           {feedback}
         </div>
       )}
 
       {activeTab === 'search' && (
-        <div className="bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-5">
+        <div className="zapp-card rounded-2xl p-5 space-y-5">
           <form onSubmit={handleSearch} className="flex gap-2.5">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+              <Search className="w-4 h-4 text-[var(--zapp-muted)] absolute left-3.5 top-3.5" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search username (e.g. maya_p)"
-                className="w-full h-11 pl-10 pr-4 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                className="zapp-input w-full h-11 pl-10 pr-4 rounded-xl text-sm"
               />
             </div>
             <button
               type="submit"
               disabled={searching}
-              className="h-11 px-5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
+              className="zapp-btn-primary h-11 px-5 rounded-xl text-sm font-semibold whitespace-nowrap shrink-0"
             >
               {searching ? 'Searching...' : 'Search'}
             </button>
           </form>
 
           {hasSearched && searchResults.length === 0 && !searching && (
-            <p className="text-sm text-slate-500 dark:text-slate-400 py-4 text-center">
+            <p className="text-sm text-[var(--zapp-muted)] py-4 text-center">
               No Zapp users matched "{searchQuery}".
             </p>
           )}
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[var(--zapp-border)]">
             {searchResults.map((user) => {
               const isFriend = friendUidSet.has(user.uid);
               const isOutgoing = outgoingUidSet.has(user.uid);
@@ -148,39 +170,48 @@ export const FriendsView: React.FC<{
                     <UserAvatar photoUrl={user.photoUrl} name={user.displayName} size="md" />
                     <div className="min-w-0">
                       <p className="font-semibold text-sm truncate">{user.displayName}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-xs text-[var(--zapp-muted)] truncate">
                         @{user.username}{user.bio ? ` · ${user.bio}` : ''}
                       </p>
                     </div>
                   </div>
                   <div className="shrink-0">
-                    {isFriend ? (
+                    {blockedUids?.has(user.uid) ? (
+                      <button
+                        type="button"
+                        onClick={() => void unblockUser(currentUser.uid, user.uid)}
+                        className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 text-rose-400"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        Blocked · Unblock
+                      </button>
+                    ) : isFriend ? (
                       <button
                         type="button"
                         onClick={() => onOpenChat(user.uid)}
-                        className="h-10 px-4 rounded-xl bg-violet-50 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 text-xs font-semibold inline-flex items-center gap-1.5"
+                        className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                       >
-                        <MessageSquare className="w-3.5 h-3.5" />
+                        <MessageSquare className="w-3.5 h-3.5 zapp-icon-accent" />
                         Message
                       </button>
                     ) : incomingReq ? (
                       <button
                         type="button"
                         onClick={() => void acceptFriendRequest(incomingReq)}
-                        className="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                       >
                         <Check className="w-3.5 h-3.5" />
                         Accept
                       </button>
                     ) : isOutgoing ? (
-                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400 px-3">
+                      <span className="text-xs font-medium text-[var(--zapp-muted)] px-3">
                         Request sent
                       </span>
                     ) : (
                       <button
                         type="button"
                         onClick={() => void handleSendRequest(user.uid)}
-                        className="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         Add Friend
@@ -196,12 +227,12 @@ export const FriendsView: React.FC<{
 
       {activeTab === 'requests' && (
         <div className="grid gap-5 md:grid-cols-2">
-          <div className="bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+          <div className="zapp-card rounded-2xl p-5 space-y-4">
             <h2 className="text-base font-bold">Incoming Requests</h2>
             {incomingRequests.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">No pending incoming requests.</p>
+              <p className="text-sm text-[var(--zapp-muted)]">No pending incoming requests.</p>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-[var(--zapp-border)]">
                 {incomingRequests.map((req) => {
                   const sender = usersMap[req.fromUid];
                   return (
@@ -210,7 +241,7 @@ export const FriendsView: React.FC<{
                         <UserAvatar photoUrl={sender?.photoUrl} name={sender?.displayName || 'User'} size="sm" />
                         <div className="min-w-0">
                           <p className="text-sm font-semibold truncate">{sender?.displayName || 'Zapp User'}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          <p className="text-xs text-[var(--zapp-muted)] truncate">
                             @{sender?.username || req.fromUid.slice(0, 8)}
                           </p>
                         </div>
@@ -220,7 +251,7 @@ export const FriendsView: React.FC<{
                           type="button"
                           onClick={() => void acceptFriendRequest(req)}
                           aria-label="Accept request"
-                          className="min-h-[40px] px-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                          className="zapp-btn-primary min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1"
                         >
                           <Check className="w-3.5 h-3.5" />
                           Accept
@@ -229,7 +260,7 @@ export const FriendsView: React.FC<{
                           type="button"
                           onClick={() => void declineFriendRequest(req)}
                           aria-label="Decline request"
-                          className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
+                          className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -241,12 +272,12 @@ export const FriendsView: React.FC<{
             )}
           </div>
 
-          <div className="bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+          <div className="zapp-card rounded-2xl p-5 space-y-4">
             <h2 className="text-base font-bold">Sent Requests</h2>
             {outgoingRequests.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">No outgoing requests waiting.</p>
+              <p className="text-sm text-[var(--zapp-muted)]">No outgoing requests waiting.</p>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="divide-y divide-[var(--zapp-border)]">
                 {outgoingRequests.map((req) => {
                   const target = usersMap[req.toUid];
                   return (
@@ -255,7 +286,7 @@ export const FriendsView: React.FC<{
                         <UserAvatar photoUrl={target?.photoUrl} name={target?.displayName || 'User'} size="sm" />
                         <div className="min-w-0">
                           <p className="text-sm font-semibold truncate">{target?.displayName || 'Zapp User'}</p>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          <p className="text-xs text-[var(--zapp-muted)] truncate">
                             @{target?.username || req.toUid.slice(0, 8)} · Pending
                           </p>
                         </div>
@@ -263,7 +294,7 @@ export const FriendsView: React.FC<{
                       <button
                         type="button"
                         onClick={() => void declineFriendRequest(req)}
-                        className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-medium"
                       >
                         Cancel
                       </button>
@@ -277,33 +308,38 @@ export const FriendsView: React.FC<{
       )}
 
       {activeTab === 'friends' && (
-        <div className="bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 rounded-2xl p-5">
+        <div className="zapp-card rounded-2xl p-5">
           {friends.length === 0 ? (
             <div className="py-10 text-center space-y-3">
-              <Users className="w-10 h-10 text-violet-500 mx-auto" />
+              <div className="w-12 h-12 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
+                <Users className="w-6 h-6 zapp-icon-accent" />
+              </div>
               <div className="space-y-1">
                 <p className="font-semibold">No friends added yet</p>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p className="text-sm text-[var(--zapp-muted)]">
                   Search by username to connect and start chatting.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveTab('search')}
-                className="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold"
+                className="zapp-btn-primary h-10 px-4 rounded-xl text-sm font-semibold"
               >
                 Find Friends
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-[var(--zapp-border)]">
               {friends.map((friend) => (
-                <div key={friend.uid} className="py-3.5 flex items-center justify-between gap-4">
+                <div
+                  key={friend.uid}
+                  className="py-3.5 px-2 -mx-2 rounded-xl hover:bg-[var(--zapp-surface)] flex items-center justify-between gap-4 transition-colors"
+                >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <UserAvatar photoUrl={friend.photoUrl} name={friend.displayName} size="md" />
                     <div className="min-w-0">
                       <p className="font-semibold text-sm truncate">{friend.displayName}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-xs text-[var(--zapp-muted)] truncate">
                         @{friend.username}{friend.bio ? ` · ${friend.bio}` : ''}
                       </p>
                     </div>
@@ -312,16 +348,25 @@ export const FriendsView: React.FC<{
                     <button
                       type="button"
                       onClick={() => onOpenChat(friend.uid)}
-                      className="min-h-[40px] px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                      className="zapp-btn-primary min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                     >
                       <MessageSquare className="w-3.5 h-3.5" />
                       Chat
                     </button>
                     <button
                       type="button"
+                      title="Block or report user"
+                      aria-label="Block or report user"
+                      onClick={() => setSafetyTargetUid(friend.uid)}
+                      className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl text-[var(--zapp-muted)] hover:text-rose-500 flex items-center justify-center"
+                    >
+                      <ShieldAlert className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
                       title="Remove friend"
                       onClick={() => void removeFriend(currentUser.uid, friend.uid)}
-                      className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:border-rose-300 flex items-center justify-center transition-colors"
+                      className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl text-[var(--zapp-muted)] hover:text-rose-500 flex items-center justify-center"
                     >
                       <UserMinus className="w-4 h-4" />
                     </button>
@@ -331,6 +376,29 @@ export const FriendsView: React.FC<{
             </div>
           )}
         </div>
+      )}
+
+      {safetyTargetUid && (
+        <BlockReportModal
+          myUid={currentUser.uid}
+          targetUid={safetyTargetUid}
+          targetUser={usersMap[safetyTargetUid]}
+          contextType="profile"
+          contextId={safetyTargetUid}
+          isAlreadyBlocked={Boolean(blockedUids?.has(safetyTargetUid))}
+          onClose={() => setSafetyTargetUid(null)}
+          onCompleted={(res) => {
+            if (res.blocked || res.reported) {
+              setFeedback(
+                res.blocked && res.reported
+                  ? 'Report submitted and user blocked.'
+                  : res.blocked
+                    ? 'User blocked.'
+                    : 'Report submitted.',
+              );
+            }
+          }}
+        />
       )}
     </div>
   );

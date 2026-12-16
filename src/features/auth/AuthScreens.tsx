@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
 import { ArrowRight, Check, Loader2, Moon, Sun, X, Zap } from 'lucide-react';
+import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { AVATAR_PRESETS } from '../../core/constants';
 import { isValidUsernameFormat, normalizeUsername } from '../../core/utils';
 import {
@@ -139,60 +140,101 @@ export const AuthScreens: React.FC<{
   };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[#F8F7FB] dark:bg-[#0B0A10] text-[#14111E] dark:text-[#F4F2FA]">
+    <div className="min-h-screen relative flex flex-col lg:flex-row bg-[var(--zapp-bg)] text-[var(--zapp-text)] overflow-hidden">
       {/* Left Brand Panel */}
-      <div className="lg:w-[46%] bg-[#171226] text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-violet-600 flex items-center justify-center">
+      <div
+        className="lg:w-[46%] text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden"
+        style={{
+          background:
+            'linear-gradient(135deg, var(--zapp-bg) 0%, var(--zapp-card) 48%, var(--zapp-primary) 100%)',
+        }}
+      >
+        {/* Subtle ambient gradient lighting */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-28 -right-24 w-96 h-96 rounded-full blur-3xl zapp-glow-drift"
+          style={{ background: 'rgba(var(--zapp-glow-rgb), 0.34)' }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-32 -left-24 w-80 h-80 rounded-full blur-3xl"
+          style={{ background: 'rgba(var(--zapp-secondary-rgb), 0.24)' }}
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none zapp-float absolute top-[24%] right-[18%] w-1.5 h-1.5 rounded-full bg-white/60"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none zapp-float absolute bottom-[28%] left-[18%] w-2 h-2 rounded-full bg-white/40"
+          style={{ animationDelay: '3s' }}
+        />
+
+        <div className="relative z-10 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center"
+              style={{
+                background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+                boxShadow: '0 8px 24px -6px rgba(var(--zapp-glow-rgb), 0.65)',
+              }}
+            >
               <Zap className="w-5 h-5 text-white fill-white" />
             </div>
             <span className="text-2xl font-extrabold tracking-tight font-display">Zapp</span>
           </div>
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label="Toggle color theme"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center transition-colors"
-          >
-            {darkMode ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-          </button>
+          <div className="flex items-center gap-2">
+            <PWAInstallButton variant="compact" />
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label="Toggle color theme"
+              className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 flex items-center justify-center transition-all active:scale-95"
+            >
+              {darkMode ? <Sun className="w-5 h-5 text-white" /> : <Moon className="w-5 h-5 text-white" />}
+            </button>
+          </div>
         </div>
 
-        <div className="my-12 lg:my-0 max-w-md space-y-5">
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.12] [text-wrap:balance]">
+        <div className="relative z-10 my-12 lg:my-0 max-w-md space-y-5 zapp-enter">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.1] [text-wrap:balance]">
             Hang out, talk live, and play with your crew.
           </h1>
-          <p className="text-base text-slate-300 leading-relaxed">
+          <p className="text-base text-white/80 leading-relaxed">
             Real-time 1-to-1 chats, persistent room voice calls, Antakshari, Quiz, Truth or Dare, and weekly room leaderboards in one place.
           </p>
-          <div className="pt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-violet-300 font-medium">
+          <div className="pt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-white/90 font-medium">
             <span>Direct & Group Chat</span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className="opacity-60">·</span>
             <span>WebRTC Voice Rooms</span>
-            <span aria-hidden="true">·</span>
+            <span aria-hidden="true" className="opacity-60">·</span>
             <span>Weekly Champions</span>
           </div>
         </div>
 
-        <p className="text-xs text-slate-400">
+        <p className="relative z-10 text-xs text-white/65">
           Zapp · Built for close friend circles
         </p>
       </div>
 
       {/* Right Auth / Onboarding Card */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
-        <div className="w-full max-w-md bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 space-y-6">
+      <div className="relative flex-1 flex items-center justify-center p-6 sm:p-10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-16 right-12 w-72 h-72 rounded-full blur-3xl"
+          style={{ background: 'rgba(var(--zapp-glow-rgb), 0.16)' }}
+        />
+        <div className="relative z-10 w-full max-w-md zapp-card zapp-card-featured backdrop-blur-xl rounded-3xl p-6 sm:p-8 space-y-6 zapp-enter">
           {needsOnboarding && firebaseUser ? (
             <form onSubmit={handleOnboardingSubmit} className="space-y-5">
               <div className="space-y-1">
                 <h2 className="text-2xl font-bold tracking-tight">Finish your Zapp profile</h2>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p className="text-sm text-[var(--zapp-muted)]">
                   Choose a unique username so friends can find and invite you.
                 </p>
               </div>
 
-              <div className="flex items-center gap-4">
+              <div className="zapp-surface flex items-center gap-4 p-3.5 rounded-2xl border">
                 <UserAvatar photoUrl={photoUrl} name={displayName || 'Z'} size="lg" />
                 <div className="flex flex-wrap gap-2">
                   {AVATAR_PRESETS.map((preset) => (
@@ -200,8 +242,10 @@ export const AuthScreens: React.FC<{
                       key={preset}
                       type="button"
                       onClick={() => setPhotoUrl(preset)}
-                      className={`p-0.5 rounded-full border-2 transition-colors ${
-                        photoUrl === preset ? 'border-violet-600' : 'border-transparent'
+                      className={`p-0.5 rounded-full border-2 transition-all active:scale-95 ${
+                        photoUrl === preset
+                          ? 'border-[var(--zapp-primary)] scale-105'
+                          : 'border-transparent hover:border-[var(--zapp-accent)]'
                       }`}
                     >
                       <UserAvatar photoUrl={preset} name={displayName || 'Z'} size="xs" />
@@ -219,7 +263,7 @@ export const AuthScreens: React.FC<{
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Maya Patel"
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                  className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm"
                 />
               </div>
 
@@ -232,17 +276,17 @@ export const AuthScreens: React.FC<{
                     value={username}
                     onChange={(e) => setUsername(normalizeUsername(e.target.value))}
                     placeholder="maya_p"
-                    className="w-full h-11 px-3.5 pr-10 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                    className="zapp-input w-full h-11 px-3.5 pr-10 rounded-xl text-sm"
                   />
                   <div className="absolute right-3 top-3">
-                    {usernameStatus === 'checking' && <Loader2 className="w-5 h-5 animate-spin text-slate-400" />}
-                    {usernameStatus === 'free' && <Check className="w-5 h-5 text-emerald-600" />}
+                    {usernameStatus === 'checking' && <Loader2 className="w-5 h-5 animate-spin text-[var(--zapp-muted)]" />}
+                    {usernameStatus === 'free' && <Check className="w-5 h-5 text-emerald-500" />}
                     {(usernameStatus === 'taken' || usernameStatus === 'invalid') && (
                       <X className="w-5 h-5 text-rose-500" />
                     )}
                   </div>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[var(--zapp-muted)]">
                   {usernameStatus === 'free' && 'Username is available.'}
                   {usernameStatus === 'taken' && 'That username is already taken.'}
                   {usernameStatus === 'invalid' && 'Use 3-30 lowercase letters, numbers, or underscores.'}
@@ -258,12 +302,12 @@ export const AuthScreens: React.FC<{
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
                   placeholder="Always down for late-night quiz rounds"
-                  className="w-full h-11 px-3.5 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                  className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm"
                 />
               </div>
 
               {error && (
-                <p className="text-sm text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 rounded-xl">
+                <p className="text-sm text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 px-3.5 py-2.5 rounded-xl">
                   {error}
                 </p>
               )}
@@ -272,14 +316,14 @@ export const AuthScreens: React.FC<{
                 <button
                   type="button"
                   onClick={() => void logoutUser()}
-                  className="h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                  className="zapp-btn-secondary h-11 px-4 rounded-xl text-sm font-medium"
                 >
                   Switch account
                 </button>
                 <button
                   type="submit"
                   disabled={loading || usernameStatus === 'taken' || usernameStatus === 'invalid'}
-                  className="flex-1 h-11 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="zapp-btn-primary flex-1 h-11 px-4 rounded-xl disabled:opacity-50 text-sm font-semibold inline-flex items-center justify-center gap-2"
                 >
                   {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Enter Zapp'}
                   <ArrowRight className="w-4 h-4" />
@@ -295,7 +339,7 @@ export const AuthScreens: React.FC<{
                     {mode === 'signup' && 'Create your Zapp account'}
                     {mode === 'reset' && 'Reset your password'}
                   </h2>
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-sm text-[var(--zapp-muted)] mt-0.5">
                     {mode === 'login' && 'Welcome back to your hangout rooms.'}
                     {mode === 'signup' && 'Pick a handle and invite your friends.'}
                     {mode === 'reset' && 'We will send a recovery link to your inbox.'}
@@ -308,16 +352,16 @@ export const AuthScreens: React.FC<{
                 type="button"
                 disabled={loading}
                 onClick={() => void handleGoogleSignIn()}
-                className="w-full h-11 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors"
+                className="zapp-btn-primary w-full h-11 px-4 rounded-xl disabled:opacity-50 text-sm font-semibold flex items-center justify-center gap-2.5"
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 Continue with Google
               </button>
 
-              <div className="flex items-center gap-3 text-xs text-slate-400">
-                <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+              <div className="flex items-center gap-3 text-xs text-[var(--zapp-muted)]">
+                <div className="flex-1 h-px bg-[var(--zapp-border)]" />
                 <span>or use email</span>
-                <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
+                <div className="flex-1 h-px bg-[var(--zapp-border)]" />
               </div>
 
               <form onSubmit={handleAuthSubmit} className="space-y-4">
@@ -332,7 +376,7 @@ export const AuthScreens: React.FC<{
                         value={displayName}
                         onChange={(e) => setDisplayName(e.target.value)}
                         placeholder="Alex Rivera"
-                        className="w-full h-11 px-3.5 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                        className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm"
                       />
                     </div>
                     <div className="space-y-1">
@@ -343,7 +387,7 @@ export const AuthScreens: React.FC<{
                         value={username}
                         onChange={(e) => setUsername(normalizeUsername(e.target.value))}
                         placeholder="alex_r"
-                        className="w-full h-11 px-3.5 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                        className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm"
                       />
                     </div>
                   </>
@@ -357,7 +401,7 @@ export const AuthScreens: React.FC<{
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full h-11 px-3.5 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                    className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm"
                   />
                 </div>
 
@@ -371,19 +415,19 @@ export const AuthScreens: React.FC<{
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="At least 6 characters"
-                      className="w-full h-11 px-3.5 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                      className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm"
                     />
                   </div>
                 )}
 
                 {error && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 rounded-xl leading-relaxed">
+                  <p className="text-xs text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 px-3.5 py-2.5 rounded-xl leading-relaxed">
                     {error}
                   </p>
                 )}
 
                 {notice && (
-                  <p className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 px-3.5 py-2.5 rounded-xl">
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 px-3.5 py-2.5 rounded-xl">
                     {notice}
                   </p>
                 )}
@@ -391,7 +435,7 @@ export const AuthScreens: React.FC<{
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-11 px-4 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white text-sm font-semibold transition-colors"
+                  className="zapp-btn-secondary w-full h-11 px-4 rounded-xl text-sm font-semibold"
                 >
                   {mode === 'login' && 'Sign in with email'}
                   {mode === 'signup' && 'Create account'}
@@ -399,7 +443,7 @@ export const AuthScreens: React.FC<{
                 </button>
               </form>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--zapp-muted)] pt-1">
                 {mode === 'login' ? (
                   <>
                     <button
@@ -409,7 +453,7 @@ export const AuthScreens: React.FC<{
                         setError('');
                         setNotice('');
                       }}
-                      className="hover:text-violet-600 dark:hover:text-violet-400 font-medium"
+                      className="hover:text-[var(--zapp-text)] font-semibold transition-colors"
                     >
                       Create an account
                     </button>
@@ -420,7 +464,7 @@ export const AuthScreens: React.FC<{
                         setError('');
                         setNotice('');
                       }}
-                      className="hover:text-violet-600 dark:hover:text-violet-400"
+                      className="hover:text-[var(--zapp-text)] transition-colors"
                     >
                       Forgot password?
                     </button>
@@ -433,7 +477,7 @@ export const AuthScreens: React.FC<{
                       setError('');
                       setNotice('');
                     }}
-                    className="hover:text-violet-600 dark:hover:text-violet-400 font-medium"
+                    className="hover:text-[var(--zapp-text)] font-semibold transition-colors"
                   >
                     Back to sign in
                   </button>

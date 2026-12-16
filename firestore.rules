@@ -38,6 +38,35 @@ service cloud.firestore {
       return a < b ? a + '_' + b : b + '_' + a;
     }
 
+    function isBlocked(ownerUid, otherUid) {
+      return exists(/databases/$(database)/documents/users/$(ownerUid)/blocked/$(otherUid));
+    }
+
+    function isBlockedEither(uidA, uidB) {
+      return isBlocked(uidA, uidB) || isBlocked(uidB, uidA);
+    }
+
+    function isAcceptedFriend(calleeUid, callerUid) {
+      return exists(/databases/$(database)/documents/users/$(calleeUid)/friends/$(callerUid));
+    }
+
+    function calleeAllowsCall(calleeUid, callerUid) {
+      return (
+        (!exists(/databases/$(database)/documents/users/$(calleeUid)/privacy/call)
+          && isAcceptedFriend(calleeUid, callerUid))
+        || (
+          exists(/databases/$(database)/documents/users/$(calleeUid)/privacy/call)
+          && (
+            get(/databases/$(database)/documents/users/$(calleeUid)/privacy/call).data.callPrivacy == 'everyone'
+            || (
+              get(/databases/$(database)/documents/users/$(calleeUid)/privacy/call).data.callPrivacy == 'friends'
+              && isAcceptedFriend(calleeUid, callerUid)
+            )
+          )
+        )
+      );
+    }
+
     // -------------------------------------------------------------------------
     // Entity Validation Blueprints
     // -------------------------------------------------------------------------
@@ -60,6 +89,44 @@ service cloud.firestore {
         && data.fcmToken is string && data.fcmToken.size() <= 512
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidCallPrivacy(data) {
+      return data.keys().hasAll(['callPrivacy', 'silenceUnknownCallers', 'relayOnlyIce', 'updatedAt'])
+        && data.keys().hasOnly(['callPrivacy', 'silenceUnknownCallers', 'relayOnlyIce', 'updatedAt'])
+        && data.callPrivacy in ['everyone', 'friends', 'nobody']
+        && data.silenceUnknownCallers is bool
+        && data.relayOnlyIce is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBlockedUser(data, blockedUid) {
+      return data.keys().hasAll(['blockedUid', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['blockedUid', 'reason', 'createdAt'])
+        && data.blockedUid is string && data.blockedUid == blockedUid && isValidId(data.blockedUid)
+        && data.reason is string && data.reason.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAbuseReport(data) {
+      return data.keys().hasAll([
+          'reporterUid', 'reportedUid', 'contextType', 'contextId',
+          'reason', 'details', 'blockRequested', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterUid', 'reportedUid', 'contextType', 'contextId',
+          'reason', 'details', 'blockRequested', 'status', 'createdAt'
+        ])
+        && data.reporterUid is string && isValidId(data.reporterUid)
+        && data.reportedUid is string && isValidId(data.reportedUid)
+        && data.reporterUid != data.reportedUid
+        && data.contextType in ['direct_call', 'group_call', 'chat', 'profile']
+        && data.contextId is string && data.contextId.size() <= 128
+        && data.reason in ['harassment', 'spam_calls', 'inappropriate_media', 'impersonation', 'other']
+        && data.details is string && data.details.size() <= 500
+        && data.blockRequested is bool
+        && data.status == 'submitted'
+        && data.createdAt is timestamp;
     }
 
     function isValidUsernameClaim(data) {
@@ -100,9 +167,20 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidCallMeta(meta) {
+      return meta is map
+        && meta.keys().hasAll(['callType', 'status', 'durationSec', 'callerUid', 'calleeUid'])
+        && meta.keys().hasOnly(['callType', 'status', 'durationSec', 'callerUid', 'calleeUid'])
+        && meta.callType in ['voice', 'video']
+        && meta.status in ['completed', 'missed', 'declined', 'busy', 'failed']
+        && meta.durationSec is int && meta.durationSec >= 0 && meta.durationSec <= 86400
+        && meta.callerUid is string && isValidId(meta.callerUid)
+        && meta.calleeUid is string && isValidId(meta.calleeUid);
+    }
+
     function isValidMessage(data, maxSeen) {
       return data.keys().hasAll(['text', 'senderUid', 'time', 'seenBy', 'reactions', 'deleted'])
-        && data.keys().hasOnly(['text', 'senderUid', 'time', 'seenBy', 'reactions', 'deleted', 'isSystem'])
+        && data.keys().hasOnly(['text', 'senderUid', 'time', 'seenBy', 'reactions', 'deleted', 'isSystem', 'messageType', 'callMeta'])
         && data.text is string && data.text.size() <= 2000
         && data.senderUid is string && isValidId(data.senderUid)
         && data.time is timestamp
@@ -110,7 +188,9 @@ service cloud.firestore {
         && (data.seenBy.size() == 0 || data.seenBy[0] is string)
         && data.reactions is map && data.reactions.size() <= 50
         && data.deleted is bool
-        && (!data.keys().hasAny(['isSystem']) || data.isSystem is bool);
+        && (!data.keys().hasAny(['isSystem']) || data.isSystem is bool)
+        && (!data.keys().hasAny(['messageType']) || data.messageType in ['text', 'call'])
+        && (!data.keys().hasAny(['callMeta']) || isValidCallMeta(data.callMeta));
     }
 
     function isValidTyping(data, uid) {
@@ -136,11 +216,46 @@ service cloud.firestore {
 
     function isValidCallParticipant(data, uid) {
       return data.keys().hasAll(['uid', 'joinedAt', 'muted', 'speaking'])
-        && data.keys().hasOnly(['uid', 'joinedAt', 'muted', 'speaking'])
+        && data.keys().hasOnly(['uid', 'joinedAt', 'muted', 'speaking', 'videoEnabled', 'callMode'])
         && data.uid is string && data.uid == uid && isValidId(data.uid)
         && data.joinedAt is timestamp
         && data.muted is bool
-        && data.speaking is bool;
+        && data.speaking is bool
+        && (!data.keys().hasAny(['videoEnabled']) || data.videoEnabled is bool)
+        && (!data.keys().hasAny(['callMode']) || data.callMode in ['voice', 'video']);
+    }
+
+    function isValidDirectCall(data) {
+      return data.keys().hasAll([
+          'chatId', 'callerUid', 'calleeUid', 'members', 'callType', 'status',
+          'callerMuted', 'calleeMuted', 'callerVideo', 'calleeVideo',
+          'durationSec', 'endedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'chatId', 'callerUid', 'calleeUid', 'members', 'callType', 'status',
+          'callerMuted', 'calleeMuted', 'callerVideo', 'calleeVideo',
+          'durationSec', 'endedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.chatId is string && isValidId(data.chatId)
+        && data.callerUid is string && isValidId(data.callerUid)
+        && data.calleeUid is string && isValidId(data.calleeUid)
+        && data.callerUid != data.calleeUid
+        && data.chatId == sortedPairId(data.callerUid, data.calleeUid)
+        && data.members is list && data.members.size() == 2
+        && data.members[0] is string && isValidId(data.members[0])
+        && data.members[1] is string && isValidId(data.members[1])
+        && data.callerUid in data.members
+        && data.calleeUid in data.members
+        && data.callType in ['voice', 'video']
+        && data.status in ['ringing', 'accepted', 'connected', 'declined', 'missed', 'busy', 'ended', 'failed']
+        && data.callerMuted is bool
+        && data.calleeMuted is bool
+        && data.callerVideo is bool
+        && data.calleeVideo is bool
+        && data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.endedByUid is string && data.endedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidSignal(data) {
@@ -218,6 +333,46 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidWorld3dCamera(cam) {
+      return cam is map
+        && cam.keys().hasAll(['yaw', 'pitch', 'zoom'])
+        && cam.keys().hasOnly(['yaw', 'pitch', 'zoom'])
+        && (cam.yaw is int || cam.yaw is float) && cam.yaw >= -180 && cam.yaw <= 180
+        && (cam.pitch is int || cam.pitch is float) && cam.pitch >= -14 && cam.pitch <= 38
+        && (cam.zoom is int || cam.zoom is float) && cam.zoom >= 0.7 && cam.zoom <= 1.65;
+    }
+
+    function isValidSharedWorldSession(data) {
+      return data.keys().hasAll([
+          'status', 'hostUid', 'environmentKind', 'world3dId', 'presetId',
+          'world3dCamera', 'bgBrightness', 'naturalLighting',
+          'pendingInviteFromUid', 'pendingInviteTargetUids', 'participantStates',
+          'revision', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'status', 'hostUid', 'environmentKind', 'world3dId', 'presetId',
+          'world3dCamera', 'bgBrightness', 'naturalLighting',
+          'pendingInviteFromUid', 'pendingInviteTargetUids', 'participantStates',
+          'revision', 'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.status in ['active', 'ended']
+        && data.hostUid is string && isValidId(data.hostUid)
+        && data.environmentKind in ['world3d', 'replace', 'animated']
+        && data.world3dId is string && isValidId(data.world3dId) && data.world3dId.size() <= 64
+        && data.presetId is string && isValidId(data.presetId) && data.presetId.size() <= 64
+        && isValidWorld3dCamera(data.world3dCamera)
+        && data.bgBrightness is int && data.bgBrightness >= 50 && data.bgBrightness <= 150
+        && data.naturalLighting is int && data.naturalLighting >= 0 && data.naturalLighting <= 100
+        && data.pendingInviteFromUid is string && data.pendingInviteFromUid.size() <= 128
+        && data.pendingInviteTargetUids is list && data.pendingInviteTargetUids.size() <= 20
+        && (data.pendingInviteTargetUids.size() == 0 || data.pendingInviteTargetUids[0] is string)
+        && data.participantStates is map && data.participantStates.size() <= 20
+        && data.revision is int && data.revision >= 1 && data.revision <= 1000000
+        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Relational Master Gate Helpers
     // -------------------------------------------------------------------------
@@ -225,6 +380,12 @@ service cloud.firestore {
       return isSignedIn()
         && exists(/databases/$(database)/documents/chats/$(chatId))
         && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+    }
+
+    function isDirectCallMember(callId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/directCalls/$(callId))
+        && request.auth.uid in get(/databases/$(database)/documents/directCalls/$(callId)).data.members;
     }
 
     function isRoomMember(roomId) {
@@ -239,12 +400,21 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/rooms/$(roomId)).data.adminUid == request.auth.uid;
     }
 
+    function isNotBlockedByRoomAdmin(roomId) {
+      return !isBlocked(
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.adminUid,
+        request.auth.uid
+      );
+    }
+
     // -------------------------------------------------------------------------
     // Collection Rules
     // -------------------------------------------------------------------------
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
-      allow list: if isSignedIn() && existing().uid is string && existing().username is string;
+      allow list: if isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 20;
       allow create: if isOwner(userId) && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().createdAt == request.time
@@ -271,13 +441,34 @@ service cloud.firestore {
         allow list, delete: if false;
       }
 
+      match /privacy/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'call';
+        allow create, update: if isOwner(userId) && isValidId(userId) && docId == 'call'
+          && isValidCallPrivacy(incoming())
+          && incoming().updatedAt == request.time;
+        allow list, delete: if false;
+      }
+
+      match /blocked/{blockedUid} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(blockedUid);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(blockedUid)
+          && blockedUid != userId
+          && isValidBlockedUser(incoming(), blockedUid)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(blockedUid));
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(blockedUid);
+      }
+
       match /friends/{friendUid} {
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(friendUid);
-        allow list: if isOwner(userId) && isValidId(userId) && existing().friendUid is string;
+        allow list: if isOwner(userId) && isValidId(userId);
         allow create: if isSignedIn() && isValidId(userId) && isValidId(friendUid)
           && isValidFriendLink(incoming(), friendUid)
           && incoming().since == request.time
           && (request.auth.uid == userId || request.auth.uid == friendUid)
+          && !isBlockedEither(userId, friendUid)
           && exists(/databases/$(database)/documents/users/$(friendUid))
           && getAfter(/databases/$(database)/documents/friendRequests/$(sortedPairId(userId, friendUid))).data.status == 'accepted';
         allow update: if false;
@@ -311,6 +502,7 @@ service cloud.firestore {
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
+        && !isBlockedEither(incoming().fromUid, incoming().toUid)
         && exists(/databases/$(database)/documents/users/$(incoming().toUid));
       allow update: if isSignedIn() && isValidId(requestId)
         && isValidFriendRequest(incoming())
@@ -318,8 +510,8 @@ service cloud.firestore {
         && incoming().toUid == existing().toUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && !isBlockedEither(existing().fromUid, existing().toUid)
         && (
-          // Action: Accept or decline a pending request
           (existing().status == 'pending'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
             && (
@@ -327,7 +519,6 @@ service cloud.firestore {
               || (request.auth.uid == existing().fromUid && incoming().status == 'declined')
             ))
           ||
-          // Action: Re-send a previously declined request
           (existing().status == 'declined'
             && incoming().status == 'pending'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
@@ -345,11 +536,13 @@ service cloud.firestore {
         && isValidChat(incoming())
         && chatId == sortedPairId(incoming().members[0], incoming().members[1])
         && request.auth.uid in incoming().members
+        && !isBlockedEither(incoming().members[0], incoming().members[1])
         && incoming().lastTime == request.time
         && incoming().createdAt == request.time;
       allow update: if isSignedIn() && isValidId(chatId)
         && isValidChat(incoming())
         && request.auth.uid in existing().members
+        && !isBlockedEither(existing().members[0], existing().members[1])
         && incoming().members == existing().members
         && incoming().createdAt == existing().createdAt
         && incoming().lastTime == request.time
@@ -361,6 +554,10 @@ service cloud.firestore {
         allow list: if isSignedIn() && isValidId(chatId) && isChatMember(chatId);
         allow create: if isSignedIn() && isValidId(chatId) && isValidId(messageId)
           && isChatMember(chatId)
+          && !isBlockedEither(
+            get(/databases/$(database)/documents/chats/$(chatId)).data.members[0],
+            get(/databases/$(database)/documents/chats/$(chatId)).data.members[1]
+          )
           && isValidMessage(incoming(), 2)
           && incoming().senderUid == request.auth.uid
           && incoming().deleted == false
@@ -389,6 +586,135 @@ service cloud.firestore {
           && isChatMember(chatId)
           && isValidTyping(incoming(), uid)
           && incoming().time == request.time;
+        allow delete: if false;
+      }
+    }
+
+    match /directCalls/{callId} {
+      allow get: if isSignedIn() && isValidId(callId)
+        && (resource == null || request.auth.uid in existing().members);
+      allow list: if isSignedIn() && request.auth.uid in existing().members;
+      allow create: if isSignedIn() && isValidId(callId)
+        && isValidDirectCall(incoming())
+        && incoming().callerUid == request.auth.uid
+        && incoming().status == 'ringing'
+        && incoming().durationSec == 0
+        && incoming().endedByUid == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isChatMember(incoming().chatId)
+        && !isBlockedEither(incoming().callerUid, incoming().calleeUid)
+        && calleeAllowsCall(incoming().calleeUid, incoming().callerUid);
+      allow update: if isSignedIn() && isValidId(callId)
+        && isValidDirectCall(incoming())
+        && request.auth.uid in existing().members
+        && !(existing().status in ['declined', 'missed', 'busy', 'ended', 'failed'])
+        && incoming().chatId == existing().chatId
+        && incoming().callerUid == existing().callerUid
+        && incoming().calleeUid == existing().calleeUid
+        && incoming().members == existing().members
+        && incoming().callType == existing().callType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          !(incoming().status in ['accepted', 'declined', 'busy'])
+          || existing().status != 'ringing'
+          || request.auth.uid == existing().calleeUid
+        )
+        && (
+          !incoming().diff(existing()).affectedKeys().hasAny(['callerMuted', 'callerVideo'])
+          || request.auth.uid == existing().callerUid
+        )
+        && (
+          !incoming().diff(existing()).affectedKeys().hasAny(['calleeMuted', 'calleeVideo'])
+          || request.auth.uid == existing().calleeUid
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'callerMuted', 'calleeMuted', 'callerVideo', 'calleeVideo',
+          'durationSec', 'endedByUid', 'updatedAt'
+        ]);
+      allow delete: if isSignedIn() && isValidId(callId)
+        && request.auth.uid in existing().members;
+
+      match /signals/{signalId} {
+        allow get: if isSignedIn() && isValidId(callId) && isValidId(signalId)
+          && isDirectCallMember(callId)
+          && (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
+        allow list: if isSignedIn() && isValidId(callId)
+          && isDirectCallMember(callId)
+          && (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(callId) && isValidId(signalId)
+          && isDirectCallMember(callId)
+          && !isBlockedEither(
+            get(/databases/$(database)/documents/directCalls/$(callId)).data.callerUid,
+            get(/databases/$(database)/documents/directCalls/$(callId)).data.calleeUid
+          )
+          && isValidSignal(incoming())
+          && incoming().fromUid == request.auth.uid
+          && incoming().toUid != request.auth.uid
+          && incoming().toUid in get(/databases/$(database)/documents/directCalls/$(callId)).data.members
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(callId) && isValidId(signalId)
+          && isDirectCallMember(callId)
+          && (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
+      }
+
+      match /sharedWorld/{sessionId} {
+        allow get: if isSignedIn() && isValidId(callId) && sessionId == 'session'
+          && isDirectCallMember(callId);
+        allow list: if false;
+        allow create: if isSignedIn() && isValidId(callId) && sessionId == 'session'
+          && isValidSharedWorldSession(incoming())
+          && incoming().status == 'active'
+          && incoming().hostUid == request.auth.uid
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isDirectCallMember(callId)
+          && !isBlockedEither(
+            get(/databases/$(database)/documents/directCalls/$(callId)).data.callerUid,
+            get(/databases/$(database)/documents/directCalls/$(callId)).data.calleeUid
+          );
+        allow update: if isSignedIn() && isValidId(callId) && sessionId == 'session'
+          && isValidSharedWorldSession(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedByUid == request.auth.uid
+          && isDirectCallMember(callId)
+          && !isBlockedEither(
+            get(/databases/$(database)/documents/directCalls/$(callId)).data.callerUid,
+            get(/databases/$(database)/documents/directCalls/$(callId)).data.calleeUid
+          )
+          && (
+            (existing().status == 'ended'
+              && incoming().status == 'active'
+              && incoming().hostUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'hostUid', 'environmentKind', 'world3dId', 'presetId',
+                'world3dCamera', 'bgBrightness', 'naturalLighting',
+                'pendingInviteFromUid', 'pendingInviteTargetUids', 'participantStates',
+                'revision', 'updatedByUid', 'updatedAt'
+              ]))
+            ||
+            (existing().status == 'active'
+              && incoming().status == 'active'
+              && incoming().hostUid == existing().hostUid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'environmentKind', 'world3dId', 'presetId',
+                'world3dCamera', 'bgBrightness', 'naturalLighting',
+                'pendingInviteFromUid', 'pendingInviteTargetUids', 'participantStates',
+                'revision', 'updatedByUid', 'updatedAt'
+              ]))
+            ||
+            (existing().status == 'active'
+              && incoming().status == 'ended'
+              && incoming().hostUid == existing().hostUid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'participantStates', 'pendingInviteFromUid',
+                'pendingInviteTargetUids', 'revision', 'updatedByUid', 'updatedAt'
+              ]))
+          );
         allow delete: if false;
       }
     }
@@ -441,14 +767,16 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(roomId) && isValidId(uid)
           && request.auth.uid == uid
           && isRoomMember(roomId)
+          && isNotBlockedByRoomAdmin(roomId)
           && isValidCallParticipant(incoming(), uid)
           && incoming().joinedAt == request.time;
         allow update: if isSignedIn() && isValidId(roomId) && isValidId(uid)
           && request.auth.uid == uid
           && isRoomMember(roomId)
+          && isNotBlockedByRoomAdmin(roomId)
           && isValidCallParticipant(incoming(), uid)
           && incoming().joinedAt == existing().joinedAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['muted', 'speaking']);
+          && incoming().diff(existing()).affectedKeys().hasOnly(['muted', 'speaking', 'videoEnabled', 'callMode']);
         allow delete: if isSignedIn() && isValidId(roomId) && isValidId(uid)
           && isRoomMember(roomId)
           && (request.auth.uid == uid || isRoomAdmin(roomId));
@@ -463,8 +791,11 @@ service cloud.firestore {
           && (existing().toUid == request.auth.uid || existing().fromUid == request.auth.uid);
         allow create: if isSignedIn() && isValidId(roomId) && isValidId(signalId)
           && isRoomMember(roomId)
+          && isNotBlockedByRoomAdmin(roomId)
           && isValidSignal(incoming())
           && incoming().fromUid == request.auth.uid
+          && incoming().toUid != request.auth.uid
+          && incoming().toUid in get(/databases/$(database)/documents/rooms/$(roomId)).data.members
           && incoming().createdAt == request.time;
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(roomId) && isValidId(signalId)
@@ -539,6 +870,73 @@ service cloud.firestore {
           && isRoomMember(roomId)
           && (existing().createdByUid == request.auth.uid || isRoomAdmin(roomId));
       }
+
+      match /sharedWorld/{sessionId} {
+        allow get: if isSignedIn() && isValidId(roomId) && sessionId == 'session'
+          && isRoomMember(roomId);
+        allow list: if false;
+        allow create: if isSignedIn() && isValidId(roomId) && sessionId == 'session'
+          && isValidSharedWorldSession(incoming())
+          && incoming().status == 'active'
+          && incoming().hostUid == request.auth.uid
+          && incoming().updatedByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isRoomMember(roomId)
+          && isNotBlockedByRoomAdmin(roomId);
+        allow update: if isSignedIn() && isValidId(roomId) && sessionId == 'session'
+          && isValidSharedWorldSession(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().updatedByUid == request.auth.uid
+          && isRoomMember(roomId)
+          && isNotBlockedByRoomAdmin(roomId)
+          && (
+            (existing().status == 'ended'
+              && incoming().status == 'active'
+              && incoming().hostUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'hostUid', 'environmentKind', 'world3dId', 'presetId',
+                'world3dCamera', 'bgBrightness', 'naturalLighting',
+                'pendingInviteFromUid', 'pendingInviteTargetUids', 'participantStates',
+                'revision', 'updatedByUid', 'updatedAt'
+              ]))
+            ||
+            (existing().status == 'active'
+              && incoming().status == 'active'
+              && incoming().hostUid == existing().hostUid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'environmentKind', 'world3dId', 'presetId',
+                'world3dCamera', 'bgBrightness', 'naturalLighting',
+                'pendingInviteFromUid', 'pendingInviteTargetUids', 'participantStates',
+                'revision', 'updatedByUid', 'updatedAt'
+              ]))
+            ||
+            (existing().status == 'active'
+              && incoming().status == 'ended'
+              && incoming().hostUid == existing().hostUid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'participantStates', 'pendingInviteFromUid',
+                'pendingInviteTargetUids', 'revision', 'updatedByUid', 'updatedAt'
+              ]))
+          );
+        allow delete: if false;
+      }
+    }
+
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId)
+        && existing().reporterUid == request.auth.uid;
+      allow list: if isSignedIn()
+        && existing().reporterUid == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(reportId)
+        && isValidAbuseReport(incoming())
+        && incoming().reporterUid == request.auth.uid
+        && incoming().reportedUid != request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().reportedUid));
+      allow update, delete: if false;
     }
   }
 }

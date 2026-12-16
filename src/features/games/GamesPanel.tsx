@@ -136,14 +136,21 @@ export const GamesPanel: React.FC<{
           key={type}
           type="button"
           onClick={() => void handleLaunchGame(type)}
-          className="text-left p-5 rounded-2xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 hover:border-violet-500 transition-colors space-y-3"
+          className="zapp-surface group text-left p-5 rounded-2xl border hover:border-[var(--zapp-primary)] hover:-translate-y-0.5 transition-all active:scale-[0.98] space-y-3"
         >
-          <div className="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center">
+          <div
+            className="w-11 h-11 rounded-xl flex items-center justify-center transition-transform group-hover:scale-105"
+            style={{
+              background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+              color: 'var(--zapp-button-text)',
+              boxShadow: '0 8px 20px -6px rgba(var(--zapp-glow-rgb), 0.6)',
+            }}
+          >
             {gameMeta[type].icon}
           </div>
           <div>
             <p className="font-bold text-sm">{gameMeta[type].title}</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+            <p className="text-xs text-[var(--zapp-muted)] mt-1 leading-relaxed">
               {gameMeta[type].subtitle}
             </p>
           </div>
@@ -158,11 +165,11 @@ export const GamesPanel: React.FC<{
 
     if (game.status === 'lobby') {
       return (
-        <div className="space-y-5">
+        <div className="space-y-5 zapp-enter">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h4 className="text-lg font-bold">{gameMeta[game.type].title} · Lobby</h4>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <h4 className="text-lg font-bold tracking-tight">{gameMeta[game.type].title} · Lobby</h4>
+              <p className="text-xs text-[var(--zapp-muted)]">
                 {game.players.length} players ready · {gameMeta[game.type].subtitle}
               </p>
             </div>
@@ -171,7 +178,7 @@ export const GamesPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => void joinGameLobby(roomId, game, myUid)}
-                  className="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold"
+                  className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold"
                 >
                   Join Game
                 </button>
@@ -180,7 +187,7 @@ export const GamesPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => void startGameSession(roomId, game)}
-                  className="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <Play className="w-3.5 h-3.5" />
                   Start Match
@@ -195,7 +202,7 @@ export const GamesPanel: React.FC<{
               return (
                 <div
                   key={uid}
-                  className="flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800"
+                  className="zapp-surface flex items-center gap-2 px-3 py-2 rounded-xl border"
                 >
                   <UserAvatar photoUrl={u?.photoUrl} name={u?.displayName || 'P'} size="xs" />
                   <span className="text-xs font-medium">{u?.displayName || 'Player'}</span>
@@ -213,15 +220,21 @@ export const GamesPanel: React.FC<{
       const loser = usersMap[game.loserUid];
 
       return (
-        <div className="space-y-5">
+        <div className="space-y-5 zapp-enter">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-violet-600 text-white flex items-center justify-center">
+              <div
+                className="w-11 h-11 rounded-2xl flex items-center justify-center"
+                style={{
+                  background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+                  color: 'var(--zapp-button-text)',
+                }}
+              >
                 <Award className="w-6 h-6" />
               </div>
               <div>
-                <h4 className="text-lg font-bold">Match Results · {gameMeta[game.type].title}</h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <h4 className="text-lg font-bold tracking-tight">Match Results · {gameMeta[game.type].title}</h4>
+                <p className="text-xs text-[var(--zapp-muted)]">
                   Winner: {usersMap[winnerUid]?.displayName || 'Player'} · Points added to room leaderboard
                 </p>
               </div>
@@ -229,25 +242,29 @@ export const GamesPanel: React.FC<{
             <button
               type="button"
               onClick={() => setShowPicker(true)}
-              className="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold"
+              className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold"
             >
               Play Another Game
             </button>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 bg-[#F8F7FB] dark:bg-[#0B0A10]">
+          <div className="zapp-surface divide-y divide-[var(--zapp-border)] rounded-2xl border overflow-hidden">
             {ranked.map((uid, idx) => {
               const u = usersMap[uid];
               return (
                 <div key={uid} className="px-4 py-3 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="font-mono text-xs font-bold w-6 text-violet-600 dark:text-violet-400">
+                    <span
+                      className={`font-mono text-xs font-bold w-6 ${
+                        idx === 0 ? 'zapp-icon-accent' : 'text-[var(--zapp-muted)]'
+                      }`}
+                    >
                       #{idx + 1}
                     </span>
                     <UserAvatar photoUrl={u?.photoUrl} name={u?.displayName || 'Player'} size="xs" />
                     <span className="text-sm font-semibold truncate">{u?.displayName || 'Player'}</span>
                   </div>
-                  <span className="font-mono text-sm font-bold tabular-nums">
+                  <span className="font-mono text-sm font-bold tabular-nums zapp-icon-accent">
                     {game.scores[uid] || 0} pts
                   </span>
                 </div>
@@ -256,7 +273,7 @@ export const GamesPanel: React.FC<{
           </div>
 
           {game.loserTask && (
-            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 space-y-1">
+            <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 space-y-1">
               <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
                 Loser Task for {loser?.displayName || 'Player'}
               </p>
@@ -269,11 +286,11 @@ export const GamesPanel: React.FC<{
 
     // Active game UI
     return (
-      <div className="space-y-5">
+      <div className="space-y-5 zapp-enter">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h4 className="text-base font-bold">{gameMeta[game.type].title}</h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h4 className="text-base font-bold tracking-tight">{gameMeta[game.type].title}</h4>
+            <p className="text-xs text-[var(--zapp-muted)]">
               {game.type === 'quiz'
                 ? `Question ${game.questionIndex} of 5`
                 : game.type === 'truthdare'
@@ -283,10 +300,10 @@ export const GamesPanel: React.FC<{
           </div>
           <div className="flex items-center gap-3">
             <div
-              className={`px-3 py-1.5 rounded-xl font-mono text-sm font-bold tabular-nums inline-flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-xl font-mono text-sm font-bold tabular-nums inline-flex items-center gap-1.5 border ${
                 secondsLeft <= 5
-                  ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
-                  : 'bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300'
+                  ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 dark:border-rose-700/60 text-rose-600 dark:text-rose-300'
+                  : 'zapp-surface zapp-icon-accent'
               }`}
             >
               <Clock className="w-4 h-4" />
@@ -296,7 +313,7 @@ export const GamesPanel: React.FC<{
               <button
                 type="button"
                 onClick={() => void finishGameAndAwardPoints(roomId, game, game.scores)}
-                className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold"
               >
                 End Game
               </button>
@@ -307,17 +324,24 @@ export const GamesPanel: React.FC<{
         {/* Antakshari Board */}
         {game.type === 'antakshari' && (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 space-y-2">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Current turn: <strong className="text-[#14111E] dark:text-white">{usersMap[game.currentTurnUid]?.displayName || 'Player'}</strong>
+            <div className="zapp-surface p-4 rounded-2xl border space-y-2.5">
+              <p className="text-xs text-[var(--zapp-muted)]">
+                Current turn: <strong className="text-[var(--zapp-text)]">{usersMap[game.currentTurnUid]?.displayName || 'Player'}</strong>
               </p>
-              <p className="text-base font-bold text-violet-700 dark:text-violet-300">
+              <p className="text-base font-bold text-[var(--zapp-accent)]">
                 {game.currentPrompt}
               </p>
               {game.words.length > 0 && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 pt-1">
-                  Played words: {game.words.slice(-8).join(' → ')}
-                </p>
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  {game.words.slice(-8).map((word, idx) => (
+                    <span
+                      key={`${word}-${idx}`}
+                      className="zapp-card px-2.5 py-1 rounded-lg text-xs font-medium"
+                    >
+                      {word}
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -329,19 +353,19 @@ export const GamesPanel: React.FC<{
                     value={wordInput}
                     onChange={(e) => setWordInput(e.target.value)}
                     placeholder="Type your word..."
-                    className="flex-1 h-11 px-4 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                    className="zapp-input flex-1 h-11 px-4 rounded-xl text-sm"
                   />
                   <button
                     type="submit"
-                    className="h-11 px-5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold"
+                    className="zapp-btn-primary h-11 px-5 rounded-xl text-sm font-semibold"
                   >
                     Submit
                   </button>
                 </div>
-                {wordError && <p className="text-xs text-rose-600 dark:text-rose-400">{wordError}</p>}
+                {wordError && <p className="text-xs text-rose-500 dark:text-rose-400">{wordError}</p>}
               </form>
             ) : (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--zapp-muted)]">
                 Waiting for {usersMap[game.currentTurnUid]?.displayName || 'active player'} to submit a word...
               </p>
             )}
@@ -351,7 +375,7 @@ export const GamesPanel: React.FC<{
         {/* Quiz Board */}
         {game.type === 'quiz' && (
           <div className="space-y-4">
-            <div className="p-4 rounded-2xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800">
+            <div className="zapp-surface p-4 rounded-2xl border">
               <p className="text-base font-bold leading-snug">{game.currentPrompt}</p>
             </div>
 
@@ -367,14 +391,14 @@ export const GamesPanel: React.FC<{
                     type="button"
                     disabled={answered || !joined}
                     onClick={() => void submitQuizAnswer(roomId, game, myUid, idx)}
-                    className={`p-3.5 rounded-xl border text-left text-sm font-medium transition-colors ${
+                    className={`p-3.5 rounded-xl border text-left text-sm font-medium transition-all active:scale-[0.98] ${
                       answered
                         ? isCorrect
                           ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-400 text-emerald-800 dark:text-emerald-200'
                           : isSelected
                             ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-800 dark:text-rose-200'
-                            : 'bg-[#F8F7FB] dark:bg-[#0B0A10] border-slate-200 dark:border-slate-800 opacity-70'
-                        : 'bg-white dark:bg-[#191625] border-slate-200 dark:border-slate-700 hover:border-violet-500'
+                            : 'zapp-surface opacity-65'
+                        : 'zapp-surface hover:border-[var(--zapp-primary)]'
                     }`}
                   >
                     {opt}
@@ -383,7 +407,7 @@ export const GamesPanel: React.FC<{
               })}
             </div>
 
-            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex items-center justify-between text-xs text-[var(--zapp-muted)]">
               <span>
                 {Object.keys(game.roundAnswers).length} / {game.players.length} answered
               </span>
@@ -391,7 +415,7 @@ export const GamesPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => void advanceQuizRound(roomId, game)}
-                  className="h-9 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="zapp-btn-primary h-9 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   {game.questionIndex >= 5 ? 'Finish & Show Results' : 'Next Question'}
                   <SkipForward className="w-3.5 h-3.5" />
@@ -404,14 +428,14 @@ export const GamesPanel: React.FC<{
         {/* Truth or Dare Board */}
         {game.type === 'truthdare' && (
           <div className="space-y-4">
-            <div className="p-5 rounded-2xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="zapp-surface p-5 rounded-2xl border border-[var(--zapp-primary)]/40 space-y-2.5">
               <div className="flex items-center gap-2">
                 <UserAvatar
                   photoUrl={usersMap[game.currentTurnUid]?.photoUrl}
                   name={usersMap[game.currentTurnUid]?.displayName || 'P'}
                   size="xs"
                 />
-                <span className="text-xs font-semibold text-violet-600 dark:text-violet-400">
+                <span className="text-xs font-semibold zapp-icon-accent">
                   Selected Player: {usersMap[game.currentTurnUid]?.displayName || 'Player'}
                 </span>
               </div>
@@ -423,7 +447,7 @@ export const GamesPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => void completeTruthDareTurn(roomId, game, true, false)}
-                  className="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Completed (+50 pts) & Next
@@ -431,7 +455,7 @@ export const GamesPanel: React.FC<{
                 <button
                   type="button"
                   onClick={() => void completeTruthDareTurn(roomId, game, false, false)}
-                  className="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold"
                 >
                   Skip & Next Player
                 </button>
@@ -444,14 +468,16 @@ export const GamesPanel: React.FC<{
   };
 
   return (
-    <div className="space-y-5">
-      <div className="bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-5">
+    <div className="space-y-5 zapp-enter">
+      <div className="zapp-card rounded-2xl p-5 space-y-5">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Gamepad2 className="w-5 h-5 text-violet-600 dark:text-violet-400" />
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+              <Gamepad2 className="w-5 h-5 zapp-icon-accent" />
+            </div>
             <div>
-              <h3 className="text-base font-bold">Mini Games</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <h3 className="text-base font-bold tracking-tight">Mini Games</h3>
+              <p className="text-xs text-[var(--zapp-muted)]">
                 Play together and earn points for this week's room leaderboard
               </p>
             </div>
@@ -460,7 +486,7 @@ export const GamesPanel: React.FC<{
             <button
               type="button"
               onClick={() => setShowPicker(true)}
-              className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold"
             >
               New Game
             </button>
@@ -471,15 +497,15 @@ export const GamesPanel: React.FC<{
       </div>
 
       {/* Custom Loser Tasks Editor */}
-      <div className="bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+      <div className="zapp-card rounded-2xl p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold">Custom Room Loser Tasks</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h3 className="text-sm font-bold tracking-tight">Custom Room Loser Tasks</h3>
+            <p className="text-xs text-[var(--zapp-muted)]">
               Added to the starter task deck whenever a mini game ends
             </p>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
+          <span className="text-xs text-[var(--zapp-muted)] flex items-center gap-1">
             <Users className="w-3.5 h-3.5" />
             {customTasks.length} custom
           </span>
@@ -492,21 +518,21 @@ export const GamesPanel: React.FC<{
             value={newTaskText}
             onChange={(e) => setNewTaskText(e.target.value)}
             placeholder="Add a fun loser task for this room..."
-            className="flex-1 h-10 px-3.5 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+            className="zapp-input flex-1 h-10 px-3.5 rounded-xl text-sm"
           />
           <button
             type="submit"
             disabled={newTaskText.trim().length < 3}
-            className="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            className="zapp-btn-primary h-10 px-4 rounded-xl disabled:opacity-40 text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
             Add
           </button>
         </form>
-        {taskError && <p className="text-xs text-rose-600 dark:text-rose-400">{taskError}</p>}
+        {taskError && <p className="text-xs text-rose-500 dark:text-rose-400">{taskError}</p>}
 
         {customTasks.length > 0 && (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+          <div className="divide-y divide-[var(--zapp-border)]">
             {customTasks.map((t) => (
               <div key={t.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                 <span>{t.text}</span>
@@ -515,7 +541,7 @@ export const GamesPanel: React.FC<{
                     type="button"
                     aria-label="Delete custom task"
                     onClick={() => void deleteCustomLoserTask(roomId, t.id)}
-                    className="text-slate-400 hover:text-rose-600 p-1"
+                    className="text-[var(--zapp-muted)] hover:text-rose-500 p-1 transition-colors"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

@@ -29,19 +29,19 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
       }
 
       return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-[#F8F7FB] dark:bg-[#0B0A10] text-[#14111E] dark:text-[#F4F2FA]">
-          <div className="max-w-md w-full rounded-2xl bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-            <div className="flex items-center gap-3 text-rose-600 dark:text-rose-400">
+        <div className="min-h-screen flex items-center justify-center p-6 bg-[var(--zapp-bg)] text-[var(--zapp-text)]">
+          <div className="zapp-card max-w-md w-full rounded-3xl p-6 space-y-4">
+            <div className="flex items-center gap-3 text-rose-500 dark:text-rose-400">
               <AlertTriangle className="w-6 h-6 shrink-0" />
               <h2 className="text-lg font-bold">Zapp hit an unexpected error</h2>
             </div>
-            <p className="text-sm text-slate-600 dark:text-slate-300 break-words">
+            <p className="text-sm text-[var(--zapp-muted)] break-words">
               {friendlyMessage}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium transition-colors"
+              className="zapp-btn-primary inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold"
             >
               <RotateCcw className="w-4 h-4" />
               Reload Zapp

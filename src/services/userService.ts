@@ -1,7 +1,6 @@
 import {
   collection,
   doc,
-  documentId,
   getDoc,
   getDocs,
   limit,
@@ -115,6 +114,13 @@ export async function createUserProfile(params: {
     updatedAt: now,
   });
 
+  batch.set(doc(db, COLLECTIONS.USERS, params.uid, COLLECTIONS.PRIVACY, 'call'), {
+    callPrivacy: 'friends',
+    silenceUnknownCallers: true,
+    relayOnlyIce: false,
+    updatedAt: now,
+  });
+
   try {
     await batch.commit();
     return {
@@ -184,6 +190,27 @@ export async function searchUsersByUsername(rawQuery: string, excludeUid: string
   if (!qText) return [];
   const path = COLLECTIONS.USERS;
   try {
+    const resultsByUid = new Map<string, AppUser>();
+
+    // Fast exact-username lookup via /usernames/{username} index
+    if (isValidUsernameFormat(qText)) {
+      try {
+        const claimSnap = await getDoc(doc(db, COLLECTIONS.USERNAMES, qText));
+        if (claimSnap.exists()) {
+          const claimUid = String(claimSnap.data()?.uid || '');
+          if (claimUid && claimUid !== excludeUid) {
+            const userSnap = await getDoc(doc(db, COLLECTIONS.USERS, claimUid));
+            if (userSnap.exists()) {
+              const user = userSnap.data() as AppUser;
+              resultsByUid.set(user.uid, user);
+            }
+          }
+        }
+      } catch {
+        // Continue to prefix query even if exact lookup misses
+      }
+    }
+
     const q = query(
       collection(db, COLLECTIONS.USERS),
       where('username', '>=', qText),
@@ -191,9 +218,14 @@ export async function searchUsersByUsername(rawQuery: string, excludeUid: string
       limit(15),
     );
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => d.data() as AppUser)
-      .filter((u) => u.uid !== excludeUid);
+    snap.docs.forEach((d) => {
+      const user = d.data() as AppUser;
+      if (user.uid && user.uid !== excludeUid) {
+        resultsByUid.set(user.uid, user);
+      }
+    });
+
+    return Array.from(resultsByUid.values());
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -204,19 +236,17 @@ export async function fetchUsersMap(uids: string[]): Promise<Record<string, AppU
   const result: Record<string, AppUser> = {};
   if (unique.length === 0) return result;
 
-  // Firestore 'in' queries support up to 30 IDs per chunk
-  for (let i = 0; i < unique.length; i += 30) {
-    const chunk = unique.slice(i, i + 30);
-    const path = COLLECTIONS.USERS;
-    try {
-      const q = query(collection(db, COLLECTIONS.USERS), where(documentId(), 'in', chunk), limit(30));
-      const snap = await getDocs(q);
-      for (const d of snap.docs) {
-        result[d.id] = d.data() as AppUser;
+  await Promise.all(
+    unique.map(async (uid) => {
+      try {
+        const snap = await getDoc(doc(db, COLLECTIONS.USERS, uid));
+        if (snap.exists()) {
+          result[snap.id] = snap.data() as AppUser;
+        }
+      } catch {
+        // Skip unreadable or missing profile record
       }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.LIST, path);
-    }
-  }
+    }),
+  );
   return result;
 }

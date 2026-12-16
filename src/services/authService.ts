@@ -33,9 +33,16 @@ export async function logoutUser(): Promise<void> {
 
 export function formatAuthError(err: unknown): string {
   const code = (err as { code?: string })?.code || '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
   switch (code) {
+    case 'auth/unauthorized-domain':
+      return `This domain (${host}) is not authorized in Firebase yet. Go to Firebase Console → Authentication → Settings → Authorized domains and add "${host}".`;
     case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not enabled in Firebase Console yet. Use "Continue with Google" below, or enable Email/Password under Authentication → Sign-in method.';
+      return 'Email/Password sign-in is not enabled in Firebase Console yet. Enable it under Authentication → Sign-in method → Email/Password, or use "Continue with Google".';
+    case 'auth/popup-blocked':
+      return 'Sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting Firebase. Check your internet connection and try again.';
     case 'auth/email-already-in-use':
       return 'An account with this email already exists.';
     case 'auth/invalid-credential':

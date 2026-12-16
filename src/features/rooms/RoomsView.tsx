@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   Gamepad2,
   MessageSquare,
+  Palette,
   Plus,
   Send,
   Settings,
@@ -12,9 +13,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { WallpaperCanvas } from '../../components/AmbientBackdrop';
 import { RoomIconBadge, UserAvatar } from '../../components/UserAvatar';
 import { ROOM_ICONS } from '../../core/constants';
 import { AppUser, CallParticipant, ChatMessage, HangoutRoom } from '../../models/types';
+import { RealityRuntimeStats, RealitySettings } from '../reality/realityTypes';
 import { ensurePreviousWeekSummaryPosted } from '../../services/leaderboardService';
 import {
   createHangoutRoom,
@@ -26,9 +29,12 @@ import {
   toggleRoomReaction,
   updateRoomMembers,
 } from '../../services/roomService';
+import { useZappTheme } from '../../theme/ThemeProvider';
+import { ChatWallpaperModal } from '../chat/ChatWallpaperModal';
 import { MessageBubble } from '../chat/ChatView';
 import { GamesPanel } from '../games/GamesPanel';
 import { ActiveCallStrip, CallPanel } from '../hangout/CallPanel';
+import { SharedWorldControllerProps } from '../hangout/SharedWorldControls';
 import { LeaderboardTab } from '../leaderboard/LeaderboardTab';
 
 type RoomTab = 'chat' | 'hangout' | 'leaderboard';
@@ -43,11 +49,28 @@ export const RoomsView: React.FC<{
   callParticipants: CallParticipant[];
   isJoiningCall: boolean;
   isCallMuted: boolean;
+  isCallVideoOn: boolean;
+  isCallSpeakerOn: boolean;
+  callFacingMode: 'user' | 'environment';
+  localCallStream: MediaStream | null;
+  remoteCallStreams: Record<string, MediaStream>;
   micNotice: string;
   onSelectRoom: (roomId: string | null) => void;
-  onJoinCall: (roomId: string) => void;
+  onJoinCall: (roomId: string, options?: { video?: boolean }) => void;
   onLeaveCall: () => void;
   onToggleCallMute: () => void;
+  onToggleCallVideo: () => void;
+  onSwitchCallCamera: () => void;
+  onToggleCallSpeaker: () => void;
+  reality?: {
+    appliedSettings: RealitySettings;
+    stats: RealityRuntimeStats;
+    onApplySettings: (next: RealitySettings) => void;
+    onBindPreview: (canvas: HTMLCanvasElement | null, settings: RealitySettings | null) => void;
+    onRequestVlogPermission?: () => Promise<'granted' | 'denied'>;
+    onResetVlogView?: () => void;
+  };
+  sharedWorld?: SharedWorldControllerProps;
 }> = ({
   currentUser,
   rooms,
@@ -58,17 +81,29 @@ export const RoomsView: React.FC<{
   callParticipants,
   isJoiningCall,
   isCallMuted,
+  isCallVideoOn,
+  isCallSpeakerOn,
+  callFacingMode,
+  localCallStream,
+  remoteCallStreams,
   micNotice,
   onSelectRoom,
   onJoinCall,
   onLeaveCall,
   onToggleCallMute,
+  onToggleCallVideo,
+  onSwitchCallCamera,
+  onToggleCallSpeaker,
+  reality,
+  sharedWorld,
 }) => {
+  const { state } = useZappTheme();
   const [roomTab, setRoomTab] = useState<RoomTab>('chat');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showMembersModal, setShowMembersModal] = useState(false);
+  const [showWallpaperModal, setShowWallpaperModal] = useState(false);
 
   // Create room form state
   const [newRoomName, setNewRoomName] = useState('');
@@ -132,45 +167,52 @@ export const RoomsView: React.FC<{
     );
   };
 
+  const roomWallpaperKey = activeRoom ? `room_${activeRoom.id}` : '';
+  const activeRoomWallpaper = activeRoom
+    ? state.chatAppearance.perChatWallpapers[roomWallpaperKey] || state.chatAppearance.defaultWallpaper
+    : state.chatAppearance.defaultWallpaper;
+
   return (
-    <div className="h-[calc(100vh-4rem)] flex bg-[#F8F7FB] dark:bg-[#0B0A10]">
+    <div className="h-[calc(100vh-4rem)] flex zapp-enter">
       {/* Rooms Sidebar */}
       <aside
         className={`${
           activeRoomId ? 'hidden md:flex' : 'flex'
-        } w-full md:w-80 lg:w-96 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#110F1A]`}
+        } zapp-surface w-full md:w-80 lg:w-96 flex-col border-r`}
       >
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div className="p-4 border-b border-[var(--zapp-border)] flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg font-bold">Hangout Rooms</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <h1 className="text-lg font-bold tracking-tight">Hangout Rooms</h1>
+            <p className="text-xs text-[var(--zapp-muted)]">
               Group chat, voice calls & games
             </p>
           </div>
           <button
             type="button"
             onClick={() => setShowCreateModal(true)}
-            className="min-h-[40px] px-3.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+            className="zapp-btn-primary min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
           >
             <Plus className="w-4 h-4" />
             Create
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+        <div className="flex-1 overflow-y-auto divide-y divide-[var(--zapp-border)]">
           {rooms.length === 0 ? (
             <div className="p-8 text-center space-y-3">
-              <Users className="w-8 h-8 text-violet-500 mx-auto" />
+              <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
+                <Users className="w-5 h-5 zapp-icon-accent" />
+              </div>
               <div className="space-y-1">
                 <p className="text-sm font-semibold">No hangout rooms yet</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[var(--zapp-muted)]">
                   Create a room and invite your friends for voice calls and mini games.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(true)}
-                className="h-10 px-4 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold"
+                className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold"
               >
                 Create First Room
               </button>
@@ -181,16 +223,20 @@ export const RoomsView: React.FC<{
                 key={room.id}
                 type="button"
                 onClick={() => onSelectRoom(room.id)}
-                className={`w-full p-4 flex items-center gap-3 text-left transition-colors ${
+                style={
                   room.id === activeRoomId
-                    ? 'bg-violet-50 dark:bg-violet-950/40'
-                    : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                }`}
+                    ? {
+                        backgroundColor: 'var(--zapp-card)',
+                        borderRight: '3px solid var(--zapp-primary)',
+                      }
+                    : undefined
+                }
+                className="w-full p-4 flex items-center gap-3 text-left transition-colors hover:bg-[var(--zapp-card)]/60"
               >
                 <RoomIconBadge icon={room.icon} size="md" />
                 <div className="flex-1 min-w-0">
                   <p className="font-semibold text-sm truncate">{room.name}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
                     {room.members.length} members{room.id === activeCallRoomId ? ' · Voice live' : ''}
                   </p>
                 </div>
@@ -209,39 +255,41 @@ export const RoomsView: React.FC<{
                 roomName={activeCallRoom.name}
                 participants={callParticipants}
                 isMuted={isCallMuted}
+                isVideoOn={isCallVideoOn}
                 onToggleMute={onToggleCallMute}
+                onToggleVideo={onToggleCallVideo}
                 onLeave={onLeaveCall}
               />
             )}
 
-            <header className="px-4 sm:px-6 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#110F1A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <header className="zapp-nav px-4 sm:px-6 py-3 border-b backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
                   onClick={() => onSelectRoom(null)}
                   aria-label="Back to rooms"
-                  className="md:hidden min-h-[40px] min-w-[40px] -ml-2 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="md:hidden min-h-[40px] min-w-[40px] -ml-2 flex items-center justify-center rounded-xl hover:bg-[var(--zapp-surface)] transition-colors"
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
                 <RoomIconBadge icon={activeRoom.icon} size="sm" />
                 <div className="min-w-0">
                   <h2 className="font-bold text-sm truncate">{activeRoom.name}</h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-[var(--zapp-muted)]">
                     {activeRoom.members.length} members
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2 justify-between sm:justify-end">
-                <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl">
+                <div className="zapp-surface inline-flex items-center gap-1 p-1 border rounded-xl">
                   <button
                     type="button"
                     onClick={() => setRoomTab('chat')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] ${
                       roomTab === 'chat'
-                        ? 'bg-white dark:bg-[#1C1928] text-violet-700 dark:text-violet-300 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300'
+                        ? 'zapp-btn-primary'
+                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
                     }`}
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
@@ -250,10 +298,10 @@ export const RoomsView: React.FC<{
                   <button
                     type="button"
                     onClick={() => setRoomTab('hangout')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] ${
                       roomTab === 'hangout'
-                        ? 'bg-white dark:bg-[#1C1928] text-violet-700 dark:text-violet-300 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300'
+                        ? 'zapp-btn-primary'
+                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
                     }`}
                   >
                     <Gamepad2 className="w-3.5 h-3.5" />
@@ -262,10 +310,10 @@ export const RoomsView: React.FC<{
                   <button
                     type="button"
                     onClick={() => setRoomTab('leaderboard')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] ${
                       roomTab === 'leaderboard'
-                        ? 'bg-white dark:bg-[#1C1928] text-violet-700 dark:text-violet-300 shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300'
+                        ? 'zapp-btn-primary'
+                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
                     }`}
                   >
                     <Trophy className="w-3.5 h-3.5" />
@@ -273,11 +321,22 @@ export const RoomsView: React.FC<{
                   </button>
                 </div>
 
+                {roomTab === 'chat' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowWallpaperModal(true)}
+                    aria-label="Room chat wallpaper"
+                    className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
+                  >
+                    <Palette className="w-4 h-4 zapp-icon-accent" />
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => setShowMembersModal(true)}
                   aria-label="Room members and settings"
-                  className="min-h-[40px] min-w-[40px] rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
+                  className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
                 >
                   <Settings className="w-4 h-4" />
                 </button>
@@ -286,25 +345,32 @@ export const RoomsView: React.FC<{
 
             {roomTab === 'chat' && (
               <>
-                <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                  {messages.map((msg) => (
-                    <MessageBubble
-                      key={msg.id}
-                      message={msg}
-                      isMine={msg.senderUid === currentUser.uid}
-                      sender={usersMap[msg.senderUid]}
-                      showSenderName
-                      myUid={currentUser.uid}
-                      onReact={(emoji) => void toggleRoomReaction(activeRoom.id, msg, currentUser.uid, emoji)}
-                      onDelete={() => void deleteRoomMessage(activeRoom.id, msg.id)}
-                    />
-                  ))}
-                  <div ref={bottomRef} />
+                <div className="relative flex-1 min-h-0 flex flex-col">
+                  <WallpaperCanvas
+                    config={activeRoomWallpaper}
+                    pattern={state.chatAppearance.pattern}
+                    scope="absolute"
+                  />
+                  <div className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                    {messages.map((msg) => (
+                      <MessageBubble
+                        key={msg.id}
+                        message={msg}
+                        isMine={msg.senderUid === currentUser.uid}
+                        sender={usersMap[msg.senderUid]}
+                        showSenderName
+                        myUid={currentUser.uid}
+                        onReact={(emoji) => void toggleRoomReaction(activeRoom.id, msg, currentUser.uid, emoji)}
+                        onDelete={() => void deleteRoomMessage(activeRoom.id, msg.id)}
+                      />
+                    ))}
+                    <div ref={bottomRef} />
+                  </div>
                 </div>
 
                 <form
                   onSubmit={handleSendRoomMsg}
-                  className="p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#110F1A] flex items-center gap-2.5 pb-20 md:pb-4"
+                  className="zapp-nav p-3 sm:p-4 border-t backdrop-blur-md flex items-center gap-2.5 pb-20 md:pb-4"
                 >
                   <input
                     type="text"
@@ -312,17 +378,25 @@ export const RoomsView: React.FC<{
                     value={text}
                     onChange={(e) => setText(e.target.value)}
                     placeholder={`Message #${activeRoom.name}...`}
-                    className="flex-1 h-11 px-4 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                    className="zapp-input flex-1 h-11 px-4 rounded-xl text-sm"
                   />
                   <button
                     type="submit"
                     disabled={!text.trim()}
-                    className="min-h-[44px] px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white text-sm font-semibold inline-flex items-center gap-1.5"
+                    className="zapp-btn-primary min-h-[44px] px-4 rounded-xl disabled:opacity-40 text-sm font-semibold inline-flex items-center gap-1.5"
                   >
                     <Send className="w-4 h-4" />
                     <span className="hidden sm:inline">Send</span>
                   </button>
                 </form>
+
+                {showWallpaperModal && (
+                  <ChatWallpaperModal
+                    chatId={roomWallpaperKey}
+                    chatTitle={`#${activeRoom.name}`}
+                    onClose={() => setShowWallpaperModal(false)}
+                  />
+                )}
               </>
             )}
 
@@ -335,10 +409,21 @@ export const RoomsView: React.FC<{
                   inThisRoomCall={activeCallRoomId === activeRoom.id}
                   isJoining={isJoiningCall}
                   isMuted={isCallMuted}
+                  isVideoOn={isCallVideoOn}
+                  isSpeakerOn={isCallSpeakerOn}
+                  facingMode={callFacingMode}
+                  localStream={localCallStream}
+                  remoteStreams={remoteCallStreams}
                   micNotice={micNotice}
-                  onJoin={() => onJoinCall(activeRoom.id)}
+                  onJoinVoice={() => onJoinCall(activeRoom.id, { video: false })}
+                  onJoinVideo={() => onJoinCall(activeRoom.id, { video: true })}
                   onLeave={onLeaveCall}
                   onToggleMute={onToggleCallMute}
+                  onToggleVideo={onToggleCallVideo}
+                  onSwitchCamera={onSwitchCallCamera}
+                  onToggleSpeaker={onToggleCallSpeaker}
+                  reality={reality}
+                  sharedWorld={activeCallRoomId === activeRoom.id ? sharedWorld : undefined}
                 />
                 <GamesPanel
                   roomId={activeRoom.id}
@@ -357,11 +442,11 @@ export const RoomsView: React.FC<{
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-violet-100 dark:bg-violet-950/60 text-violet-600 dark:text-violet-300 flex items-center justify-center">
-              <Users className="w-7 h-7" />
+            <div className="w-14 h-14 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center shadow-sm">
+              <Users className="w-7 h-7 zapp-icon-accent" />
             </div>
             <h2 className="text-lg font-bold">Select or create a room</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-xs">
+            <p className="text-sm text-[var(--zapp-muted)] max-w-xs">
               Rooms bring together group chat, persistent voice calls, mini games, and weekly leaderboards.
             </p>
           </div>
@@ -370,17 +455,17 @@ export const RoomsView: React.FC<{
 
       {/* Create Room Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateRoom}
-            className="w-full max-w-md bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-5"
+            className="zapp-card w-full max-w-md backdrop-blur-xl rounded-3xl p-6 space-y-5 shadow-2xl zapp-enter"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold">Create Hangout Room</h3>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="w-9 h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
+                className="zapp-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -395,7 +480,7 @@ export const RoomsView: React.FC<{
                 value={newRoomName}
                 onChange={(e) => setNewRoomName(e.target.value)}
                 placeholder="Friday Night Crew"
-                className="w-full h-11 px-3.5 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
+                className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm"
               />
             </div>
 
@@ -407,10 +492,10 @@ export const RoomsView: React.FC<{
                     key={icon.id}
                     type="button"
                     onClick={() => setNewRoomIcon(icon.id)}
-                    className={`p-2.5 rounded-xl border flex items-center gap-2 text-xs font-medium transition-colors ${
+                    className={`p-2.5 rounded-xl border flex items-center gap-2 text-xs font-medium transition-all active:scale-[0.97] ${
                       newRoomIcon === icon.id
-                        ? 'border-violet-600 bg-violet-50 dark:bg-violet-950/50'
-                        : 'border-slate-200 dark:border-slate-800'
+                        ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)] ring-2 ring-[var(--zapp-primary)]/25'
+                        : 'border-[var(--zapp-border)] hover:bg-[var(--zapp-surface)]'
                     }`}
                   >
                     <RoomIconBadge icon={icon.id} size="sm" />
@@ -423,17 +508,17 @@ export const RoomsView: React.FC<{
             <div className="space-y-2">
               <label className="block text-sm font-medium">Invite friends</label>
               {friends.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[var(--zapp-muted)]">
                   Add friends first to invite them right away, or create the room now and invite later.
                 </p>
               ) : (
-                <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-xl">
+                <div className="max-h-40 overflow-y-auto divide-y divide-[var(--zapp-border)] border border-[var(--zapp-border)] rounded-xl">
                   {friends.map((f) => {
                     const checked = selectedFriends.includes(f.uid);
                     return (
                       <label
                         key={f.uid}
-                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                        className="px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer hover:bg-[var(--zapp-surface)]"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <UserAvatar photoUrl={f.photoUrl} name={f.displayName} size="xs" />
@@ -443,7 +528,7 @@ export const RoomsView: React.FC<{
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleFriendSelection(f.uid)}
-                          className="accent-violet-600 w-4 h-4"
+                          className="accent-[var(--zapp-primary)] w-4 h-4"
                         />
                       </label>
                     );
@@ -454,7 +539,7 @@ export const RoomsView: React.FC<{
 
             <button
               type="submit"
-              className="w-full h-11 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-semibold"
+              className="zapp-btn-primary w-full h-11 rounded-xl text-sm font-semibold"
             >
               Create Room
             </button>
@@ -464,20 +549,20 @@ export const RoomsView: React.FC<{
 
       {/* Room Members / Admin Modal */}
       {showMembersModal && activeRoom && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#14121D] border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-5 max-h-[85vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="zapp-card w-full max-w-md backdrop-blur-xl rounded-3xl p-6 space-y-5 max-h-[85vh] overflow-y-auto shadow-2xl zapp-enter">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold">Room Members</h3>
               <button
                 type="button"
                 onClick={() => setShowMembersModal(false)}
-                className="w-9 h-9 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center"
+                className="zapp-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-[var(--zapp-border)]">
               {activeRoom.members.map((uid) => {
                 const u = usersMap[uid];
                 const isAdmin = uid === activeRoom.adminUid;
@@ -488,7 +573,7 @@ export const RoomsView: React.FC<{
                       <UserAvatar photoUrl={u?.photoUrl} name={u?.displayName || 'M'} size="sm" />
                       <div className="min-w-0">
                         <p className="text-sm font-semibold truncate">{u?.displayName || 'Member'}</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                        <p className="text-xs text-[var(--zapp-muted)]">
                           {isAdmin ? 'Room Admin' : `@${u?.username || 'zapp'}`}
                         </p>
                       </div>
@@ -502,7 +587,7 @@ export const RoomsView: React.FC<{
                             activeRoom.members.filter((m) => m !== uid),
                           )
                         }
-                        className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                        className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs font-medium text-rose-500"
                       >
                         Remove
                       </button>
@@ -514,10 +599,10 @@ export const RoomsView: React.FC<{
 
             {activeRoom.adminUid === currentUser.uid && (
               <>
-                <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                  <p className="text-xs font-bold text-slate-500 dark:text-slate-400">Add Friends</p>
+                <div className="space-y-2 pt-2 border-t border-[var(--zapp-border)]">
+                  <p className="text-xs font-bold text-[var(--zapp-muted)]">Add Friends</p>
                   {friends.filter((f) => !activeRoom.members.includes(f.uid)).length === 0 ? (
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-[var(--zapp-muted)]">
                       All of your friends are already in this room.
                     </p>
                   ) : (
@@ -535,7 +620,7 @@ export const RoomsView: React.FC<{
                               onClick={() =>
                                 void updateRoomMembers(activeRoom.id, [...activeRoom.members, f.uid])
                               }
-                              className="h-8 px-3 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+                              className="zapp-btn-primary h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
                             >
                               <UserPlus className="w-3.5 h-3.5" />
                               Add
@@ -546,7 +631,7 @@ export const RoomsView: React.FC<{
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
+                <div className="pt-3 border-t border-[var(--zapp-border)]">
                   <button
                     type="button"
                     onClick={() => {
@@ -554,7 +639,7 @@ export const RoomsView: React.FC<{
                       setShowMembersModal(false);
                       onSelectRoom(null);
                     }}
-                    className="w-full h-10 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                    className="w-full h-10 rounded-xl border border-rose-400/50 text-rose-500 dark:text-rose-400 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-rose-500/10 transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
                     Delete Room

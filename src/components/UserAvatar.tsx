@@ -2,13 +2,31 @@ import React from 'react';
 import { Coffee, Flame, Gamepad2, Music, Sparkles, Trophy, Zap } from 'lucide-react';
 import { getInitials } from '../core/utils';
 
-const PRESET_STYLES: Record<string, { bg: string; accent: string }> = {
-  'avatar:violet-bolt': { bg: 'bg-violet-600', accent: 'text-violet-100' },
-  'avatar:indigo-wave': { bg: 'bg-indigo-600', accent: 'text-indigo-100' },
-  'avatar:plum-star': { bg: 'bg-purple-700', accent: 'text-purple-100' },
-  'avatar:orchid-moon': { bg: 'bg-fuchsia-700', accent: 'text-fuchsia-100' },
-  'avatar:iris-orbit': { bg: 'bg-violet-800', accent: 'text-violet-100' },
-  'avatar:amethyst-leaf': { bg: 'bg-purple-600', accent: 'text-purple-100' },
+const PRESET_STYLES: Record<string, { gradient: string; accent: string }> = {
+  'avatar:violet-bolt': {
+    gradient: 'bg-gradient-to-br from-[#7138E8] to-[#A855F7]',
+    accent: 'text-white',
+  },
+  'avatar:indigo-wave': {
+    gradient: 'bg-gradient-to-br from-[#4F46E5] to-[#7138E8]',
+    accent: 'text-white',
+  },
+  'avatar:plum-star': {
+    gradient: 'bg-gradient-to-br from-[#5B21B6] to-[#9333EA]',
+    accent: 'text-white',
+  },
+  'avatar:orchid-moon': {
+    gradient: 'bg-gradient-to-br from-[#7E22CE] to-[#C084FC]',
+    accent: 'text-white',
+  },
+  'avatar:iris-orbit': {
+    gradient: 'bg-gradient-to-br from-[#3B0764] to-[#7138E8]',
+    accent: 'text-[#D8C4FF]',
+  },
+  'avatar:amethyst-leaf': {
+    gradient: 'bg-gradient-to-br from-[#6D28D9] to-[#A855F7]',
+    accent: 'text-white',
+  },
 };
 
 export const UserAvatar: React.FC<{
@@ -31,16 +49,31 @@ export const UserAvatar: React.FC<{
         src={photoUrl}
         alt={name}
         referrerPolicy="no-referrer"
-        className={`${sizeClass} rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700 ${className}`}
+        className={`${sizeClass} rounded-full object-cover shrink-0 ring-1 ring-[var(--zapp-border)] ${className}`}
       />
     );
   }
 
-  const preset = PRESET_STYLES[photoUrl] || PRESET_STYLES['avatar:violet-bolt'];
+  const preset = PRESET_STYLES[photoUrl];
+  if (preset) {
+    return (
+      <div
+        aria-label={name}
+        className={`${sizeClass} ${preset.gradient} ${preset.accent} rounded-full flex items-center justify-center font-display font-bold shrink-0 select-none shadow-sm ${className}`}
+      >
+        {getInitials(name)}
+      </div>
+    );
+  }
+
   return (
     <div
       aria-label={name}
-      className={`${sizeClass} ${preset.bg} ${preset.accent} rounded-full flex items-center justify-center font-semibold shrink-0 select-none ${className}`}
+      style={{
+        background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+        color: 'var(--zapp-button-text)',
+      }}
+      className={`${sizeClass} rounded-full flex items-center justify-center font-display font-bold shrink-0 select-none shadow-sm ${className}`}
     >
       {getInitials(name)}
     </div>
@@ -59,19 +92,25 @@ export const RoomIconBadge: React.FC<{
 
   const iconSize = size === 'sm' ? 'w-4 h-4' : size === 'lg' ? 'w-6 h-6' : 'w-5 h-5';
 
-  const map: Record<string, { bg: string; el: React.ReactNode }> = {
-    sparkles: { bg: 'bg-violet-600', el: <Sparkles className={iconSize} /> },
-    gamepad: { bg: 'bg-purple-600', el: <Gamepad2 className={iconSize} /> },
-    music: { bg: 'bg-fuchsia-600', el: <Music className={iconSize} /> },
-    coffee: { bg: 'bg-indigo-600', el: <Coffee className={iconSize} /> },
-    flame: { bg: 'bg-violet-700', el: <Flame className={iconSize} /> },
-    trophy: { bg: 'bg-purple-700', el: <Trophy className={iconSize} /> },
+  const iconMap: Record<string, React.ReactNode> = {
+    sparkles: <Sparkles className={iconSize} />,
+    gamepad: <Gamepad2 className={iconSize} />,
+    music: <Music className={iconSize} />,
+    coffee: <Coffee className={iconSize} />,
+    flame: <Flame className={iconSize} />,
+    trophy: <Trophy className={iconSize} />,
   };
 
-  const entry = map[icon] || { bg: 'bg-violet-600', el: <Zap className={iconSize} /> };
   return (
-    <div className={`${box} ${entry.bg} text-white flex items-center justify-center shrink-0`}>
-      {entry.el}
+    <div
+      style={{
+        background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+        color: 'var(--zapp-button-text)',
+        boxShadow: '0 6px 16px -4px rgba(var(--zapp-glow-rgb), 0.45)',
+      }}
+      className={`${box} flex items-center justify-center shrink-0`}
+    >
+      {iconMap[icon] || <Zap className={iconSize} />}
     </div>
   );
 };

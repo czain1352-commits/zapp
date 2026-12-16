@@ -1,9 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, CheckCheck, MessageCircle, Send, Smile, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Ban,
+  Check,
+  CheckCheck,
+  MessageCircle,
+  Palette,
+  Phone,
+  PhoneIncoming,
+  PhoneMissed,
+  PhoneOutgoing,
+  Send,
+  ShieldAlert,
+  Smile,
+  Trash2,
+  Video,
+} from 'lucide-react';
+import { WallpaperCanvas } from '../../components/AmbientBackdrop';
+import { BlockReportModal } from '../../components/BlockReportModal';
 import { UserAvatar } from '../../components/UserAvatar';
 import { REACTION_EMOJIS } from '../../core/constants';
 import { formatMessageTime, formatRelativeTime } from '../../core/utils';
-import { AppUser, ChatMessage, ChatThread } from '../../models/types';
+import { AppUser, CallKind, ChatMessage, ChatThread } from '../../models/types';
 import {
   deleteDirectMessage,
   markDirectMessagesSeen,
@@ -13,6 +31,9 @@ import {
   subscribeTypingStatus,
   toggleDirectReaction,
 } from '../../services/chatService';
+import { unblockUser } from '../../services/safetyService';
+import { useZappTheme } from '../../theme/ThemeProvider';
+import { ChatWallpaperModal } from './ChatWallpaperModal';
 
 export const MessageBubble: React.FC<{
   message: ChatMessage;
@@ -22,13 +43,85 @@ export const MessageBubble: React.FC<{
   myUid: string;
   onReact: (emoji: string) => void;
   onDelete: () => void;
-}> = ({ message, isMine, sender, showSenderName, myUid, onReact, onDelete }) => {
+  onCallBack?: (callType: CallKind) => void;
+}> = ({ message, isMine, sender, showSenderName, myUid, onReact, onDelete, onCallBack }) => {
   const [showPicker, setShowPicker] = useState(false);
+  const { state, palette } = useZappTheme();
+  const chatCfg = state.chatAppearance;
+
+  if (message.messageType === 'call' && message.callMeta && !message.deleted) {
+    const meta = message.callMeta;
+    const isOutgoing = meta.callerUid === myUid;
+    const isMissed = meta.status === 'missed' || meta.status === 'declined' || meta.status === 'busy' || meta.status === 'failed';
+    const isVideo = meta.callType === 'video';
+    const mins = Math.floor((meta.durationSec || 0) / 60);
+    const secs = (meta.durationSec || 0) % 60;
+    const durationText =
+      meta.status === 'completed'
+        ? `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+        : meta.status === 'missed'
+          ? isOutgoing ? 'No answer' : 'Missed'
+          : meta.status === 'declined'
+            ? 'Declined'
+            : meta.status === 'busy'
+              ? 'Busy'
+              : 'Failed';
+
+    const title = isOutgoing
+      ? `Outgoing ${isVideo ? 'Video' : 'Voice'} Call`
+      : isMissed && meta.status === 'missed'
+        ? `Missed ${isVideo ? 'Video' : 'Voice'} Call`
+        : `Incoming ${isVideo ? 'Video' : 'Voice'} Call`;
+
+    return (
+      <div className={`my-2 flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}>
+        <div
+          className={`zapp-card max-w-xs px-3.5 py-2.5 rounded-2xl border flex items-center gap-3 shadow-sm ${
+            isMissed && !isOutgoing ? 'border-rose-500/40' : ''
+          }`}
+        >
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              isMissed
+                ? 'bg-rose-500/15 text-rose-500'
+                : 'bg-[var(--zapp-surface)] zapp-icon-accent'
+            }`}
+          >
+            {isMissed ? (
+              <PhoneMissed className="w-4 h-4" />
+            ) : isOutgoing ? (
+              <PhoneOutgoing className="w-4 h-4" />
+            ) : (
+              <PhoneIncoming className="w-4 h-4" />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className={`text-xs font-semibold truncate ${isMissed && !isOutgoing ? 'text-rose-500' : ''}`}>
+              {title}
+            </p>
+            <p className="text-[11px] text-[var(--zapp-muted)] truncate">
+              {durationText} · {formatMessageTime(message.time)}
+            </p>
+          </div>
+          {onCallBack && (
+            <button
+              type="button"
+              onClick={() => onCallBack(meta.callType)}
+              aria-label={`Call back (${meta.callType})`}
+              className="zapp-btn-secondary w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+            >
+              {isVideo ? <Video className="w-3.5 h-3.5 zapp-icon-accent" /> : <Phone className="w-3.5 h-3.5 zapp-icon-accent" />}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (message.isSystem) {
     return (
       <div className="my-2 flex justify-center">
-        <div className="max-w-lg px-4 py-2.5 rounded-2xl bg-violet-50 dark:bg-violet-950/50 border border-violet-200 dark:border-violet-800 text-xs text-violet-800 dark:text-violet-200 text-center leading-relaxed">
+        <div className="zapp-card max-w-lg px-4 py-2.5 rounded-2xl text-xs text-center leading-relaxed">
           {message.text}
         </div>
       </div>
@@ -43,10 +136,31 @@ export const MessageBubble: React.FC<{
   const myReaction = message.reactions?.[myUid];
   const seenByOthers = message.seenBy.some((uid) => uid !== message.senderUid);
 
+  const outgoingStart = chatCfg.useCustomBubbleColors ? chatCfg.outgoingColor : palette.chatBubble;
+  const outgoingEnd = chatCfg.useCustomBubbleColors ? chatCfg.outgoingGradientEnd : palette.secondary;
+  const incomingBg = chatCfg.useCustomBubbleColors ? chatCfg.incomingColor : palette.receivedBubble;
+  const incomingText = chatCfg.useCustomBubbleColors ? chatCfg.incomingTextColor : palette.receivedText;
+
+  const bubbleStyle: React.CSSProperties | undefined = message.deleted
+    ? undefined
+    : isMine
+      ? {
+          background: chatCfg.useBubbleGradient
+            ? `linear-gradient(135deg, ${outgoingStart}, ${outgoingEnd})`
+            : outgoingStart,
+          color: palette.buttonText,
+          boxShadow: '0 8px 22px -8px rgba(var(--zapp-glow-rgb), 0.5)',
+        }
+      : {
+          backgroundColor: incomingBg,
+          color: incomingText,
+          borderColor: palette.border,
+        };
+
   return (
     <div className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
       {showSenderName && !isMine && (
-        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1 px-1">
+        <span className="text-[11px] font-medium text-[var(--zapp-muted)] mb-1 px-1">
           {sender?.displayName || 'Member'}
         </span>
       )}
@@ -58,12 +172,13 @@ export const MessageBubble: React.FC<{
 
         <div className="relative">
           <div
+            style={bubbleStyle}
             className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words ${
               message.deleted
-                ? 'bg-slate-100 dark:bg-slate-800/70 text-slate-400 italic'
+                ? 'zapp-surface italic border opacity-70'
                 : isMine
-                  ? 'bg-violet-600 text-white rounded-br-md'
-                  : 'bg-white dark:bg-[#1A1726] border border-slate-200 dark:border-slate-800 text-[#14111E] dark:text-[#F4F2FA] rounded-bl-md'
+                  ? 'rounded-br-md'
+                  : 'border rounded-bl-md shadow-xs'
             }`}
           >
             {message.deleted ? 'Message deleted' : message.text}
@@ -79,16 +194,16 @@ export const MessageBubble: React.FC<{
                 type="button"
                 aria-label="React to message"
                 onClick={() => setShowPicker((v) => !v)}
-                className="w-7 h-7 rounded-lg bg-white dark:bg-[#1E1B2B] border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-violet-600 flex items-center justify-center shadow-sm"
+                className="zapp-btn-secondary w-7 h-7 rounded-lg flex items-center justify-center shadow-sm"
               >
-                <Smile className="w-3.5 h-3.5" />
+                <Smile className="w-3.5 h-3.5 zapp-icon-accent" />
               </button>
               {isMine && (
                 <button
                   type="button"
                   aria-label="Delete message"
                   onClick={onDelete}
-                  className="w-7 h-7 rounded-lg bg-white dark:bg-[#1E1B2B] border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 flex items-center justify-center shadow-sm"
+                  className="zapp-btn-secondary w-7 h-7 rounded-lg hover:text-rose-500 flex items-center justify-center shadow-sm"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -98,9 +213,9 @@ export const MessageBubble: React.FC<{
 
           {showPicker && !message.deleted && (
             <div
-              className={`absolute z-20 bottom-full mb-1.5 ${
+              className={`zapp-card absolute z-20 bottom-full mb-1.5 ${
                 isMine ? 'right-0' : 'left-0'
-              } flex items-center gap-1 p-1.5 rounded-xl bg-white dark:bg-[#1E1B2B] border border-slate-200 dark:border-slate-700 shadow-lg`}
+              } flex items-center gap-1 p-1.5 rounded-xl backdrop-blur-md shadow-xl zapp-enter`}
             >
               {REACTION_EMOJIS.map((emoji) => (
                 <button
@@ -110,8 +225,8 @@ export const MessageBubble: React.FC<{
                     onReact(emoji);
                     setShowPicker(false);
                   }}
-                  className={`w-8 h-8 rounded-lg text-base hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center ${
-                    myReaction === emoji ? 'bg-violet-100 dark:bg-violet-900/50' : ''
+                  className={`w-8 h-8 rounded-lg text-base hover:bg-[var(--zapp-surface)] flex items-center justify-center transition-transform active:scale-90 ${
+                    myReaction === emoji ? 'bg-[var(--zapp-surface)] ring-1 ring-[var(--zapp-primary)]' : ''
                   }`}
                 >
                   {emoji}
@@ -129,10 +244,8 @@ export const MessageBubble: React.FC<{
               key={emoji}
               type="button"
               onClick={() => onReact(emoji)}
-              className={`px-2 py-0.5 rounded-lg text-xs border transition-colors ${
-                myReaction === emoji
-                  ? 'bg-violet-100 dark:bg-violet-950 border-violet-300 dark:border-violet-700 text-violet-800 dark:text-violet-200'
-                  : 'bg-white dark:bg-[#1A1726] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+              className={`px-2 py-0.5 rounded-lg text-xs border transition-all active:scale-95 ${
+                myReaction === emoji ? 'zapp-btn-primary border-transparent' : 'zapp-btn-secondary'
               }`}
             >
               {emoji} {count}
@@ -141,13 +254,13 @@ export const MessageBubble: React.FC<{
         </div>
       )}
 
-      <div className="flex items-center gap-1.5 mt-1 px-1 text-[11px] text-slate-400">
+      <div className="flex items-center gap-1.5 mt-1 px-1 text-[11px] text-[var(--zapp-muted)]">
         <span>{formatMessageTime(message.time)}</span>
         {isMine && !message.deleted && (
           seenByOthers ? (
-            <CheckCheck className="w-3.5 h-3.5 text-violet-500" />
+            <CheckCheck className="w-3.5 h-3.5 zapp-icon-accent" />
           ) : (
-            <Check className="w-3.5 h-3.5 text-slate-400" />
+            <Check className="w-3.5 h-3.5 opacity-70" />
           )
         )}
       </div>
@@ -161,18 +274,34 @@ export const ChatView: React.FC<{
   activeChatId: string | null;
   usersMap: Record<string, AppUser>;
   friends: AppUser[];
+  blockedUids?: Set<string>;
   onSelectChat: (chatId: string | null) => void;
   onStartFriendChat: (friendUid: string) => void;
-}> = ({ currentUser, chats, activeChatId, usersMap, friends, onSelectChat, onStartFriendChat }) => {
+  onStartDirectCall?: (chatId: string, friendUid: string, callType: CallKind) => void;
+}> = ({
+  currentUser,
+  chats,
+  activeChatId,
+  usersMap,
+  friends,
+  blockedUids,
+  onSelectChat,
+  onStartFriendChat,
+  onStartDirectCall,
+}) => {
+  const { state } = useZappTheme();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState('');
   const [otherTyping, setOtherTyping] = useState(false);
+  const [showWallpaperModal, setShowWallpaperModal] = useState(false);
+  const [showSafetyModal, setShowSafetyModal] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const activeChat = chats.find((c) => c.id === activeChatId) || null;
   const otherUid = activeChat?.members.find((uid) => uid !== currentUser.uid) || '';
   const otherUser = usersMap[otherUid];
+  const isOtherBlocked = Boolean(otherUid && blockedUids?.has(otherUid));
 
   useEffect(() => {
     if (!activeChatId) {
@@ -220,27 +349,33 @@ export const ChatView: React.FC<{
     ]);
   };
 
+  const activeWallpaper = activeChat
+    ? state.chatAppearance.perChatWallpapers[activeChat.id] || state.chatAppearance.defaultWallpaper
+    : state.chatAppearance.defaultWallpaper;
+
   return (
-    <div className="h-[calc(100vh-4rem)] lg:h-[calc(100vh-4rem)] flex bg-[#F8F7FB] dark:bg-[#0B0A10]">
+    <div className="h-[calc(100vh-4rem)] flex zapp-enter">
       {/* Chat List Sidebar */}
       <aside
         className={`${
           activeChatId ? 'hidden md:flex' : 'flex'
-        } w-full md:w-80 lg:w-96 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#110F1A]`}
+        } zapp-surface w-full md:w-80 lg:w-96 flex-col border-r`}
       >
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800">
-          <h1 className="text-lg font-bold">Messages</h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+        <div className="p-4 border-b border-[var(--zapp-border)]">
+          <h1 className="text-lg font-bold tracking-tight">Messages</h1>
+          <p className="text-xs text-[var(--zapp-muted)]">
             Real-time 1-to-1 chats with friends
           </p>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+        <div className="flex-1 overflow-y-auto divide-y divide-[var(--zapp-border)]">
           {chats.length === 0 && friends.length === 0 ? (
-            <div className="p-8 text-center space-y-2">
-              <MessageCircle className="w-8 h-8 text-violet-500 mx-auto" />
+            <div className="p-8 text-center space-y-3">
+              <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
+                <MessageCircle className="w-5 h-5 zapp-icon-accent" />
+              </div>
               <p className="text-sm font-semibold">No chats yet</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--zapp-muted)]">
                 Add a friend from the Friends tab to start messaging.
               </p>
             </div>
@@ -255,11 +390,15 @@ export const ChatView: React.FC<{
                     key={chat.id}
                     type="button"
                     onClick={() => onSelectChat(chat.id)}
-                    className={`w-full p-4 flex items-center gap-3 text-left transition-colors ${
+                    style={
                       isSelected
-                        ? 'bg-violet-50 dark:bg-violet-950/40'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
-                    }`}
+                        ? {
+                            backgroundColor: 'var(--zapp-card)',
+                            borderRight: '3px solid var(--zapp-primary)',
+                          }
+                        : undefined
+                    }
+                    className="w-full p-4 flex items-center gap-3 text-left transition-colors hover:bg-[var(--zapp-card)]/60"
                   >
                     <UserAvatar photoUrl={partner?.photoUrl} name={partner?.displayName || 'User'} size="md" />
                     <div className="flex-1 min-w-0">
@@ -267,11 +406,11 @@ export const ChatView: React.FC<{
                         <span className="font-semibold text-sm truncate">
                           {partner?.displayName || 'Friend'}
                         </span>
-                        <span className="text-[11px] text-slate-400 shrink-0">
+                        <span className="text-[11px] text-[var(--zapp-muted)] shrink-0">
                           {formatRelativeTime(chat.lastTime)}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                      <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5">
                         {chat.lastMessage || 'Start a conversation'}
                       </p>
                     </div>
@@ -286,12 +425,12 @@ export const ChatView: React.FC<{
                     key={friend.uid}
                     type="button"
                     onClick={() => onStartFriendChat(friend.uid)}
-                    className="w-full p-4 flex items-center gap-3 text-left hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors"
+                    className="w-full p-4 flex items-center gap-3 text-left hover:bg-[var(--zapp-card)]/60 transition-colors"
                   >
                     <UserAvatar photoUrl={friend.photoUrl} name={friend.displayName} size="md" />
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-sm truncate">{friend.displayName}</p>
-                      <p className="text-xs text-violet-600 dark:text-violet-400 truncate mt-0.5">
+                      <p className="text-xs text-[var(--zapp-accent)] truncate mt-0.5">
                         Say hello to @{friend.username}
                       </p>
                     </div>
@@ -303,76 +442,181 @@ export const ChatView: React.FC<{
       </aside>
 
       {/* Active Chat Thread */}
-      <section className={`${activeChatId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0`}>
+      <section className={`${activeChatId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0 relative`}>
         {activeChat ? (
           <>
-            <header className="h-16 px-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#110F1A] flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onSelectChat(null)}
-                aria-label="Back to chats"
-                className="md:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800"
-              >
-                <ArrowLeft className="w-5 h-5" />
-              </button>
-              <UserAvatar photoUrl={otherUser?.photoUrl} name={otherUser?.displayName || 'Friend'} size="sm" />
-              <div className="min-w-0">
-                <p className="font-semibold text-sm truncate">{otherUser?.displayName || 'Friend'}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  {otherTyping ? 'Typing...' : `@${otherUser?.username || 'zapp'}`}
-                </p>
+            <header className="zapp-nav h-16 px-4 sm:px-6 border-b backdrop-blur-md flex items-center justify-between gap-3 relative z-10">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onSelectChat(null)}
+                  aria-label="Back to chats"
+                  className="md:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center rounded-xl hover:bg-[var(--zapp-surface)] transition-colors"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <UserAvatar photoUrl={otherUser?.photoUrl} name={otherUser?.displayName || 'Friend'} size="sm" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-sm truncate">{otherUser?.displayName || 'Friend'}</p>
+                  <p className="text-xs text-[var(--zapp-muted)] truncate">
+                    {otherTyping ? (
+                      <span className="font-medium text-[var(--zapp-accent)]">Typing...</span>
+                    ) : (
+                      `@${otherUser?.username || 'zapp'}`
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {onStartDirectCall && otherUid && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={isOtherBlocked}
+                      onClick={() => onStartDirectCall(activeChat.id, otherUid, 'voice')}
+                      aria-label="Start voice call"
+                      className="zapp-btn-secondary h-9 w-9 sm:w-auto sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-40"
+                    >
+                      <Phone className="w-4 h-4 zapp-icon-accent" />
+                      <span className="hidden lg:inline">Voice</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isOtherBlocked}
+                      onClick={() => onStartDirectCall(activeChat.id, otherUid, 'video')}
+                      aria-label="Start video call"
+                      className="zapp-btn-primary h-9 w-9 sm:w-auto sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-40"
+                    >
+                      <Video className="w-4 h-4" />
+                      <span className="hidden lg:inline">Video</span>
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowWallpaperModal(true)}
+                  aria-label="Customize chat wallpaper"
+                  className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                >
+                  <Palette className="w-3.5 h-3.5 zapp-icon-accent" />
+                  <span className="hidden sm:inline">Wallpaper</span>
+                </button>
+
+                {otherUid && (
+                  <button
+                    type="button"
+                    onClick={() => setShowSafetyModal(true)}
+                    aria-label="Block or report user"
+                    title="Block or report user"
+                    className="zapp-btn-secondary h-9 w-9 rounded-xl text-rose-400 inline-flex items-center justify-center shrink-0"
+                  >
+                    <ShieldAlert className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </header>
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-              {messages.map((msg) => (
-                <MessageBubble
-                  key={msg.id}
-                  message={msg}
-                  isMine={msg.senderUid === currentUser.uid}
-                  myUid={currentUser.uid}
-                  onReact={(emoji) => void toggleDirectReaction(activeChat.id, msg, currentUser.uid, emoji)}
-                  onDelete={() => void deleteDirectMessage(activeChat.id, msg.id)}
-                />
-              ))}
-              {otherTyping && (
-                <div className="text-xs text-slate-500 dark:text-slate-400 italic px-1">
-                  {otherUser?.displayName || 'Friend'} is typing...
-                </div>
-              )}
-              <div ref={bottomRef} />
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              <WallpaperCanvas
+                config={activeWallpaper}
+                pattern={state.chatAppearance.pattern}
+                scope="absolute"
+              />
+              <div className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                {messages.map((msg) => (
+                  <MessageBubble
+                    key={msg.id}
+                    message={msg}
+                    isMine={msg.senderUid === currentUser.uid}
+                    myUid={currentUser.uid}
+                    onReact={(emoji) => void toggleDirectReaction(activeChat.id, msg, currentUser.uid, emoji)}
+                    onDelete={() => void deleteDirectMessage(activeChat.id, msg.id)}
+                    onCallBack={
+                      onStartDirectCall && otherUid
+                        ? (kind) => onStartDirectCall(activeChat.id, otherUid, kind)
+                        : undefined
+                    }
+                  />
+                ))}
+                {otherTyping && (
+                  <div className="text-xs text-[var(--zapp-muted)] italic px-1">
+                    {otherUser?.displayName || 'Friend'} is typing...
+                  </div>
+                )}
+                <div ref={bottomRef} />
+              </div>
             </div>
 
-            <form
-              onSubmit={handleSend}
-              className="p-3 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#110F1A] flex items-center gap-2.5 pb-20 md:pb-4"
-            >
-              <input
-                type="text"
-                maxLength={2000}
-                value={text}
-                onChange={(e) => handleInputChange(e.target.value)}
-                placeholder={`Message ${otherUser?.displayName || 'friend'}...`}
-                className="flex-1 h-11 px-4 rounded-xl bg-[#F8F7FB] dark:bg-[#0B0A10] border border-slate-200 dark:border-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-violet-600"
-              />
-              <button
-                type="submit"
-                disabled={!text.trim()}
-                aria-label="Send message"
-                className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white flex items-center justify-center gap-1.5 text-sm font-semibold transition-colors"
+            {isOtherBlocked ? (
+              <div className="zapp-nav relative z-10 p-3 sm:p-4 border-t backdrop-blur-md flex items-center justify-between gap-3 pb-20 md:pb-4">
+                <div className="flex items-center gap-2 text-xs text-rose-400 font-medium min-w-0">
+                  <Ban className="w-4 h-4 shrink-0" />
+                  <span className="truncate">
+                    You blocked {otherUser?.displayName || 'this user'}. Calls &amp; messages are disabled.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void unblockUser(currentUser.uid, otherUid)}
+                  className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold shrink-0"
+                >
+                  Unblock
+                </button>
+              </div>
+            ) : (
+              <form
+                onSubmit={handleSend}
+                className="zapp-nav relative z-10 p-3 sm:p-4 border-t backdrop-blur-md flex items-center gap-2.5 pb-20 md:pb-4"
               >
-                <Send className="w-4 h-4" />
-                <span className="hidden sm:inline">Send</span>
-              </button>
-            </form>
+                <input
+                  type="text"
+                  maxLength={2000}
+                  value={text}
+                  onChange={(e) => handleInputChange(e.target.value)}
+                  placeholder={`Message ${otherUser?.displayName || 'friend'}...`}
+                  className="zapp-input flex-1 h-11 px-4 rounded-xl text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={!text.trim()}
+                  aria-label="Send message"
+                  className="zapp-btn-primary min-h-[44px] min-w-[44px] px-4 rounded-xl disabled:opacity-40 flex items-center justify-center gap-1.5 text-sm font-semibold"
+                >
+                  <Send className="w-4 h-4" />
+                  <span className="hidden sm:inline">Send</span>
+                </button>
+              </form>
+            )}
+
+            {showWallpaperModal && (
+              <ChatWallpaperModal
+                chatId={activeChat.id}
+                chatTitle={otherUser?.displayName || 'Direct Chat'}
+                onClose={() => setShowWallpaperModal(false)}
+              />
+            )}
+
+            {showSafetyModal && otherUid && (
+              <BlockReportModal
+                myUid={currentUser.uid}
+                targetUid={otherUid}
+                targetUser={otherUser}
+                contextType="chat"
+                contextId={activeChat.id}
+                isAlreadyBlocked={isOtherBlocked}
+                onClose={() => setShowSafetyModal(false)}
+              />
+            )}
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-violet-100 dark:bg-violet-950/60 text-violet-600 dark:text-violet-300 flex items-center justify-center">
-              <MessageCircle className="w-7 h-7" />
+            <div className="w-14 h-14 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center shadow-sm">
+              <MessageCircle className="w-7 h-7 zapp-icon-accent" />
             </div>
             <h2 className="text-lg font-bold">Select a conversation</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 max-w-xs">
+            <p className="text-sm text-[var(--zapp-muted)] max-w-xs">
               Pick a friend on the left to send real-time messages, reactions, and seen receipts.
             </p>
           </div>

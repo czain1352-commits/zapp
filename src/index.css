@@ -6,10 +6,65 @@
     --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
     --font-body: 'DM Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
+
+    /* Centralized Zapp Theme Tokens (hydrated live by ThemeProvider) */
+    --zapp-primary: #7138E8;
+    --zapp-primary-rgb: 113, 56, 232;
+    --zapp-secondary: #A855F7;
+    --zapp-secondary-rgb: 168, 85, 247;
+    --zapp-accent: #D8C4FF;
+    --zapp-bg: #090812;
+    --zapp-surface: #110C1F;
+    --zapp-card: #171027;
+    --zapp-button: #7138E8;
+    --zapp-button-text: #FFFFFF;
+    --zapp-icon: #D8C4FF;
+    --zapp-nav: #0E0A1B;
+    --zapp-border: #34245C;
+    --zapp-bubble: #7138E8;
+    --zapp-input: #0D0A18;
+    --zapp-glow: #A855F7;
+    --zapp-glow-rgb: 168, 85, 247;
+    --zapp-text: #FFFFFF;
+    --zapp-muted: #BFB0E8;
+    --zapp-received-bubble: #1D1433;
+    --zapp-received-text: #F6F4FC;
+    --zapp-glow-size: 18px;
+    --zapp-glow-opacity: 0.55;
+    --zapp-glow-speed: 4.2s;
+    --zapp-anim-scale: 1;
+  }
+
+  html,
+  body {
+    touch-action: pan-x pan-y;
+    overscroll-behavior-y: contain;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
     font-family: var(--font-body);
+    background-color: var(--zapp-bg);
+    color: var(--zapp-text);
+    transition: background-color 280ms ease, color 280ms ease;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  @media (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+    textarea,
+    select {
+      font-size: 16px;
+    }
   }
 
   h1, h2, h3, h4, .font-display {
@@ -26,9 +81,302 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Core GPU-composited animations */
+@keyframes zappFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes zappFloatSlow {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(12px, -18px, 0) scale(1.08);
+    opacity: 0.72;
+  }
+}
+
+@keyframes zappGlowDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-18px, 14px, 0) scale(1.06);
+  }
+}
+
+@keyframes zappGradientShift {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes zappSpeakRing {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(var(--zapp-glow-rgb), 0.75), 0 0 18px rgba(var(--zapp-glow-rgb), 0.38);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(var(--zapp-secondary-rgb), 0.85), 0 0 26px rgba(var(--zapp-glow-rgb), 0.55);
+  }
+}
+
+@keyframes zappOutlinePulse {
+  0%, 100% {
+    box-shadow: 0 0 0 1px rgba(var(--zapp-glow-rgb), 0.45), 0 0 var(--zapp-glow-size) rgba(var(--zapp-glow-rgb), calc(var(--zapp-glow-opacity) * 0.45));
+  }
+  50% {
+    box-shadow: 0 0 0 1.5px rgba(var(--zapp-secondary-rgb), 0.85), 0 0 calc(var(--zapp-glow-size) * 1.35) rgba(var(--zapp-glow-rgb), calc(var(--zapp-glow-opacity) * 0.8));
+  }
+}
+
+.zapp-enter {
+  animation: zappFadeUp 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.zapp-float {
+  animation: zappFloatSlow 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.zapp-glow-drift {
+  animation: zappGlowDrift 14s ease-in-out infinite;
+  will-change: transform;
+}
+
+.zapp-bg-animated {
+  background-size: 240% 240% !important;
+  animation: zappGradientShift 12s ease infinite;
+}
+
+.zapp-speaking-ring {
+  animation: zappSpeakRing 1.6s ease-in-out infinite;
+}
+
+/* Animation Intensity Modes */
+[data-anim="off"] .zapp-enter,
+[data-anim="off"] .zapp-float,
+[data-anim="off"] .zapp-glow-drift,
+[data-anim="off"] .zapp-bg-animated,
+[data-anim="off"] .zapp-speaking-ring {
+  animation: none !important;
+  transition: none !important;
+}
+
+[data-anim="subtle"] .zapp-float,
+[data-anim="subtle"] .zapp-glow-drift {
+  animation-duration: 18s;
+  opacity: 0.55;
+}
+
+[data-anim="ultra"] .zapp-enter {
+  animation-duration: 320ms;
+}
+
+[data-anim="ultra"] .zapp-float {
+  animation-duration: 5.8s;
+}
+
+[data-anim="ultra"] .zapp-glow-drift {
+  animation-duration: 8s;
+}
+
+[data-anim="ultra"] .zapp-card:hover {
+  transform: translate3d(0, -2px, 0);
+}
+
+/* Centralized Component Surfaces & Glow Rules */
+.zapp-surface {
+  background-color: var(--zapp-surface);
+  border-color: var(--zapp-border);
+  color: var(--zapp-text);
+  transition: background-color 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
+}
+
+.zapp-card {
+  background-color: var(--zapp-card);
+  border: 1px solid var(--zapp-border);
+  color: var(--zapp-text);
+  transition: background-color 240ms ease, border-color 240ms ease, box-shadow 240ms ease, transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-glow-borders="on"] .zapp-card {
+  box-shadow: 0 12px 34px -18px rgba(var(--zapp-glow-rgb), calc(var(--zapp-glow-opacity) * 0.72));
+}
+
+[data-animated-outlines="on"] .zapp-card-featured {
+  animation: zappOutlinePulse var(--zapp-glow-speed) ease-in-out infinite;
+}
+
+.zapp-nav {
+  background-color: var(--zapp-nav);
+  border-color: var(--zapp-border);
+  color: var(--zapp-text);
+  transition: background-color 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
+}
+
+[data-nav-glow="on"] .zapp-nav {
+  box-shadow: 0 4px 24px -12px rgba(var(--zapp-glow-rgb), calc(var(--zapp-glow-opacity) * 0.7));
+}
+
+.zapp-input {
+  background-color: var(--zapp-input);
+  border: 1px solid var(--zapp-border);
+  color: var(--zapp-text);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 240ms ease;
+}
+
+.zapp-input::placeholder {
+  color: var(--zapp-muted);
+  opacity: 0.75;
+}
+
+.zapp-input:focus {
+  outline: none;
+  border-color: var(--zapp-primary);
+  box-shadow: 0 0 0 3px rgba(var(--zapp-primary-rgb), 0.22);
+}
+
+.zapp-btn-primary {
+  background-color: var(--zapp-button);
+  color: var(--zapp-button-text);
+  background-size: 180% 180%;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 180ms ease, box-shadow 220ms ease, background 240ms ease;
+}
+
+[data-gradient-buttons="on"] .zapp-btn-primary {
+  background-image: linear-gradient(135deg, var(--zapp-button) 0%, var(--zapp-secondary) 100%);
+}
+
+[data-glow-buttons="on"] .zapp-btn-primary {
+  box-shadow: 0 6px var(--zapp-glow-size) -4px rgba(var(--zapp-glow-rgb), var(--zapp-glow-opacity));
+}
+
+.zapp-btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+[data-glow-buttons="on"] .zapp-btn-primary:hover:not(:disabled) {
+  box-shadow: 0 8px calc(var(--zapp-glow-size) * 1.25) -2px rgba(var(--zapp-glow-rgb), calc(var(--zapp-glow-opacity) * 1.1));
+}
+
+.zapp-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.zapp-btn-secondary {
+  background-color: var(--zapp-surface);
+  border: 1px solid var(--zapp-border);
+  color: var(--zapp-text);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease, border-color 180ms ease;
+}
+
+.zapp-btn-secondary:hover:not(:disabled) {
+  border-color: var(--zapp-primary);
+}
+
+.zapp-btn-secondary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.zapp-icon-accent {
+  color: var(--zapp-icon);
+  transition: color 200ms ease, filter 200ms ease;
+}
+
+[data-icon-glow="on"] .zapp-icon-accent {
+  filter: drop-shadow(0 0 6px rgba(var(--zapp-glow-rgb), calc(var(--zapp-glow-opacity) * 0.7)));
+}
+
+/* WhatsApp / Telegram style launch splash animations */
+@keyframes zappSplashIcon {
+  0% {
+    opacity: 0;
+    transform: scale3d(0.68, 0.68, 1);
+  }
+  65% {
+    opacity: 1;
+    transform: scale3d(1.06, 1.06, 1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale3d(1, 1, 1);
+  }
+}
+
+@keyframes zappSplashText {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes zappSplashRing {
+  0% {
+    opacity: 0.6;
+    transform: scale3d(0.92, 0.92, 1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale3d(1.55, 1.55, 1);
+  }
+}
+
+@keyframes zappSplashSlide {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(200%, 0, 0);
+  }
+}
+
+.zapp-splash-icon {
+  animation: zappSplashIcon 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.zapp-splash-text {
+  animation: zappSplashText 480ms cubic-bezier(0.16, 1, 0.3, 1) 160ms both;
+}
+
+.zapp-splash-sub {
+  animation: zappSplashText 480ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
+}
+
+.zapp-splash-ring {
+  animation: zappSplashRing 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.zapp-splash-bar {
+  animation: zappSplashSlide 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+[data-anim="off"] .zapp-splash-icon,
+[data-anim="off"] .zapp-splash-text,
+[data-anim="off"] .zapp-splash-sub,
+[data-anim="off"] .zapp-splash-ring,
+[data-anim="off"] .zapp-splash-bar {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
