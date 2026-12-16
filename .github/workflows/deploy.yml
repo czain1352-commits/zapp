@@ -21,17 +21,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Install packages
-        run: npm install
+        run: bun install
 
       - name: Build
-        run: npm run build -- --base=/${{ github.event.repository.name }}/
+        run: bun run build --base=/${{ github.event.repository.name }}/
 
       - name: Upload site
         uses: actions/upload-pages-artifact@v3
