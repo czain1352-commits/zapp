@@ -17,6 +17,11 @@ export interface UserPrivate {
   updatedAt?: Timestamp;
 }
 
+export interface UserPresence {
+  online: boolean;
+  lastSeen?: Timestamp;
+}
+
 export type FriendRequestStatus = 'pending' | 'accepted' | 'declined';
 
 export interface FriendRequest {
@@ -96,6 +101,7 @@ export interface ChatMessage {
   seenBy: string[];
   reactions: Record<string, string>;
   deleted: boolean;
+  deletedFor?: string[];
   isSystem?: boolean;
   messageType?: 'text' | 'call';
   callMeta?: CallHistoryMeta;
@@ -273,4 +279,199 @@ export interface SharedWorldSession extends SharedWorldEnvironmentSelection {
 export type SharedWorldCallTarget =
   | { kind: 'direct'; id: string }
   | { kind: 'room'; id: string };
+
+// ---------------------------------------------------------------------------
+// Zapp Gaming World (Step 1 Shared Multiplayer & Voice Infrastructure)
+// ---------------------------------------------------------------------------
+export type GamingCategoryId =
+  | 'puzzle'
+  | 'adventure'
+  | 'racing'
+  | 'strategy'
+  | 'challenge';
+
+export type GamingRoomMode = 'private' | 'quick_match';
+export type GamingRoomStatus = 'lobby' | 'playing' | 'closed';
+export type GamingConnectionStatus = 'connected' | 'reconnecting' | 'offline';
+export type GamingInviteStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired';
+export type GamingStatePhase = 'waiting' | 'ready' | 'in_progress' | 'completed';
+
+export interface GamingRoom {
+  id: string;
+  code: string;
+  name: string;
+  categoryId: GamingCategoryId;
+  gameId: string;
+  mode: GamingRoomMode;
+  status: GamingRoomStatus;
+  hostUid: string;
+  members: string[];
+  invitedUids: string[];
+  maxPlayers: number;
+  expiresAtMs: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface GamingRoomPlayer {
+  uid: string;
+  displayName: string;
+  photoUrl: string;
+  ready: boolean;
+  connectionStatus: GamingConnectionStatus;
+  voiceActive: boolean;
+  voiceMuted: boolean;
+  voiceSpeaking: boolean;
+  joinedAt?: Timestamp;
+  lastHeartbeatAt?: Timestamp;
+}
+
+export interface GamingRoomState {
+  id: string;
+  roomId: string;
+  gameId: string;
+  phase: GamingStatePhase;
+  revision: number;
+  payloadJson: string;
+  updatedByUid: string;
+  updatedAt?: Timestamp;
+}
+
+export interface GamingInvite {
+  id: string;
+  roomId: string;
+  roomName: string;
+  roomCode: string;
+  categoryId: GamingCategoryId;
+  gameId: string;
+  fromUid: string;
+  toUid: string;
+  status: GamingInviteStatus;
+  expiresAtMs: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+// ---------------------------------------------------------------------------
+// Jigsaw Puzzle Battle (Gaming World — Puzzle Module)
+// ---------------------------------------------------------------------------
+export type JigsawDifficultyId = 'easy' | 'normal' | 'medium' | 'hard' | 'expert';
+export type JigsawMultiplayerMode = 'battle' | 'coop';
+export type JigsawMatchStatus = 'configuring' | 'playing' | 'paused' | 'completed';
+
+export interface JigsawMatchDoc {
+  matchId: string;
+  roomId: string;
+  mode: JigsawMultiplayerMode;
+  status: JigsawMatchStatus;
+  difficulty: JigsawDifficultyId;
+  cols: number;
+  rows: number;
+  totalPieces: number;
+  imageId: string;
+  imageTitle: string;
+  customImageDataUrl: string;
+  rotationEnabled: boolean;
+  seed: number;
+  hostUid: string;
+  playerUids: string[];
+  startedAtMs: number;
+  endedAtMs: number;
+  winnerUid: string;
+  revision: number;
+  updatedByUid: string;
+  updatedAt?: Timestamp;
+}
+
+export interface JigsawPlayerProgressDoc {
+  uid: string;
+  matchId: string;
+  placedPieceIds: number[];
+  placedCount: number;
+  comboCount: number;
+  hintsUsed: number;
+  score: number;
+  completed: boolean;
+  completedAtMs: number;
+  lastActionAt?: Timestamp;
+}
+
+export interface JigsawCoopPieceDoc {
+  pieceIndex: number;
+  matchId: string;
+  x: number;
+  y: number;
+  rotation: number;
+  groupId: number;
+  locked: boolean;
+  placedByUid: string;
+  heldByUid: string;
+  heldExpiresAtMs: number;
+  updatedByUid: string;
+  updatedAt?: Timestamp;
+}
+
+// ---------------------------------------------------------------------------
+// Picture Reveal Challenge (Gaming World — Challenge Module)
+// ---------------------------------------------------------------------------
+export type PictureRevealDifficultyId = 'easy' | 'normal' | 'hard' | 'expert';
+export type PictureRevealMultiplayerMode = 'battle' | 'coop';
+export type PictureRevealMatchStatus = 'configuring' | 'playing' | 'round_summary' | 'completed';
+export type PictureRevealRoundOutcome = 'none' | 'guessed' | 'exhausted';
+
+export interface PictureRevealMatchDoc {
+  matchId: string;
+  roomId: string;
+  mode: PictureRevealMultiplayerMode;
+  status: PictureRevealMatchStatus;
+  difficulty: PictureRevealDifficultyId;
+  categoryFilter: string;
+  multipleChoice: boolean;
+  gridCols: number;
+  gridRows: number;
+  totalTiles: number;
+  roundCount: number;
+  roundIndex: number;
+  roundItemIds: string[];
+  revealedTiles: number[];
+  turnOrder: string[];
+  turnIndex: number;
+  turnUid: string;
+  turnHasRevealed: boolean;
+  turnStartedAtMs: number;
+  roundStartedAtMs: number;
+  attemptsRemaining: number;
+  hintsUsed: number;
+  hintCategoryShown: boolean;
+  hintFirstLetterShown: boolean;
+  eliminatedOptionIndexes: number[];
+  playerScores: Record<string, number>;
+  playerTilesRevealed: Record<string, number>;
+  playerCorrectCount: Record<string, number>;
+  teamScore: number;
+  lastRoundWinnerUid: string;
+  lastRoundPoints: number;
+  lastRoundOutcome: PictureRevealRoundOutcome;
+  lastActionLabel: string;
+  winnerUid: string;
+  hostUid: string;
+  revision: number;
+  updatedByUid: string;
+  updatedAt?: Timestamp;
+}
+
+export interface PictureRevealGuessDoc {
+  id?: string;
+  matchId: string;
+  roundIndex: number;
+  uid: string;
+  displayName: string;
+  guessText: string;
+  isCorrect: boolean;
+  revealedCount: number;
+  pointsAwarded: number;
+  createdAt?: Timestamp;
+}
+
+
 

@@ -164,12 +164,45 @@ export async function toggleDirectReaction(
   }
 }
 
-export async function deleteDirectMessage(chatId: string, messageId: string): Promise<void> {
+export async function deleteDirectMessage(
+  chatId: string,
+  messageId: string,
+  updateLastPreview = false,
+): Promise<void> {
   const path = `${COLLECTIONS.CHATS}/${chatId}/${COLLECTIONS.MESSAGES}/${messageId}`;
   try {
     await updateDoc(doc(db, COLLECTIONS.CHATS, chatId, COLLECTIONS.MESSAGES, messageId), {
       deleted: true,
       text: '',
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  if (updateLastPreview) {
+    try {
+      await updateDoc(doc(db, COLLECTIONS.CHATS, chatId), {
+        lastMessage: 'Message deleted',
+        lastTime: serverTimestamp(),
+      });
+    } catch {
+      // Non-fatal if chat preview cannot be updated (e.g., blocked state)
+    }
+  }
+}
+
+export async function deleteDirectMessageForMe(
+  chatId: string,
+  message: ChatMessage,
+  myUid: string,
+): Promise<void> {
+  const path = `${COLLECTIONS.CHATS}/${chatId}/${COLLECTIONS.MESSAGES}/${message.id}`;
+  const existing = Array.isArray(message.deletedFor) ? message.deletedFor : [];
+  if (existing.includes(myUid)) return;
+  const nextDeletedFor = Array.from(new Set([...existing, myUid])).slice(0, 2);
+  try {
+    await updateDoc(doc(db, COLLECTIONS.CHATS, chatId, COLLECTIONS.MESSAGES, message.id), {
+      deletedFor: nextDeletedFor,
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);

@@ -83,6 +83,7 @@
         "seenBy": { "type": "array" },
         "reactions": { "type": "object" },
         "deleted": { "type": "boolean" },
+        "deletedFor": { "type": "array" },
         "isSystem": { "type": "boolean" },
         "messageType": { "type": "string", "enum": ["text", "call"] },
         "callMeta": { "type": "object" }
@@ -288,6 +289,228 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["status", "hostUid", "environmentKind", "world3dId", "presetId", "world3dCamera", "bgBrightness", "naturalLighting", "pendingInviteFromUid", "pendingInviteTargetUids", "participantStates", "revision", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "UserPresence": {
+      "title": "UserPresence",
+      "description": "Compact real-time online presence indicator for a Zapp user (no PII).",
+      "type": "object",
+      "properties": {
+        "online": { "type": "boolean" },
+        "lastSeen": { "type": "string", "format": "date-time" }
+      },
+      "required": ["online", "lastSeen"]
+    },
+    "GamingRoom": {
+      "title": "GamingRoom",
+      "description": "Private or quick-match multiplayer room in Zapp Gaming World.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "categoryId": { "type": "string", "enum": ["puzzle", "adventure", "racing", "strategy", "challenge"] },
+        "gameId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["private", "quick_match"] },
+        "status": { "type": "string", "enum": ["lobby", "playing", "closed"] },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "members": { "type": "array" },
+        "invitedUids": { "type": "array" },
+        "maxPlayers": { "type": "number" },
+        "expiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "categoryId", "gameId", "mode", "status", "hostUid", "members", "invitedUids", "maxPlayers", "expiresAtMs", "createdAt", "updatedAt"]
+    },
+    "GamingRoomPlayer": {
+      "title": "GamingRoomPlayer",
+      "description": "Synchronized presence, readiness, and voice chat status for a player inside a Gaming World room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "photoUrl": { "type": "string", "maxLength": 150000 },
+        "ready": { "type": "boolean" },
+        "connectionStatus": { "type": "string", "enum": ["connected", "reconnecting", "offline"] },
+        "voiceActive": { "type": "boolean" },
+        "voiceMuted": { "type": "boolean" },
+        "voiceSpeaking": { "type": "boolean" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "lastHeartbeatAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "photoUrl", "ready", "connectionStatus", "voiceActive", "voiceMuted", "voiceSpeaking", "joinedAt", "lastHeartbeatAt"]
+    },
+    "GamingRoomState": {
+      "title": "GamingRoomState",
+      "description": "Synchronized real-time game session state container for future Gaming World modules.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "phase": { "type": "string", "enum": ["waiting", "ready", "in_progress", "completed"] },
+        "revision": { "type": "number" },
+        "payloadJson": { "type": "string", "maxLength": 12000 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "gameId", "phase", "revision", "payloadJson", "updatedByUid", "updatedAt"]
+    },
+    "GamingInvite": {
+      "title": "GamingInvite",
+      "description": "Friend invitation to join a Gaming World multiplayer room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "roomCode": { "type": "string", "minLength": 4, "maxLength": 16, "pattern": "^[A-Z0-9\\-]+$" },
+        "categoryId": { "type": "string", "enum": ["puzzle", "adventure", "racing", "strategy", "challenge"] },
+        "gameId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "cancelled", "expired"] },
+        "expiresAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "roomName", "roomCode", "categoryId", "gameId", "fromUid", "toUid", "status", "expiresAtMs", "createdAt", "updatedAt"]
+    },
+    "JigsawMatch": {
+      "title": "JigsawMatch",
+      "description": "Synchronized configuration, timer, and verified match result for a Jigsaw Puzzle Battle room.",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["battle", "coop"] },
+        "status": { "type": "string", "enum": ["configuring", "playing", "paused", "completed"] },
+        "difficulty": { "type": "string", "enum": ["easy", "normal", "medium", "hard", "expert"] },
+        "cols": { "type": "number" },
+        "rows": { "type": "number" },
+        "totalPieces": { "type": "number" },
+        "imageId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "imageTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "customImageDataUrl": { "type": "string", "maxLength": 145000 },
+        "rotationEnabled": { "type": "boolean" },
+        "seed": { "type": "number" },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerUids": { "type": "array" },
+        "startedAtMs": { "type": "number" },
+        "endedAtMs": { "type": "number" },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "revision": { "type": "number" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "roomId", "mode", "status", "difficulty", "cols", "rows", "totalPieces", "imageId", "imageTitle", "customImageDataUrl", "rotationEnabled", "seed", "hostUid", "playerUids", "startedAtMs", "endedAtMs", "winnerUid", "revision", "updatedByUid", "updatedAt"]
+    },
+    "JigsawPlayerProgress": {
+      "title": "JigsawPlayerProgress",
+      "description": "Verified per-player piece placement progress and score for a Jigsaw Puzzle Battle match.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "placedPieceIds": { "type": "array" },
+        "placedCount": { "type": "number" },
+        "comboCount": { "type": "number" },
+        "hintsUsed": { "type": "number" },
+        "score": { "type": "number" },
+        "completed": { "type": "boolean" },
+        "completedAtMs": { "type": "number" },
+        "lastActionAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "matchId", "placedPieceIds", "placedCount", "comboCount", "hintsUsed", "score", "completed", "completedAtMs", "lastActionAt"]
+    },
+    "JigsawCoopPiece": {
+      "title": "JigsawCoopPiece",
+      "description": "Real-time shared piece coordinates, rotation, hold lock, and snap placement for Cooperative Jigsaw Mode.",
+      "type": "object",
+      "properties": {
+        "pieceIndex": { "type": "number" },
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "rotation": { "type": "number" },
+        "groupId": { "type": "number" },
+        "locked": { "type": "boolean" },
+        "placedByUid": { "type": "string", "maxLength": 128 },
+        "heldByUid": { "type": "string", "maxLength": 128 },
+        "heldExpiresAtMs": { "type": "number" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pieceIndex", "matchId", "x", "y", "rotation", "groupId", "locked", "placedByUid", "heldByUid", "heldExpiresAtMs", "updatedByUid", "updatedAt"]
+    },
+    "PictureRevealMatch": {
+      "title": "PictureRevealMatch",
+      "description": "Synchronized turn-based and cooperative Picture Reveal Challenge match state inside a Gaming World room.",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["battle", "coop"] },
+        "status": { "type": "string", "enum": ["configuring", "playing", "round_summary", "completed"] },
+        "difficulty": { "type": "string", "enum": ["easy", "normal", "hard", "expert"] },
+        "categoryFilter": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^[a-z_]+$" },
+        "multipleChoice": { "type": "boolean" },
+        "gridCols": { "type": "number" },
+        "gridRows": { "type": "number" },
+        "totalTiles": { "type": "number" },
+        "roundCount": { "type": "number" },
+        "roundIndex": { "type": "number" },
+        "roundItemIds": { "type": "array" },
+        "revealedTiles": { "type": "array" },
+        "turnOrder": { "type": "array" },
+        "turnIndex": { "type": "number" },
+        "turnUid": { "type": "string", "maxLength": 128 },
+        "turnHasRevealed": { "type": "boolean" },
+        "turnStartedAtMs": { "type": "number" },
+        "roundStartedAtMs": { "type": "number" },
+        "attemptsRemaining": { "type": "number" },
+        "hintsUsed": { "type": "number" },
+        "hintCategoryShown": { "type": "boolean" },
+        "hintFirstLetterShown": { "type": "boolean" },
+        "eliminatedOptionIndexes": { "type": "array" },
+        "playerScores": { "type": "object" },
+        "playerTilesRevealed": { "type": "object" },
+        "playerCorrectCount": { "type": "object" },
+        "teamScore": { "type": "number" },
+        "lastRoundWinnerUid": { "type": "string", "maxLength": 128 },
+        "lastRoundPoints": { "type": "number" },
+        "lastRoundOutcome": { "type": "string", "enum": ["none", "guessed", "exhausted"] },
+        "lastActionLabel": { "type": "string", "maxLength": 140 },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "revision": { "type": "number" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "matchId", "roomId", "mode", "status", "difficulty", "categoryFilter", "multipleChoice",
+        "gridCols", "gridRows", "totalTiles", "roundCount", "roundIndex", "roundItemIds",
+        "revealedTiles", "turnOrder", "turnIndex", "turnUid", "turnHasRevealed", "turnStartedAtMs",
+        "roundStartedAtMs", "attemptsRemaining", "hintsUsed", "hintCategoryShown",
+        "hintFirstLetterShown", "eliminatedOptionIndexes", "playerScores", "playerTilesRevealed",
+        "playerCorrectCount", "teamScore", "lastRoundWinnerUid", "lastRoundPoints",
+        "lastRoundOutcome", "lastActionLabel", "winnerUid", "hostUid", "revision",
+        "updatedByUid", "updatedAt"
+      ]
+    },
+    "PictureRevealGuess": {
+      "title": "PictureRevealGuess",
+      "description": "Immutable verified guess log entry for a Picture Reveal Challenge match.",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roundIndex": { "type": "number" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "guessText": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isCorrect": { "type": "boolean" },
+        "revealedCount": { "type": "number" },
+        "pointsAwarded": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "roundIndex", "uid", "displayName", "guessText", "isCorrect", "revealedCount", "pointsAwarded", "createdAt"]
     }
   },
   "firestore": {
@@ -375,6 +598,10 @@
       "schema": { "$ref": "#/entities/CallPrivacySettings" },
       "description": "Owner-private call authorization and TURN relay settings."
     },
+    "/users/{userId}/presence/{docId}": {
+      "schema": { "$ref": "#/entities/UserPresence" },
+      "description": "Compact real-time online status for chat headers."
+    },
     "/users/{userId}/blocked/{blockedUid}": {
       "schema": { "$ref": "#/entities/BlockedUser" },
       "description": "Users blocked by userId from calling, messaging, or sending requests."
@@ -382,6 +609,46 @@
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/AbuseReport" },
       "description": "Immutable abuse and safety reports filed by users."
+    },
+    "/gamingRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GamingRoom" },
+      "description": "Private and quick-match multiplayer rooms for Zapp Gaming World."
+    },
+    "/gamingRooms/{roomId}/players/{uid}": {
+      "schema": { "$ref": "#/entities/GamingRoomPlayer" },
+      "description": "Live player presence, readiness, and voice status inside a Gaming World room."
+    },
+    "/gamingRooms/{roomId}/voiceSignals/{signalId}": {
+      "schema": { "$ref": "#/entities/WebRTCSignal" },
+      "description": "Isolated WebRTC signaling channel for Gaming World shared voice chat."
+    },
+    "/gamingRooms/{roomId}/state/{stateId}": {
+      "schema": { "$ref": "#/entities/GamingRoomState" },
+      "description": "Synchronized real-time game session state container for future Gaming World modules."
+    },
+    "/gamingRooms/{roomId}/jigsawMatch/{matchDocId}": {
+      "schema": { "$ref": "#/entities/JigsawMatch" },
+      "description": "Active Jigsaw Puzzle Battle match configuration, timer, and result inside a Gaming World room."
+    },
+    "/gamingRooms/{roomId}/jigsawProgress/{uid}": {
+      "schema": { "$ref": "#/entities/JigsawPlayerProgress" },
+      "description": "Per-player verified placement progress and score for an active Jigsaw match."
+    },
+    "/gamingRooms/{roomId}/jigsawBoard/{pieceId}": {
+      "schema": { "$ref": "#/entities/JigsawCoopPiece" },
+      "description": "Shared cooperative board piece positions, rotations, and drag-lock state."
+    },
+    "/gamingRooms/{roomId}/pictureRevealMatch/{matchDocId}": {
+      "schema": { "$ref": "#/entities/PictureRevealMatch" },
+      "description": "Active Picture Reveal Challenge match state, revealed tiles, turn order, and verified scores."
+    },
+    "/gamingRooms/{roomId}/pictureRevealGuesses/{guessId}": {
+      "schema": { "$ref": "#/entities/PictureRevealGuess" },
+      "description": "Immutable live guess log for an active Picture Reveal Challenge match."
+    },
+    "/gamingInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/GamingInvite" },
+      "description": "Friend invitations to join Gaming World multiplayer rooms."
     }
   }
 }

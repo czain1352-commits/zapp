@@ -373,6 +373,511 @@
   animation: none !important;
 }
 
+/* ============================================================================
+   SOFT DESIGN STUDIO — INDEPENDENT OPTIONAL TACTILE ENGINE
+   Strictly scoped to [data-soft-design="on"]. Zero impact when disabled.
+   Works identically on <html> (live app) and inside the scoped Live Preview.
+   ============================================================================ */
+
+@keyframes softJellyBounce {
+  0% { transform: scale3d(1, 1, 1); }
+  35% { transform: scale3d(1.045, 0.945, 1); }
+  65% { transform: scale3d(0.985, 1.02, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+
+@keyframes softFeatherLift {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -3px, 0); }
+}
+
+/* Base tactile surface & elevation system when Soft Design is active */
+[data-soft-design="on"] .zapp-card,
+[data-soft-design="on"] .zapp-surface,
+[data-soft-design="on"] .zapp-nav,
+[data-soft-design="on"] .zapp-input,
+[data-soft-design="on"] .zapp-btn-primary,
+[data-soft-design="on"] .zapp-btn-secondary,
+[data-soft-design="on"] .zapp-bubble-out,
+[data-soft-design="on"] .zapp-bubble-in {
+  background-repeat: repeat;
+}
+
+[data-soft-design="on"] .zapp-card {
+  border-radius: var(--soft-radius, 24px);
+  background-color: var(--soft-card, var(--zapp-card));
+  background-image: var(--soft-texture-image);
+  background-size: var(--soft-texture-size, 24px 24px);
+  border-color: var(--soft-border, var(--zapp-border));
+  box-shadow:
+    var(--soft-drop-shadow),
+    inset 0 var(--soft-inset-top, 4px) 10px -2px var(--soft-highlight),
+    inset 0 calc(var(--soft-inset-bottom, 5px) * -1) 12px -4px var(--soft-shade);
+}
+
+[data-soft-design="on"] .zapp-surface {
+  border-radius: calc(var(--soft-radius, 24px) * 0.85);
+  background-color: var(--soft-surface, var(--zapp-surface));
+  background-image: var(--soft-texture-image);
+  background-size: var(--soft-texture-size, 24px 24px);
+  border-color: var(--soft-border, var(--zapp-border));
+  box-shadow:
+    inset 0 2px 6px -1px var(--soft-highlight),
+    inset 0 -3px 8px -3px var(--soft-shade);
+}
+
+[data-soft-design="on"] .zapp-nav {
+  background-color: var(--soft-nav, var(--zapp-nav));
+  border-color: var(--soft-border, var(--zapp-border));
+  box-shadow:
+    0 8px 26px -12px rgba(var(--soft-primary-rgb, 232, 121, 169), 0.34),
+    inset 0 1px 0 var(--soft-highlight);
+}
+
+[data-soft-design="on"] .zapp-input {
+  border-radius: var(--soft-input-radius, 18px);
+  background-color: var(--soft-input, var(--zapp-input));
+  border-color: var(--soft-border, var(--zapp-border));
+  box-shadow:
+    inset 0 3px 8px -2px var(--soft-shade),
+    inset 0 -1px 0 var(--soft-highlight);
+}
+
+[data-soft-design="on"] .zapp-input:focus {
+  border-color: var(--soft-primary, var(--zapp-primary));
+  box-shadow:
+    inset 0 2px 6px -2px var(--soft-shade),
+    0 0 0 3px rgba(var(--soft-primary-rgb, 232, 121, 169), 0.28);
+}
+
+[data-soft-design="on"] .zapp-btn-primary {
+  border-radius: var(--soft-btn-radius, 9999px);
+  background-color: var(--soft-primary, var(--zapp-button));
+  background-image: var(--soft-texture-image), var(--soft-btn-bg);
+  background-size: var(--soft-texture-size, 24px 24px), 100% 100%;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow:
+    0 var(--soft-elev-y, 8px) var(--soft-elev-blur, 20px) var(--soft-elev-spread, -6px) rgba(var(--soft-primary-rgb, 232, 121, 169), 0.52),
+    inset 0 var(--soft-inset-top, 4px) 9px -1px rgba(255, 255, 255, 0.42),
+    inset 0 calc(var(--soft-inset-bottom, 5px) * -1) 10px -2px rgba(0, 0, 0, 0.28);
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 200ms ease, filter 180ms ease;
+}
+
+[data-soft-design="on"] .zapp-btn-secondary {
+  border-radius: var(--soft-btn-radius, 9999px);
+  background-color: var(--soft-surface, var(--zapp-surface));
+  background-image: var(--soft-texture-image);
+  background-size: var(--soft-texture-size, 24px 24px);
+  border-color: var(--soft-border, var(--zapp-border));
+  box-shadow:
+    0 5px 14px -8px rgba(0, 0, 0, 0.38),
+    inset 0 2px 6px -1px var(--soft-highlight),
+    inset 0 -3px 7px -3px var(--soft-shade);
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 200ms ease, border-color 180ms ease;
+}
+
+[data-soft-design="on"] .zapp-bubble-out {
+  border-radius: var(--soft-radius, 22px) var(--soft-radius, 22px) 8px var(--soft-radius, 22px);
+  background-image: var(--soft-texture-image), var(--soft-btn-bg, linear-gradient(135deg, var(--zapp-bubble), var(--zapp-secondary))) !important;
+  background-size: var(--soft-texture-size, 24px 24px), 100% 100%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 8px 20px -8px rgba(var(--soft-primary-rgb, 232, 121, 169), 0.45),
+    inset 0 3px 8px -1px rgba(255, 255, 255, 0.34),
+    inset 0 -4px 8px -2px rgba(0, 0, 0, 0.22) !important;
+}
+
+[data-soft-design="on"] .zapp-bubble-in {
+  border-radius: var(--soft-radius, 22px) var(--soft-radius, 22px) var(--soft-radius, 22px) 8px;
+  background-image: var(--soft-texture-image);
+  background-size: var(--soft-texture-size, 24px 24px);
+  border-color: var(--soft-border, var(--zapp-border)) !important;
+  box-shadow:
+    0 6px 16px -8px rgba(0, 0, 0, 0.28),
+    inset 0 2px 6px -1px var(--soft-highlight),
+    inset 0 -3px 7px -3px var(--soft-shade);
+}
+
+/* 1. PLUSH MODE — Fluffy fabric, soft furry halo & pillowed plush cushion */
+[data-soft-design="on"][data-soft-style="plush"] .zapp-card {
+  box-shadow:
+    var(--soft-drop-shadow),
+    0 0 0 2px rgba(var(--soft-primary-rgb), 0.16),
+    inset 0 6px 14px -2px rgba(255, 255, 255, 0.32),
+    inset 0 -7px 15px -4px var(--soft-shade);
+}
+
+[data-soft-design="on"][data-soft-style="plush"] .zapp-btn-primary {
+  box-shadow:
+    0 10px 24px -6px rgba(var(--soft-primary-rgb), 0.56),
+    0 0 0 2px rgba(var(--soft-primary-rgb), 0.24),
+    inset 0 5px 12px rgba(255, 255, 255, 0.45),
+    inset 0 -6px 12px rgba(0, 0, 0, 0.28);
+}
+
+[data-soft-design="on"][data-soft-style="plush"] .zapp-btn-secondary {
+  border-style: dashed;
+  border-width: 1.5px;
+  box-shadow:
+    0 6px 16px -6px rgba(var(--soft-primary-rgb), 0.24),
+    inset 0 4px 10px rgba(255, 255, 255, 0.26),
+    inset 0 -4px 10px var(--soft-shade);
+}
+
+/* 2. COTTON MODE — Soft padded quilted matte cotton */
+[data-soft-design="on"][data-soft-style="cotton"] .zapp-card {
+  box-shadow:
+    var(--soft-drop-shadow),
+    inset 0 4px 12px var(--soft-highlight),
+    inset 0 -4px 12px rgba(var(--soft-primary-rgb), 0.14);
+}
+
+[data-soft-design="on"][data-soft-style="cotton"] .zapp-btn-primary {
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 8px 18px -6px rgba(var(--soft-primary-rgb), 0.38),
+    inset 0 4px 10px rgba(255, 255, 255, 0.4),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.16);
+}
+
+/* 3. VELVET MODE — Deep brushed satin-velvet luster */
+[data-soft-design="on"][data-soft-style="velvet"] .zapp-card {
+  background-image: var(--soft-texture-image), linear-gradient(155deg, rgba(255, 255, 255, 0.09) 0%, transparent 45%, rgba(0, 0, 0, 0.2) 100%);
+  background-size: var(--soft-texture-size, 20px 20px), 100% 100%;
+  box-shadow:
+    var(--soft-drop-shadow),
+    inset 0 1px 1px rgba(255, 255, 255, 0.34),
+    inset 0 -10px 22px -6px rgba(0, 0, 0, 0.42);
+}
+
+[data-soft-design="on"][data-soft-style="velvet"] .zapp-btn-primary {
+  box-shadow:
+    0 12px 28px -8px rgba(var(--soft-primary-rgb), 0.62),
+    inset 0 2px 6px rgba(255, 255, 255, 0.44),
+    inset 0 -8px 16px rgba(0, 0, 0, 0.36);
+}
+
+/* 4. WOOL MODE — Warm knitted yarn stitch & handcrafted cushion */
+[data-soft-design="on"][data-soft-style="wool"] .zapp-card {
+  border-width: 1.5px;
+  box-shadow:
+    var(--soft-drop-shadow),
+    inset 0 3px 8px rgba(255, 245, 232, 0.18),
+    inset 0 -5px 12px rgba(0, 0, 0, 0.34);
+}
+
+[data-soft-design="on"][data-soft-style="wool"] .zapp-btn-primary {
+  border: 1.5px dashed rgba(255, 248, 240, 0.38);
+  box-shadow:
+    0 8px 20px -6px rgba(var(--soft-primary-rgb), 0.48),
+    inset 0 3px 8px rgba(255, 255, 255, 0.28),
+    inset 0 -5px 10px rgba(0, 0, 0, 0.26);
+}
+
+/* 5. SPONGE MODE — Airy micro-pore soft foam with springy compress */
+[data-soft-design="on"][data-soft-style="sponge"] .zapp-card {
+  box-shadow:
+    var(--soft-drop-shadow),
+    inset 0 5px 12px rgba(255, 255, 255, 0.24),
+    inset 0 -6px 14px rgba(0, 0, 0, 0.28);
+}
+
+[data-soft-design="on"][data-soft-style="sponge"] .zapp-btn-primary:active:not(:disabled),
+[data-soft-design="on"][data-soft-style="sponge"] .zapp-btn-secondary:active:not(:disabled) {
+  transform: scale3d(0.95, 0.91, 1);
+}
+
+/* 6. CLAY MODE — Sculpted 3D claymorphism with inflated specular edge */
+[data-soft-design="on"][data-soft-style="clay"] .zapp-card {
+  border-width: 0;
+  box-shadow:
+    10px 14px 30px -8px rgba(0, 0, 0, 0.38),
+    0 6px 18px -6px rgba(var(--soft-primary-rgb), 0.26),
+    inset 6px 6px 14px rgba(255, 255, 255, 0.26),
+    inset -6px -8px 16px rgba(0, 0, 0, 0.28);
+}
+
+[data-soft-design="on"][data-soft-style="clay"] .zapp-btn-primary {
+  border-width: 0;
+  box-shadow:
+    6px 10px 22px -4px rgba(var(--soft-primary-rgb), 0.56),
+    inset 4px 5px 10px rgba(255, 255, 255, 0.48),
+    inset -4px -6px 12px rgba(0, 0, 0, 0.26);
+}
+
+[data-soft-design="on"][data-soft-style="clay"] .zapp-btn-secondary {
+  border-width: 0;
+  box-shadow:
+    4px 7px 16px -4px rgba(0, 0, 0, 0.3),
+    inset 3px 4px 8px rgba(255, 255, 255, 0.24),
+    inset -3px -5px 10px rgba(0, 0, 0, 0.22);
+}
+
+/* 7. JELLY MODE — Translucent glossy candy-gel buttons & bouncy spring */
+[data-soft-design="on"][data-soft-style="jelly"] .zapp-card {
+  backdrop-filter: blur(14px);
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow:
+    0 14px 30px -10px rgba(var(--soft-primary-rgb), 0.38),
+    inset 0 2px 0 rgba(255, 255, 255, 0.48),
+    inset 0 12px 24px -10px rgba(255, 255, 255, 0.22),
+    inset 0 -10px 18px -8px rgba(var(--soft-secondary-rgb), 0.28);
+}
+
+[data-soft-design="on"][data-soft-style="jelly"] .zapp-btn-primary {
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  box-shadow:
+    0 12px 26px -6px rgba(var(--soft-primary-rgb), 0.62),
+    inset 0 3px 2px rgba(255, 255, 255, 0.65),
+    inset 0 10px 16px -6px rgba(255, 255, 255, 0.38),
+    inset 0 -8px 14px -4px rgba(0, 0, 0, 0.22);
+}
+
+[data-soft-design="on"][data-soft-style="jelly"] .zapp-btn-primary:hover:not(:disabled) {
+  animation: softJellyBounce 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+[data-soft-design="on"][data-soft-style="jelly"] .zapp-btn-primary:active:not(:disabled) {
+  transform: scale3d(1.04, 0.91, 1);
+}
+
+/* 8. FEATHER MODE — Weightless silky aura & diffused cloud surfaces */
+[data-soft-design="on"][data-soft-style="feather"] .zapp-card {
+  backdrop-filter: blur(16px);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 18px 42px -18px rgba(var(--soft-primary-rgb), 0.34),
+    inset 0 1px 12px rgba(255, 255, 255, 0.2);
+}
+
+[data-soft-design="on"][data-soft-style="feather"] .zapp-btn-primary {
+  border-color: rgba(255, 255, 255, 0.34);
+  box-shadow:
+    0 12px 30px -10px rgba(var(--soft-primary-rgb), 0.48),
+    inset 0 2px 10px rgba(255, 255, 255, 0.38);
+}
+
+/* Icon Appearance Modes */
+[data-soft-design="on"][data-soft-icons="soft-filled"] .zapp-icon-accent {
+  color: var(--soft-primary);
+  filter: drop-shadow(0 2px 4px rgba(var(--soft-primary-rgb), 0.36));
+}
+
+[data-soft-design="on"][data-soft-icons="embossed"] .zapp-icon-accent {
+  color: var(--soft-primary);
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.32)) drop-shadow(0 -1px 1px rgba(255, 255, 255, 0.32));
+}
+
+[data-soft-design="on"][data-soft-icons="plush-badge"] .zapp-icon-accent {
+  color: var(--soft-secondary);
+  filter: drop-shadow(0 3px 6px rgba(var(--soft-primary-rgb), 0.48));
+}
+
+[data-soft-design="on"][data-soft-icons="minimal"] .zapp-icon-accent {
+  color: var(--soft-primary);
+  filter: none;
+}
+
+/* Soft Design Animation Intensities */
+[data-soft-design="on"][data-soft-anim="off"] .zapp-btn-primary,
+[data-soft-design="on"][data-soft-anim="off"] .zapp-btn-secondary,
+[data-soft-design="on"][data-soft-anim="off"] .zapp-card {
+  animation: none !important;
+  transition: none !important;
+}
+
+[data-soft-design="on"][data-soft-anim="gentle"] .zapp-btn-primary:hover:not(:disabled),
+[data-soft-design="on"][data-soft-anim="gentle"] .zapp-btn-secondary:hover:not(:disabled) {
+  transform: translate3d(0, -1px, 0);
+}
+
+[data-soft-design="on"][data-soft-anim="bouncy"] .zapp-btn-primary:hover:not(:disabled),
+[data-soft-design="on"][data-soft-anim="bouncy"] .zapp-btn-secondary:hover:not(:disabled) {
+  transform: translate3d(0, -2px, 0) scale3d(1.02, 1.02, 1);
+}
+
+[data-soft-design="on"][data-soft-anim="bouncy"] .zapp-btn-primary:active:not(:disabled),
+[data-soft-design="on"][data-soft-anim="bouncy"] .zapp-btn-secondary:active:not(:disabled) {
+  transform: scale3d(0.95, 0.94, 1);
+}
+
+[data-soft-design="on"][data-soft-anim="playful"] .zapp-btn-primary:hover:not(:disabled) {
+  animation: softJellyBounce 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+[data-soft-design="on"][data-soft-anim="playful"] .zapp-card:hover {
+  transform: translate3d(0, -2px, 0);
+}
+
+/* ============================================================================
+   GLASS & TRANSPARENT DESIGN COLLECTION (8 STYLES)
+   Strictly scoped to [data-soft-design="on"][data-visual-category="glass"].
+   Background stays visible through transparent glass panels with crisp readability.
+   ============================================================================ */
+
+[data-soft-design="on"][data-visual-category="glass"] .zapp-card,
+[data-soft-design="on"][data-visual-category="glass"] .zapp-surface,
+[data-soft-design="on"][data-visual-category="glass"] .zapp-nav,
+[data-soft-design="on"][data-visual-category="glass"] .zapp-input,
+[data-soft-design="on"][data-visual-category="glass"] .zapp-btn-secondary,
+[data-soft-design="on"][data-visual-category="glass"] .zapp-bubble-in {
+  -webkit-backdrop-filter: blur(var(--vs-glass-blur, 18px)) saturate(var(--vs-glass-saturate, 165%));
+  backdrop-filter: blur(var(--vs-glass-blur, 18px)) saturate(var(--vs-glass-saturate, 165%));
+}
+
+[data-soft-design="on"][data-visual-category="glass"] .zapp-card {
+  background-color: var(--soft-card);
+  background-image: var(--soft-texture-image), var(--vs-glass-sheen);
+  background-size: var(--soft-texture-size, 48px 48px), 100% 100%;
+  border: 1px solid var(--vs-glass-border);
+  box-shadow:
+    var(--soft-drop-shadow),
+    inset 0 1px 0 var(--soft-highlight),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.14);
+}
+
+[data-soft-design="on"][data-visual-category="glass"] .zapp-surface {
+  background-color: var(--soft-surface);
+  background-image: var(--vs-glass-sheen);
+  border: 1px solid var(--vs-glass-border);
+  box-shadow: inset 0 1px 0 var(--soft-highlight);
+}
+
+[data-soft-design="on"][data-visual-category="glass"] .zapp-nav {
+  background-color: var(--soft-nav);
+  border-color: var(--vs-glass-border);
+  box-shadow:
+    0 10px 28px -14px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 var(--soft-highlight);
+}
+
+[data-soft-design="on"][data-visual-category="glass"] .zapp-input {
+  background-color: var(--soft-input);
+  border-color: var(--vs-glass-border);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+[data-soft-design="on"][data-visual-category="glass"] .zapp-btn-primary {
+  -webkit-backdrop-filter: blur(calc(var(--vs-glass-blur, 18px) * 0.65)) saturate(170%);
+  backdrop-filter: blur(calc(var(--vs-glass-blur, 18px) * 0.65)) saturate(170%);
+  background-color: transparent;
+  background-image: var(--soft-texture-image), var(--soft-btn-bg);
+  background-size: var(--soft-texture-size, 48px 48px), 100% 100%;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  box-shadow:
+    0 var(--soft-elev-y, 8px) var(--soft-elev-blur, 22px) var(--soft-elev-spread, -6px) rgba(var(--soft-primary-rgb), 0.46),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.56),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.18);
+  transition: transform var(--vs-anim-duration, 200ms) cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, filter 180ms ease;
+}
+
+[data-soft-design="on"][data-visual-category="glass"] .zapp-btn-secondary {
+  background-color: var(--soft-surface);
+  background-image: var(--vs-glass-sheen);
+  border: 1px solid var(--vs-glass-border);
+  box-shadow:
+    0 6px 16px -8px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 var(--soft-highlight);
+}
+
+[data-soft-design="on"][data-visual-category="glass"] .zapp-bubble-out {
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+}
+
+[data-soft-design="on"][data-visual-category="glass"] .zapp-bubble-in {
+  background-color: var(--soft-surface) !important;
+  border-color: var(--vs-glass-border) !important;
+  box-shadow:
+    0 6px 18px -10px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 var(--soft-highlight);
+}
+
+/* 1. LIQUID GLASS — Luminous fluid refractive rim */
+[data-soft-design="on"][data-soft-style="liquid-glass"] .zapp-card {
+  box-shadow:
+    var(--soft-drop-shadow),
+    inset 0 2px 3px rgba(255, 255, 255, 0.44),
+    inset 0 -6px 14px rgba(var(--soft-primary-rgb), 0.14);
+}
+
+/* 2. FROSTED GLASS — Satin diffused frost blur */
+[data-soft-design="on"][data-soft-style="frosted-glass"] .zapp-card {
+  box-shadow:
+    var(--soft-drop-shadow),
+    inset 0 1px 2px rgba(255, 255, 255, 0.36),
+    inset 0 0 18px rgba(255, 255, 255, 0.05);
+}
+
+/* 3. CRYSTAL GLASS — Crisp diamond reflections & razor border */
+[data-soft-design="on"][data-soft-style="crystal-glass"] .zapp-card {
+  border-width: 1.25px;
+  box-shadow:
+    var(--soft-drop-shadow),
+    inset 1px 1px 0 rgba(255, 255, 255, 0.62),
+    inset -1px -1px 0 rgba(var(--soft-primary-rgb), 0.25);
+}
+
+[data-soft-design="on"][data-soft-style="crystal-glass"] .zapp-btn-primary {
+  box-shadow:
+    0 10px 24px -6px rgba(var(--soft-primary-rgb), 0.52),
+    inset 0 2px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.16);
+}
+
+/* 4. AURORA GLASS — Flowing northern-lights edge aura */
+[data-soft-design="on"][data-soft-style="aurora-glass"] .zapp-card {
+  box-shadow:
+    0 14px 32px -12px rgba(var(--soft-primary-rgb), 0.36),
+    0 6px 20px -10px rgba(var(--soft-secondary-rgb), 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+/* 5. RAINBOW GLASS — Iridescent colorful border & glow */
+[data-soft-design="on"][data-soft-style="rainbow-glass"] .zapp-card {
+  box-shadow:
+    0 14px 30px -12px rgba(244, 114, 182, 0.32),
+    0 8px 22px -10px rgba(56, 189, 248, 0.28),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.52);
+}
+
+/* 6. DARK GLASS — Sleek smoked obsidian clarity */
+[data-soft-design="on"][data-soft-style="dark-glass"] .zapp-card {
+  box-shadow:
+    0 16px 36px -12px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+}
+
+/* 7. ICE GLASS — Cool arctic glacial frost & icy rim */
+[data-soft-design="on"][data-soft-style="ice-glass"] .zapp-card {
+  box-shadow:
+    0 12px 28px -10px rgba(56, 189, 248, 0.34),
+    inset 0 2px 6px rgba(224, 242, 254, 0.44),
+    inset 0 -3px 8px rgba(14, 165, 233, 0.16);
+}
+
+/* 8. SOFT GLASS — Rounded pillowy glass cushion */
+[data-soft-design="on"][data-soft-style="soft-glass"] .zapp-card {
+  box-shadow:
+    0 16px 36px -14px rgba(var(--soft-primary-rgb), 0.3),
+    inset 0 4px 10px rgba(255, 255, 255, 0.34),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.12);
+}
+
+/* Low-Performance Mode — cuts GPU blur & decorative animations on weaker devices */
+[data-soft-design="on"][data-low-perf="on"] .zapp-card,
+[data-soft-design="on"][data-low-perf="on"] .zapp-surface,
+[data-soft-design="on"][data-low-perf="on"] .zapp-nav,
+[data-soft-design="on"][data-low-perf="on"] .zapp-btn-primary,
+[data-soft-design="on"][data-low-perf="on"] .zapp-btn-secondary {
+  animation: none !important;
+  transition-duration: 80ms !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

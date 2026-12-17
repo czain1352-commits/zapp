@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { MessageSquare, Moon, Settings as SettingsIcon, Sun, Users, UsersRound, Zap } from 'lucide-react';
+import { Gamepad2, MessageSquare, Moon, Settings as SettingsIcon, Sun, Users, UsersRound, Zap } from 'lucide-react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { BlockReportModal } from './components/BlockReportModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
@@ -11,6 +11,7 @@ import { auth, testConnection } from './core/firebase';
 import { AuthScreens } from './features/auth/AuthScreens';
 import { ChatView } from './features/chat/ChatView';
 import { FriendsView } from './features/friends/FriendsView';
+import { GamingWorldView } from './features/gaming/GamingWorldView';
 import { ActiveDirectCallModal } from './features/hangout/ActiveDirectCallModal';
 import { ActiveCallStrip } from './features/hangout/CallPanel';
 import { IncomingCallOverlay } from './features/hangout/IncomingCallOverlay';
@@ -36,6 +37,7 @@ import {
   DirectCall,
   FriendLink,
   FriendRequest,
+  GamingInvite,
   HangoutRoom,
   SharedWorldCallTarget,
   SharedWorldEnvironmentSelection,
@@ -55,6 +57,7 @@ import {
   subscribeIncomingRequests,
   subscribeOutgoingRequests,
 } from './services/friendService';
+import { subscribeIncomingGamingInvites } from './services/gamingRoomService';
 import {
   dismissIncomingCallNotification,
   showIncomingCallNotification,
@@ -91,10 +94,10 @@ import {
   subscribeSharedWorldSession,
   updateSharedWorldEnvironmentSettings,
 } from './services/sharedWorldService';
-import { fetchUsersMap, subscribeUserProfile } from './services/userService';
+import { fetchUsersMap, setUserPresence, subscribeUserProfile } from './services/userService';
 import { useZappTheme } from './theme/ThemeProvider';
 
-type MainNav = 'chats' | 'rooms' | 'friends' | 'profile';
+type MainNav = 'chats' | 'rooms' | 'gaming' | 'friends' | 'profile';
 
 const TERMINAL_CALL_STATUSES = new Set(['declined', 'missed', 'busy', 'ended', 'failed']);
 
@@ -117,6 +120,7 @@ export default function App() {
   const [friendLinks, setFriendLinks] = useState<FriendLink[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<FriendRequest[]>([]);
   const [outgoingRequests, setOutgoingRequests] = useState<FriendRequest[]>([]);
+  const [incomingGamingInvites, setIncomingGamingInvites] = useState<GamingInvite[]>([]);
   const [chats, setChats] = useState<ChatThread[]>([]);
   const [rooms, setRooms] = useState<HangoutRoom[]>([]);
   const [usersMap, setUsersMap] = useState<Record<string, AppUser>>({});
@@ -327,6 +331,44 @@ export default function App() {
     return unsub;
   }, [authReady, firebaseUser]);
 
+  // Real-time online presence heartbeat & visibility tracking
+  useEffect(() => {
+    const uid = firebaseUser?.uid;
+    if (!authReady || !uid) return;
+
+    const publishOnline = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void setUserPresence(uid, true);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void setUserPresence(uid, true);
+      } else {
+        void setUserPresence(uid, false);
+      }
+    };
+
+    const handlePageHide = () => {
+      void setUserPresence(uid, false);
+    };
+
+    publishOnline();
+    const heartbeat = setInterval(publishOnline, 60_000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      clearInterval(heartbeat);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      if (auth.currentUser?.uid === uid) {
+        void setUserPresence(uid, false);
+      }
+    };
+  }, [authReady, firebaseUser?.uid]);
+
   // Core authenticated real-time subscriptions
   useEffect(() => {
     if (!authReady || !currentUser) return;
@@ -340,6 +382,7 @@ export default function App() {
     const unsubCallPrivacy = subscribeCallPrivacySettings(uid, setCallPrivacy);
     const unsubBlocked = subscribeBlockedUsers(uid, setBlockedUsers);
     const unsubReports = subscribeMyReports(uid, setMyReports);
+    const unsubGamingInvites = subscribeIncomingGamingInvites(uid, setIncomingGamingInvites);
 
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       void syncFcmPushToken(uid);
@@ -355,6 +398,7 @@ export default function App() {
       unsubCallPrivacy();
       unsubBlocked();
       unsubReports();
+      unsubGamingInvites();
     };
   }, [authReady, currentUser]);
 
@@ -372,13 +416,14 @@ export default function App() {
     prevIncomingCountRef.current = incomingRequests.length;
   }, [incomingRequests.length]);
 
-  // Resolve profiles for all UIDs referenced in friends, requests, chats, rooms, calls, and safety lists
+  // Resolve profiles for all UIDs referenced in friends, requests, chats, rooms, calls, gaming invites, and safety lists
   const referencedUidsKey = useMemo(() => {
     const set = new Set<string>();
     if (currentUser) set.add(currentUser.uid);
     friendLinks.forEach((f) => set.add(f.friendUid));
     incomingRequests.forEach((r) => set.add(r.fromUid));
     outgoingRequests.forEach((r) => set.add(r.toUid));
+    incomingGamingInvites.forEach((inv) => set.add(inv.fromUid));
     chats.forEach((c) => c.members.forEach((m) => set.add(m)));
     rooms.forEach((r) => r.members.forEach((m) => set.add(m)));
     directCalls.forEach((dc) => dc.members.forEach((m) => set.add(m)));
@@ -390,6 +435,7 @@ export default function App() {
     friendLinks,
     incomingRequests,
     outgoingRequests,
+    incomingGamingInvites,
     chats,
     rooms,
     directCalls,
@@ -1502,6 +1548,10 @@ export default function App() {
               { id: 'rooms', label: 'Rooms' },
               { id: 'chats', label: 'Chats' },
               {
+                id: 'gaming',
+                label: `Gaming World${incomingGamingInvites.length > 0 ? ` (${incomingGamingInvites.length})` : ''}`,
+              },
+              {
                 id: 'friends',
                 label: `Friends${incomingRequests.length > 0 ? ` (${incomingRequests.length})` : ''}`,
               },
@@ -1509,19 +1559,21 @@ export default function App() {
             ] as { id: MainNav; label: string }[]
           ).map((item) => {
             const active = nav === item.id;
+            const isGaming = item.id === 'gaming';
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setNav(item.id)}
                 style={active ? { borderColor: 'var(--zapp-primary)', color: 'var(--zapp-text)' } : undefined}
-                className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors inline-flex items-center gap-1.5 ${
                   active
                     ? 'font-semibold'
                     : 'border-transparent text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
                 }`}
               >
-                {item.label}
+                {isGaming && <Gamepad2 className="w-4 h-4 zapp-icon-accent" />}
+                <span>{item.label}</span>
               </button>
             );
           })}
@@ -1618,6 +1670,19 @@ export default function App() {
           />
         )}
 
+        {nav === 'gaming' && (
+          <GamingWorldView
+            currentUser={currentUser}
+            friends={friendsList}
+            usersMap={usersMap}
+            blockedUids={blockedUidSet}
+            incomingInvites={incomingGamingInvites}
+            relayOnlyIce={callPrivacy.relayOnlyIce}
+            hasActiveZappCall={Boolean(activeDirectCall || activeCallRoomId)}
+            onNotify={showToast}
+          />
+        )}
+
         {nav === 'friends' && (
           <FriendsView
             currentUser={currentUser}
@@ -1672,11 +1737,16 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav className="zapp-nav md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 backdrop-blur-xl border-t grid grid-cols-4 items-center px-2">
+      <nav className="zapp-nav md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 backdrop-blur-xl border-t grid grid-cols-5 items-center px-1">
         {(
           [
             { id: 'rooms', label: 'Rooms', icon: UsersRound },
             { id: 'chats', label: 'Chats', icon: MessageSquare },
+            {
+              id: 'gaming',
+              label: incomingGamingInvites.length > 0 ? `Gaming (${incomingGamingInvites.length})` : 'Gaming',
+              icon: Gamepad2,
+            },
             {
               id: 'friends',
               label: `Friends${incomingRequests.length > 0 ? ` (${incomingRequests.length})` : ''}`,
@@ -1695,7 +1765,7 @@ export default function App() {
               className="flex flex-col items-center justify-center h-full transition-transform active:scale-95"
             >
               <span
-                className={`flex flex-col items-center justify-center px-3 py-1 rounded-xl transition-all ${
+                className={`flex flex-col items-center justify-center px-2.5 py-1 rounded-xl transition-all ${
                   active
                     ? 'zapp-btn-primary'
                     : 'text-[var(--zapp-muted)]'

@@ -7,6 +7,7 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   where,
   writeBatch,
   Unsubscribe,
@@ -14,7 +15,65 @@ import {
 import { COLLECTIONS, AVATAR_PRESETS } from '../core/constants';
 import { db, handleFirestoreError, OperationType } from '../core/firebase';
 import { isValidUsernameFormat, normalizeUsername } from '../core/utils';
-import { AppUser } from '../models/types';
+import { AppUser, UserPresence } from '../models/types';
+
+export const PRESENCE_STALE_MS = 150_000;
+
+export function isPresenceOnline(
+  presence: UserPresence | null | undefined,
+  nowMs = Date.now(),
+): boolean {
+  if (!presence || presence.online !== true) return false;
+  if (!presence.lastSeen) return true;
+  const lastSeenMs =
+    typeof presence.lastSeen.toMillis === 'function'
+      ? presence.lastSeen.toMillis()
+      : Number((presence.lastSeen as unknown as { seconds?: number })?.seconds || 0) * 1000;
+  if (!Number.isFinite(lastSeenMs) || lastSeenMs <= 0) return false;
+  return nowMs - lastSeenMs < PRESENCE_STALE_MS;
+}
+
+export async function setUserPresence(uid: string, online: boolean): Promise<void> {
+  if (!uid) return;
+  try {
+    await setDoc(doc(db, COLLECTIONS.USERS, uid, COLLECTIONS.PRESENCE, 'status'), {
+      online,
+      lastSeen: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal: tab close, offline state, or sign-out race should never crash the app
+  }
+}
+
+export function subscribeUserPresence(
+  uid: string,
+  onData: (isOnline: boolean) => void,
+): Unsubscribe {
+  if (!uid) {
+    onData(false);
+    return () => {};
+  }
+  let latest: UserPresence | null = null;
+  const emit = () => onData(isPresenceOnline(latest));
+
+  const unsub = onSnapshot(
+    doc(db, COLLECTIONS.USERS, uid, COLLECTIONS.PRESENCE, 'status'),
+    (snap) => {
+      latest = snap.exists() ? (snap.data() as UserPresence) : null;
+      emit();
+    },
+    () => {
+      latest = null;
+      onData(false);
+    },
+  );
+
+  const timer = setInterval(emit, 30_000);
+  return () => {
+    clearInterval(timer);
+    unsub();
+  };
+}
 
 export async function isUsernameAvailable(rawUsername: string): Promise<boolean> {
   const username = normalizeUsername(rawUsername);

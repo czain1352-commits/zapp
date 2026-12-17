@@ -8,6 +8,7 @@ import {
   UserCredential,
 } from 'firebase/auth';
 import { auth } from '../core/firebase';
+import { setUserPresence } from './userService';
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -28,6 +29,10 @@ export async function resetPasswordByEmail(email: string): Promise<void> {
 }
 
 export async function logoutUser(): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (uid) {
+    await setUserPresence(uid, false);
+  }
   return signOut(auth);
 }
 

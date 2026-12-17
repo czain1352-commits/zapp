@@ -24,6 +24,7 @@ import { formatMessageTime, formatRelativeTime } from '../../core/utils';
 import { AppUser, CallKind, ChatMessage, ChatThread } from '../../models/types';
 import {
   deleteDirectMessage,
+  deleteDirectMessageForMe,
   markDirectMessagesSeen,
   sendDirectMessage,
   setTypingStatus,
@@ -32,6 +33,7 @@ import {
   toggleDirectReaction,
 } from '../../services/chatService';
 import { unblockUser } from '../../services/safetyService';
+import { subscribeUserPresence } from '../../services/userService';
 import { useZappTheme } from '../../theme/ThemeProvider';
 import { ChatWallpaperModal } from './ChatWallpaperModal';
 
@@ -43,16 +45,53 @@ export const MessageBubble: React.FC<{
   myUid: string;
   onReact: (emoji: string) => void;
   onDelete: () => void;
+  onDeleteForMe?: () => void;
   onCallBack?: (callType: CallKind) => void;
-}> = ({ message, isMine, sender, showSenderName, myUid, onReact, onDelete, onCallBack }) => {
+}> = ({
+  message,
+  isMine,
+  sender,
+  showSenderName,
+  myUid,
+  onReact,
+  onDelete,
+  onDeleteForMe,
+  onCallBack,
+}) => {
+  const [showActions, setShowActions] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
+  const [showDeleteMenu, setShowDeleteMenu] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const { state, palette } = useZappTheme();
   const chatCfg = state.chatAppearance;
+
+  useEffect(() => {
+    if (!showActions && !showPicker && !showDeleteMenu) return;
+    const handleOutside = (e: PointerEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setShowActions(false);
+        setShowPicker(false);
+        setShowDeleteMenu(false);
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
+  }, [showActions, showPicker, showDeleteMenu]);
+
+  const closeMenus = () => {
+    setShowActions(false);
+    setShowPicker(false);
+    setShowDeleteMenu(false);
+  };
 
   if (message.messageType === 'call' && message.callMeta && !message.deleted) {
     const meta = message.callMeta;
     const isOutgoing = meta.callerUid === myUid;
-    const isMissed = meta.status === 'missed' || meta.status === 'declined' || meta.status === 'busy' || meta.status === 'failed';
+    const isMissed =
+      meta.status === 'missed' ||
+      meta.status === 'declined' ||
+      meta.status === 'busy' ||
+      meta.status === 'failed';
     const isVideo = meta.callType === 'video';
     const mins = Math.floor((meta.durationSec || 0) / 60);
     const secs = (meta.durationSec || 0) % 60;
@@ -60,7 +99,9 @@ export const MessageBubble: React.FC<{
       meta.status === 'completed'
         ? `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
         : meta.status === 'missed'
-          ? isOutgoing ? 'No answer' : 'Missed'
+          ? isOutgoing
+            ? 'No answer'
+            : 'Missed'
           : meta.status === 'declined'
             ? 'Declined'
             : meta.status === 'busy'
@@ -74,44 +115,102 @@ export const MessageBubble: React.FC<{
         : `Incoming ${isVideo ? 'Video' : 'Voice'} Call`;
 
     return (
-      <div className={`my-2 flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}>
-        <div
-          className={`zapp-card max-w-xs px-3.5 py-2.5 rounded-2xl border flex items-center gap-3 shadow-sm ${
-            isMissed && !isOutgoing ? 'border-rose-500/40' : ''
-          }`}
-        >
+      <div
+        ref={containerRef}
+        className={`group my-2 flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}
+      >
+        <div className={`relative flex items-center gap-1.5 ${isOutgoing ? 'flex-row-reverse' : 'flex-row'}`}>
           <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              isMissed
-                ? 'bg-rose-500/15 text-rose-500'
-                : 'bg-[var(--zapp-surface)] zapp-icon-accent'
+            onClick={() => setShowActions((v) => !v)}
+            className={`zapp-card max-w-xs px-3.5 py-2.5 rounded-2xl border flex items-center gap-3 shadow-sm cursor-pointer ${
+              isMissed && !isOutgoing ? 'border-rose-500/40' : ''
             }`}
           >
-            {isMissed ? (
-              <PhoneMissed className="w-4 h-4" />
-            ) : isOutgoing ? (
-              <PhoneOutgoing className="w-4 h-4" />
-            ) : (
-              <PhoneIncoming className="w-4 h-4" />
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                isMissed
+                  ? 'bg-rose-500/15 text-rose-500'
+                  : 'bg-[var(--zapp-surface)] zapp-icon-accent'
+              }`}
+            >
+              {isMissed ? (
+                <PhoneMissed className="w-4 h-4" />
+              ) : isOutgoing ? (
+                <PhoneOutgoing className="w-4 h-4" />
+              ) : (
+                <PhoneIncoming className="w-4 h-4" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className={`text-xs font-semibold truncate ${isMissed && !isOutgoing ? 'text-rose-500' : ''}`}>
+                {title}
+              </p>
+              <p className="text-[11px] text-[var(--zapp-muted)] truncate">
+                {durationText} · {formatMessageTime(message.time)}
+              </p>
+            </div>
+            {onCallBack && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onCallBack(meta.callType);
+                }}
+                aria-label={`Call back (${meta.callType})`}
+                className="zapp-btn-secondary w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+              >
+                {isVideo ? (
+                  <Video className="w-3.5 h-3.5 zapp-icon-accent" />
+                ) : (
+                  <Phone className="w-3.5 h-3.5 zapp-icon-accent" />
+                )}
+              </button>
             )}
           </div>
-          <div className="min-w-0 flex-1">
-            <p className={`text-xs font-semibold truncate ${isMissed && !isOutgoing ? 'text-rose-500' : ''}`}>
-              {title}
-            </p>
-            <p className="text-[11px] text-[var(--zapp-muted)] truncate">
-              {durationText} · {formatMessageTime(message.time)}
-            </p>
-          </div>
-          {onCallBack && (
-            <button
-              type="button"
-              onClick={() => onCallBack(meta.callType)}
-              aria-label={`Call back (${meta.callType})`}
-              className="zapp-btn-secondary w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+
+          {onDeleteForMe && (
+            <div
+              className={`transition-opacity ${
+                showActions || showDeleteMenu
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+              }`}
             >
-              {isVideo ? <Video className="w-3.5 h-3.5 zapp-icon-accent" /> : <Phone className="w-3.5 h-3.5 zapp-icon-accent" />}
-            </button>
+              <button
+                type="button"
+                aria-label="Delete call log"
+                onClick={() => setShowDeleteMenu((v) => !v)}
+                className="zapp-btn-secondary w-7 h-7 rounded-lg hover:text-rose-500 flex items-center justify-center shadow-sm"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {showDeleteMenu && onDeleteForMe && (
+            <div
+              className={`zapp-card absolute z-30 bottom-full mb-1.5 ${
+                isOutgoing ? 'right-0' : 'left-0'
+              } w-44 p-1.5 rounded-xl border shadow-xl backdrop-blur-md zapp-enter flex flex-col gap-1`}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteForMe();
+                  closeMenus();
+                }}
+                className="w-full px-3 py-2 rounded-lg text-left text-xs font-medium text-rose-500 hover:bg-rose-500/10 transition-colors"
+              >
+                Delete for me
+              </button>
+              <button
+                type="button"
+                onClick={closeMenus}
+                className="w-full px-3 py-1.5 rounded-lg text-left text-xs text-[var(--zapp-muted)] hover:bg-[var(--zapp-surface)] transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -157,52 +256,78 @@ export const MessageBubble: React.FC<{
           borderColor: palette.border,
         };
 
+  const canDeleteForEveryone = isMine && !message.deleted;
+  const canDeleteAny = canDeleteForEveryone || Boolean(onDeleteForMe);
+  const actionsVisible = showActions || showPicker || showDeleteMenu;
+
   return (
-    <div className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+    <div ref={containerRef} className={`group flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
       {showSenderName && !isMine && (
         <span className="text-[11px] font-medium text-[var(--zapp-muted)] mb-1 px-1">
           {sender?.displayName || 'Member'}
         </span>
       )}
 
-      <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[70%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
+      <div className={`flex items-end gap-2 max-w-[90%] sm:max-w-[75%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
         {!isMine && showSenderName && (
           <UserAvatar photoUrl={sender?.photoUrl} name={sender?.displayName || 'M'} size="xs" />
         )}
 
-        <div className="relative">
+        <div className={`relative flex items-center gap-1.5 min-w-0 ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
           <div
+            onClick={() => {
+              if (!message.deleted || canDeleteAny) {
+                setShowActions((v) => {
+                  const next = !v;
+                  if (!next) {
+                    setShowPicker(false);
+                    setShowDeleteMenu(false);
+                  }
+                  return next;
+                });
+              }
+            }}
             style={bubbleStyle}
-            className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words ${
+            className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words cursor-pointer select-text ${
               message.deleted
                 ? 'zapp-surface italic border opacity-70'
                 : isMine
-                  ? 'rounded-br-md'
-                  : 'border rounded-bl-md shadow-xs'
+                  ? 'zapp-bubble-out rounded-br-md'
+                  : 'zapp-bubble-in border rounded-bl-md shadow-xs'
             }`}
           >
             {message.deleted ? 'Message deleted' : message.text}
           </div>
 
-          {!message.deleted && (
+          {(!message.deleted || canDeleteAny) && (
             <div
-              className={`absolute top-1/2 -translate-y-1/2 ${
-                isMine ? '-left-16' : '-right-16'
-              } opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-center gap-1`}
+              className={`shrink-0 transition-opacity flex items-center gap-1 ${
+                actionsVisible
+                  ? 'opacity-100'
+                  : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+              }`}
             >
-              <button
-                type="button"
-                aria-label="React to message"
-                onClick={() => setShowPicker((v) => !v)}
-                className="zapp-btn-secondary w-7 h-7 rounded-lg flex items-center justify-center shadow-sm"
-              >
-                <Smile className="w-3.5 h-3.5 zapp-icon-accent" />
-              </button>
-              {isMine && (
+              {!message.deleted && (
+                <button
+                  type="button"
+                  aria-label="React to message"
+                  onClick={() => {
+                    setShowDeleteMenu(false);
+                    setShowPicker((v) => !v);
+                  }}
+                  className="zapp-btn-secondary w-7 h-7 rounded-lg flex items-center justify-center shadow-sm"
+                >
+                  <Smile className="w-3.5 h-3.5 zapp-icon-accent" />
+                </button>
+              )}
+              {canDeleteAny && (
                 <button
                   type="button"
                   aria-label="Delete message"
-                  onClick={onDelete}
+                  onClick={() => {
+                    setShowPicker(false);
+                    setShowDeleteMenu((v) => !v);
+                  }}
                   className="zapp-btn-secondary w-7 h-7 rounded-lg hover:text-rose-500 flex items-center justify-center shadow-sm"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -213,7 +338,7 @@ export const MessageBubble: React.FC<{
 
           {showPicker && !message.deleted && (
             <div
-              className={`zapp-card absolute z-20 bottom-full mb-1.5 ${
+              className={`zapp-card absolute z-30 bottom-full mb-1.5 ${
                 isMine ? 'right-0' : 'left-0'
               } flex items-center gap-1 p-1.5 rounded-xl backdrop-blur-md shadow-xl zapp-enter`}
             >
@@ -223,7 +348,7 @@ export const MessageBubble: React.FC<{
                   type="button"
                   onClick={() => {
                     onReact(emoji);
-                    setShowPicker(false);
+                    closeMenus();
                   }}
                   className={`w-8 h-8 rounded-lg text-base hover:bg-[var(--zapp-surface)] flex items-center justify-center transition-transform active:scale-90 ${
                     myReaction === emoji ? 'bg-[var(--zapp-surface)] ring-1 ring-[var(--zapp-primary)]' : ''
@@ -232,6 +357,46 @@ export const MessageBubble: React.FC<{
                   {emoji}
                 </button>
               ))}
+            </div>
+          )}
+
+          {showDeleteMenu && canDeleteAny && (
+            <div
+              className={`zapp-card absolute z-30 bottom-full mb-1.5 ${
+                isMine ? 'right-0' : 'left-0'
+              } w-48 p-1.5 rounded-xl border shadow-xl backdrop-blur-md zapp-enter flex flex-col gap-1`}
+            >
+              {canDeleteForEveryone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDelete();
+                    closeMenus();
+                  }}
+                  className="w-full px-3 py-2 rounded-lg text-left text-xs font-semibold text-rose-500 hover:bg-rose-500/10 transition-colors"
+                >
+                  Delete for everyone
+                </button>
+              )}
+              {onDeleteForMe && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDeleteForMe();
+                    closeMenus();
+                  }}
+                  className="w-full px-3 py-2 rounded-lg text-left text-xs font-medium hover:bg-[var(--zapp-surface)] transition-colors"
+                >
+                  Delete for me
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={closeMenus}
+                className="w-full px-3 py-1.5 rounded-lg text-left text-xs text-[var(--zapp-muted)] hover:bg-[var(--zapp-surface)] transition-colors"
+              >
+                Cancel
+              </button>
             </div>
           )}
         </div>
@@ -293,6 +458,7 @@ export const ChatView: React.FC<{
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState('');
   const [otherTyping, setOtherTyping] = useState(false);
+  const [otherOnline, setOtherOnline] = useState(false);
   const [showWallpaperModal, setShowWallpaperModal] = useState(false);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -302,6 +468,7 @@ export const ChatView: React.FC<{
   const otherUid = activeChat?.members.find((uid) => uid !== currentUser.uid) || '';
   const otherUser = usersMap[otherUid];
   const isOtherBlocked = Boolean(otherUid && blockedUids?.has(otherUid));
+  const visibleMessages = messages.filter((m) => !m.deletedFor?.includes(currentUser.uid));
 
   useEffect(() => {
     if (!activeChatId) {
@@ -324,8 +491,16 @@ export const ChatView: React.FC<{
   }, [activeChatId, otherUid]);
 
   useEffect(() => {
+    if (!otherUid) {
+      setOtherOnline(false);
+      return;
+    }
+    return subscribeUserPresence(otherUid, setOtherOnline);
+  }, [otherUid]);
+
+  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length, otherTyping]);
+  }, [visibleMessages.length, otherTyping]);
 
   const handleInputChange = (val: string) => {
     setText(val);
@@ -431,7 +606,7 @@ export const ChatView: React.FC<{
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold text-sm truncate">{friend.displayName}</p>
                       <p className="text-xs text-[var(--zapp-accent)] truncate mt-0.5">
-                        Say hello to @{friend.username}
+                        Tap to start chatting
                       </p>
                     </div>
                   </button>
@@ -458,13 +633,14 @@ export const ChatView: React.FC<{
                 <UserAvatar photoUrl={otherUser?.photoUrl} name={otherUser?.displayName || 'Friend'} size="sm" />
                 <div className="min-w-0">
                   <p className="font-semibold text-sm truncate">{otherUser?.displayName || 'Friend'}</p>
-                  <p className="text-xs text-[var(--zapp-muted)] truncate">
-                    {otherTyping ? (
-                      <span className="font-medium text-[var(--zapp-accent)]">Typing...</span>
-                    ) : (
-                      `@${otherUser?.username || 'zapp'}`
-                    )}
-                  </p>
+                  {otherTyping ? (
+                    <p className="text-xs font-medium text-[var(--zapp-accent)] truncate">Typing...</p>
+                  ) : otherOnline ? (
+                    <p className="text-xs font-medium text-emerald-500 dark:text-emerald-400 inline-flex items-center gap-1.5 truncate">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
+                      Online
+                    </p>
+                  ) : null}
                 </div>
               </div>
 
@@ -525,21 +701,25 @@ export const ChatView: React.FC<{
                 scope="absolute"
               />
               <div className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                {messages.map((msg) => (
-                  <MessageBubble
-                    key={msg.id}
-                    message={msg}
-                    isMine={msg.senderUid === currentUser.uid}
-                    myUid={currentUser.uid}
-                    onReact={(emoji) => void toggleDirectReaction(activeChat.id, msg, currentUser.uid, emoji)}
-                    onDelete={() => void deleteDirectMessage(activeChat.id, msg.id)}
-                    onCallBack={
-                      onStartDirectCall && otherUid
-                        ? (kind) => onStartDirectCall(activeChat.id, otherUid, kind)
-                        : undefined
-                    }
-                  />
-                ))}
+                {visibleMessages.map((msg) => {
+                  const isLatest = msg.id === messages[messages.length - 1]?.id;
+                  return (
+                    <MessageBubble
+                      key={msg.id}
+                      message={msg}
+                      isMine={msg.senderUid === currentUser.uid}
+                      myUid={currentUser.uid}
+                      onReact={(emoji) => void toggleDirectReaction(activeChat.id, msg, currentUser.uid, emoji)}
+                      onDelete={() => void deleteDirectMessage(activeChat.id, msg.id, isLatest)}
+                      onDeleteForMe={() => void deleteDirectMessageForMe(activeChat.id, msg, currentUser.uid)}
+                      onCallBack={
+                        onStartDirectCall && otherUid
+                          ? (kind) => onStartDirectCall(activeChat.id, otherUid, kind)
+                          : undefined
+                      }
+                    />
+                  );
+                })}
                 {otherTyping && (
                   <div className="text-xs text-[var(--zapp-muted)] italic px-1">
                     {otherUser?.displayName || 'Friend'} is typing...

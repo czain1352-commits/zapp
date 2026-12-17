@@ -23,6 +23,7 @@ import {
   createHangoutRoom,
   deleteHangoutRoom,
   deleteRoomMessage,
+  deleteRoomMessageForMe,
   markRoomMessagesSeen,
   sendRoomMessage,
   subscribeRoomMessages,
@@ -352,18 +353,21 @@ export const RoomsView: React.FC<{
                     scope="absolute"
                   />
                   <div className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                    {messages.map((msg) => (
-                      <MessageBubble
-                        key={msg.id}
-                        message={msg}
-                        isMine={msg.senderUid === currentUser.uid}
-                        sender={usersMap[msg.senderUid]}
-                        showSenderName
-                        myUid={currentUser.uid}
-                        onReact={(emoji) => void toggleRoomReaction(activeRoom.id, msg, currentUser.uid, emoji)}
-                        onDelete={() => void deleteRoomMessage(activeRoom.id, msg.id)}
-                      />
-                    ))}
+                    {messages
+                      .filter((msg) => !msg.deletedFor?.includes(currentUser.uid))
+                      .map((msg) => (
+                        <MessageBubble
+                          key={msg.id}
+                          message={msg}
+                          isMine={msg.senderUid === currentUser.uid}
+                          sender={usersMap[msg.senderUid]}
+                          showSenderName
+                          myUid={currentUser.uid}
+                          onReact={(emoji) => void toggleRoomReaction(activeRoom.id, msg, currentUser.uid, emoji)}
+                          onDelete={() => void deleteRoomMessage(activeRoom.id, msg.id)}
+                          onDeleteForMe={() => void deleteRoomMessageForMe(activeRoom.id, msg, currentUser.uid)}
+                        />
+                      ))}
                     <div ref={bottomRef} />
                   </div>
                 </div>

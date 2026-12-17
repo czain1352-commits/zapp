@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Edit3,
+  Feather,
   Flag,
   Globe,
   HardDrive,
@@ -66,12 +67,15 @@ import {
   ZappThemePalette,
 } from '../../theme/themeTypes';
 import { BackupStorageContext, BackupStoragePanel } from './BackupStoragePanel';
+import { ZappVisualStudioPanel } from './ZappVisualStudioPanel';
+import { getVisualStyleMeta } from '../../theme/visualStudioPresets';
 
 export type StudioSection =
   | 'overview'
   | 'profile'
   | 'privacy'
   | 'storage'
+  | 'soft-studio'
   | 'appearance'
   | 'themes'
   | 'colors'
@@ -260,6 +264,7 @@ export const PersonalizationHub: React.FC<{
     setAnimationIntensity,
     updateChatAppearance,
     resetAllPersonalization,
+    visualStudio,
   } = useZappTheme();
 
   const [section, setSection] = useState<StudioSection>('overview');
@@ -436,6 +441,22 @@ export const PersonalizationHub: React.FC<{
         ],
       },
       {
+        title: 'Zapp Visual Studio',
+        items: [
+          {
+            id: 'soft-studio',
+            label: 'Zapp Visual Studio',
+            subtitle: visualStudio.enabled
+              ? `Active · ${getVisualStyleMeta(visualStudio.styleId).name}`
+              : 'Off · Soft & Plush + Glass & Transparent',
+            keywords:
+              'zapp visual studio soft plush cotton velvet wool sponge clay jelly feather glass liquid frosted crystal aurora rainbow dark ice transparent video animated rain snow ocean clouds leaves low performance restore original',
+            icon: Feather,
+            tint: 'from-pink-400 via-violet-500 to-sky-400',
+          },
+        ],
+      },
+      {
         title: 'Appearance & Themes',
         items: [
           {
@@ -521,6 +542,8 @@ export const PersonalizationHub: React.FC<{
       state.customThemes.length,
       state.glow.enabled,
       state.glow.intensity,
+      visualStudio.enabled,
+      visualStudio.styleId,
     ],
   );
 
@@ -2266,6 +2289,7 @@ export const PersonalizationHub: React.FC<{
           </div>
         </div>
       )}
+      {activePanel === 'soft-studio' && <ZappVisualStudioPanel />}
       </div>
     </div>
   );

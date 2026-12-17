@@ -237,3 +237,21 @@ export async function deleteRoomMessage(roomId: string, messageId: string): Prom
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+export async function deleteRoomMessageForMe(
+  roomId: string,
+  message: ChatMessage,
+  myUid: string,
+): Promise<void> {
+  const path = `${COLLECTIONS.ROOMS}/${roomId}/${COLLECTIONS.MESSAGES}/${message.id}`;
+  const existing = Array.isArray(message.deletedFor) ? message.deletedFor : [];
+  if (existing.includes(myUid)) return;
+  const nextDeletedFor = Array.from(new Set([...existing, myUid])).slice(0, 50);
+  try {
+    await updateDoc(doc(db, COLLECTIONS.ROOMS, roomId, COLLECTIONS.MESSAGES, message.id), {
+      deletedFor: nextDeletedFor,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}

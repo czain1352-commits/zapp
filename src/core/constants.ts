@@ -7,6 +7,7 @@ export const COLLECTIONS = {
   FRIENDS: 'friends',
   PRIVATE: 'private',
   PRIVACY: 'privacy',
+  PRESENCE: 'presence',
   BLOCKED: 'blocked',
   REPORTS: 'reports',
   CHATS: 'chats',
@@ -22,6 +23,15 @@ export const COLLECTIONS = {
   WEEKLY_SUMMARIES: 'weeklySummaries',
   LOSER_TASKS: 'loserTasks',
   SHARED_WORLD: 'sharedWorld',
+  GAMING_ROOMS: 'gamingRooms',
+  GAMING_INVITES: 'gamingInvites',
+  VOICE_SIGNALS: 'voiceSignals',
+  STATE: 'state',
+  JIGSAW_MATCH: 'jigsawMatch',
+  JIGSAW_PROGRESS: 'jigsawProgress',
+  JIGSAW_BOARD: 'jigsawBoard',
+  PICTURE_REVEAL_MATCH: 'pictureRevealMatch',
+  PICTURE_REVEAL_GUESSES: 'pictureRevealGuesses',
 } as const;
 
 export const SHARED_WORLD_SESSION_ID = 'session';

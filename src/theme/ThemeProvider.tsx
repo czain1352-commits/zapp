@@ -16,6 +16,16 @@ import {
   ZappPersonalizationState,
   ZappThemePalette,
 } from './themeTypes';
+import {
+  buildVisualStudioCssVars,
+  clampVisualStudioConfig,
+  createSavedVisualCombination,
+  DEFAULT_VISUAL_STUDIO_CONFIG,
+  loadVisualStudioConfig,
+  resolveVisualStudioColors,
+  saveVisualStudioConfig,
+} from './visualStudioPresets';
+import { SavedVisualCombination, VisualStudioConfig } from './visualStudioTypes';
 
 const STORAGE_KEY = 'zapp_personalization_v1';
 
@@ -246,12 +256,19 @@ interface ThemeContextValue {
   clearWallpaperImages: () => void;
   importPersonalizationState: (incoming: Partial<ZappPersonalizationState>) => void;
   resetAllPersonalization: () => void;
+  visualStudio: VisualStudioConfig;
+  applyVisualStudio: (config: VisualStudioConfig) => void;
+  setVisualStudioEnabled: (enabled: boolean) => void;
+  saveVisualCombination: (name: string, config: VisualStudioConfig) => SavedVisualCombination;
+  deleteVisualCombination: (id: string) => void;
+  restoreOriginalDesign: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<ZappPersonalizationState>(createInitialState);
+  const [visualStudio, setVisualStudio] = useState<VisualStudioConfig>(loadVisualStudioConfig);
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -280,6 +297,11 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // Ignore quota errors if user uploads an oversized image; core app continues working
     }
   }, [state, resolved.isDark]);
+
+  // Persist independent Zapp Visual Studio settings separately
+  useEffect(() => {
+    saveVisualStudioConfig(visualStudio);
+  }, [visualStudio]);
 
   // Apply semantic CSS variables, dark class, animation mode, and glow flags to <html>
   useEffect(() => {
@@ -343,11 +365,71 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
 
+    // Independent Zapp Visual Studio layer — strictly inactive unless manually enabled
+    if (visualStudio.enabled) {
+      const vsVars = buildVisualStudioCssVars(visualStudio, isDark);
+      const vsColors = resolveVisualStudioColors(visualStudio, isDark);
+
+      root.setAttribute('data-soft-design', 'on');
+      root.setAttribute('data-visual-category', visualStudio.category);
+      root.setAttribute('data-soft-style', visualStudio.styleId);
+      root.setAttribute('data-soft-shape', visualStudio.buttonShape);
+      root.setAttribute('data-soft-icons', visualStudio.iconStyle);
+      root.setAttribute(
+        'data-soft-anim',
+        visualStudio.lowPerformanceMode ? 'off' : visualStudio.animationLevel,
+      );
+      root.setAttribute('data-low-perf', visualStudio.lowPerformanceMode ? 'on' : 'off');
+
+      Object.entries(vsVars).forEach(([k, v]) => root.style.setProperty(k, v));
+
+      // Harmonize semantic palette tokens while preserving readable text contrast
+      root.style.setProperty('--zapp-primary', vsColors.primary);
+      root.style.setProperty('--zapp-primary-rgb', hexToRgbTuple(vsColors.primary));
+      root.style.setProperty('--zapp-secondary', vsColors.secondary);
+      root.style.setProperty('--zapp-secondary-rgb', hexToRgbTuple(vsColors.secondary));
+      root.style.setProperty('--zapp-button', vsColors.primary);
+      root.style.setProperty('--zapp-bubble', vsColors.primary);
+      root.style.setProperty('--zapp-glow', vsColors.primary);
+      root.style.setProperty('--zapp-glow-rgb', hexToRgbTuple(vsColors.primary));
+      root.style.setProperty('--zapp-bg', vsColors.canvas);
+      root.style.setProperty('--zapp-surface', vsColors.surface);
+      root.style.setProperty('--zapp-card', vsColors.card);
+      root.style.setProperty('--zapp-nav', vsColors.nav);
+      root.style.setProperty('--zapp-input', vsColors.input);
+      root.style.setProperty('--zapp-border', vsColors.border);
+
+      // Dark Glass keeps crisp light text even if user was in light mode
+      if (visualStudio.styleId === 'dark-glass') {
+        root.style.setProperty('--zapp-text', '#F8FAFC');
+        root.style.setProperty('--zapp-muted', '#CBD5E1');
+        root.style.setProperty('--zapp-received-bubble', 'rgba(15, 23, 42, 0.56)');
+        root.style.setProperty('--zapp-received-text', '#F8FAFC');
+      }
+    } else {
+      root.removeAttribute('data-soft-design');
+      root.removeAttribute('data-visual-category');
+      root.removeAttribute('data-soft-style');
+      root.removeAttribute('data-soft-shape');
+      root.removeAttribute('data-soft-icons');
+      root.removeAttribute('data-soft-anim');
+      root.removeAttribute('data-low-perf');
+      const cleanupKeys = Object.keys(
+        buildVisualStudioCssVars(DEFAULT_VISUAL_STUDIO_CONFIG, isDark),
+      );
+      cleanupKeys.forEach((k) => root.style.removeProperty(k));
+    }
+
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', palette.primary);
+      metaTheme.setAttribute(
+        'content',
+        visualStudio.enabled
+          ? resolveVisualStudioColors(visualStudio, isDark).primary
+          : palette.primary,
+      );
     }
-  }, [resolved, state]);
+  }, [resolved, state, visualStudio]);
 
   const value: ThemeContextValue = {
     state,
@@ -624,6 +706,40 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         animationIntensity: 'normal',
         chatAppearance: { ...DEFAULT_CHAT_APPEARANCE },
       });
+    },
+    visualStudio,
+    applyVisualStudio: (nextConfig) => {
+      setVisualStudio((prev) =>
+        clampVisualStudioConfig({
+          ...nextConfig,
+          savedCombinations: nextConfig.savedCombinations ?? prev.savedCombinations,
+          enabled: true,
+        }),
+      );
+    },
+    setVisualStudioEnabled: (enabled) => {
+      setVisualStudio((prev) => clampVisualStudioConfig({ ...prev, enabled }));
+    },
+    saveVisualCombination: (name, config) => {
+      const created = createSavedVisualCombination(name, config);
+      setVisualStudio((prev) =>
+        clampVisualStudioConfig({
+          ...prev,
+          savedCombinations: [created, ...prev.savedCombinations].slice(0, 16),
+        }),
+      );
+      return created;
+    },
+    deleteVisualCombination: (id) => {
+      setVisualStudio((prev) =>
+        clampVisualStudioConfig({
+          ...prev,
+          savedCombinations: prev.savedCombinations.filter((c) => c.id !== id),
+        }),
+      );
+    },
+    restoreOriginalDesign: () => {
+      setVisualStudio((prev) => clampVisualStudioConfig({ ...prev, enabled: false }));
     },
   };
 

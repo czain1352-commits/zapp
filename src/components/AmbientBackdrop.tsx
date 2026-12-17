@@ -2,6 +2,7 @@ import React from 'react';
 import { CHAT_PATTERNS, getBackgroundPresetById } from '../theme/backgroundPresets';
 import { useZappTheme } from '../theme/ThemeProvider';
 import { BackgroundConfig, ChatPatternType } from '../theme/themeTypes';
+import { VisualStudioBackdrop } from './VisualStudioBackdrop';
 
 /**
  * Reusable wallpaper & pattern layer usable either full-screen (app background)
@@ -97,16 +98,32 @@ export const WallpaperCanvas: React.FC<{
  * Respects user's Background Studio, Glow Studio, and Animation Intensity preferences.
  */
 export const AmbientBackdrop: React.FC<{ variant?: 'app' | 'hero' }> = ({ variant = 'app' }) => {
-  const { state } = useZappTheme();
-  const showAmbient = state.glow.enabled && state.glow.ambientLighting;
-  const showParticles = state.animationIntensity !== 'off';
+  const { state, visualStudio, isDark } = useZappTheme();
+  const useVisualStudioBg =
+    visualStudio.enabled && visualStudio.background.source !== 'none';
+  const showAmbient =
+    !useVisualStudioBg && state.glow.enabled && state.glow.ambientLighting;
+  const showParticles =
+    !useVisualStudioBg &&
+    !visualStudio.lowPerformanceMode &&
+    state.animationIntensity !== 'off';
 
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 overflow-hidden z-0 select-none"
     >
-      <WallpaperCanvas config={state.appBackground} scope="fixed" />
+      {useVisualStudioBg ? (
+        <VisualStudioBackdrop
+          config={visualStudio.background}
+          isDark={isDark}
+          animationSpeed={visualStudio.animationSpeed}
+          lowPerformanceMode={visualStudio.lowPerformanceMode}
+          scope="fixed"
+        />
+      ) : (
+        <WallpaperCanvas config={state.appBackground} scope="fixed" />
+      )}
 
       {showAmbient && (
         <>
