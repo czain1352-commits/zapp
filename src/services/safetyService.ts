@@ -143,6 +143,134 @@ export function subscribeMyReports(
   );
 }
 
+export const REPORT_DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const REPORT_COOLDOWN_MS = 30 * 1000;
+export const REPORT_BURST_WINDOW_MS = 10 * 60 * 1000;
+export const REPORT_MAX_PER_WINDOW = 3;
+
+interface StoredReportRecord {
+  reportedUid: string;
+  contextId: string;
+  reason: ReportReason;
+  createdAtMs: number;
+}
+
+const REPORT_GUARD_KEY_PREFIX = 'zapp_report_guard_v1_';
+const memoryReportHistory = new Map<string, StoredReportRecord[]>();
+
+function loadStoredReportHistory(reporterUid: string): StoredReportRecord[] {
+  const mem = memoryReportHistory.get(reporterUid) || [];
+  if (typeof localStorage === 'undefined') return mem;
+  try {
+    const raw = localStorage.getItem(`${REPORT_GUARD_KEY_PREFIX}${reporterUid}`);
+    if (!raw) return mem;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return mem;
+    const fromStorage = parsed.filter(
+      (r): r is StoredReportRecord =>
+        Boolean(r) &&
+        typeof r.reportedUid === 'string' &&
+        typeof r.contextId === 'string' &&
+        typeof r.reason === 'string' &&
+        typeof r.createdAtMs === 'number',
+    );
+    const merged = [...fromStorage, ...mem];
+    const deduped = new Map<string, StoredReportRecord>();
+    for (const item of merged) {
+      deduped.set(`${item.reportedUid}|${item.contextId}|${item.reason}|${item.createdAtMs}`, item);
+    }
+    return Array.from(deduped.values());
+  } catch {
+    return mem;
+  }
+}
+
+function recordSubmittedReportAttempt(reporterUid: string, entry: StoredReportRecord): void {
+  const cutoff = entry.createdAtMs - REPORT_DUPLICATE_WINDOW_MS;
+  const next = [...loadStoredReportHistory(reporterUid), entry]
+    .filter((r) => r.createdAtMs >= cutoff)
+    .slice(-25);
+  memoryReportHistory.set(reporterUid, next);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(`${REPORT_GUARD_KEY_PREFIX}${reporterUid}`, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
+export interface ReportGuardResult {
+  allowed: boolean;
+  code?: 'invalid' | 'duplicate' | 'cooldown' | 'rate_limited';
+  message?: string;
+}
+
+export function evaluateReportSubmissionGuard(params: {
+  reporterUid: string;
+  reportedUid: string;
+  contextId: string;
+  reason: ReportReason;
+  existingReports?: AbuseReport[];
+  recentLocalRecords?: StoredReportRecord[];
+  nowMs?: number;
+}): ReportGuardResult {
+  const now = params.nowMs ?? Date.now();
+  if (!params.reporterUid || !params.reportedUid || params.reporterUid === params.reportedUid) {
+    return { allowed: false, code: 'invalid', message: 'Invalid report target.' };
+  }
+
+  const normalizedContext = params.contextId.slice(0, 128);
+  const allRecords: StoredReportRecord[] = [...(params.recentLocalRecords || [])];
+  for (const r of params.existingReports || []) {
+    const ts = r.createdAt?.toMillis?.() ?? 0;
+    if (ts > 0) {
+      allRecords.push({
+        reportedUid: r.reportedUid,
+        contextId: r.contextId,
+        reason: r.reason,
+        createdAtMs: ts,
+      });
+    }
+  }
+
+  const duplicate = allRecords.find(
+    (r) =>
+      r.reportedUid === params.reportedUid &&
+      r.contextId === normalizedContext &&
+      r.reason === params.reason &&
+      now - r.createdAtMs < REPORT_DUPLICATE_WINDOW_MS,
+  );
+  if (duplicate) {
+    return {
+      allowed: false,
+      code: 'duplicate',
+      message: 'You already submitted this report recently. Our safety team has received it.',
+    };
+  }
+
+  const lastAttempt = allRecords.reduce((max, r) => Math.max(max, r.createdAtMs), 0);
+  if (lastAttempt > 0 && now - lastAttempt < REPORT_COOLDOWN_MS) {
+    const waitSec = Math.max(1, Math.ceil((REPORT_COOLDOWN_MS - (now - lastAttempt)) / 1000));
+    return {
+      allowed: false,
+      code: 'cooldown',
+      message: `Please wait ${waitSec}s before submitting another report.`,
+    };
+  }
+
+  const recentBurstCount = allRecords.filter((r) => now - r.createdAtMs < REPORT_BURST_WINDOW_MS).length;
+  if (recentBurstCount >= REPORT_MAX_PER_WINDOW) {
+    return {
+      allowed: false,
+      code: 'rate_limited',
+      message: 'Too many reports submitted in a short period. Please try again later.',
+    };
+  }
+
+  return { allowed: true };
+}
+
 export async function submitAbuseReport(params: {
   reporterUid: string;
   reportedUid: string;
@@ -151,11 +279,23 @@ export async function submitAbuseReport(params: {
   reason: ReportReason;
   details: string;
   blockRequested: boolean;
+  existingReports?: AbuseReport[];
 }): Promise<string> {
-  if (!params.reporterUid || !params.reportedUid || params.reporterUid === params.reportedUid) {
-    throw new Error('Invalid report target.');
+  const nowMs = Date.now();
+  const guard = evaluateReportSubmissionGuard({
+    reporterUid: params.reporterUid,
+    reportedUid: params.reportedUid,
+    contextId: params.contextId,
+    reason: params.reason,
+    existingReports: params.existingReports,
+    recentLocalRecords: loadStoredReportHistory(params.reporterUid),
+    nowMs,
+  });
+  if (!guard.allowed) {
+    throw new Error(guard.message || 'Unable to submit report right now.');
   }
-  const reportId = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  const reportId = `rep_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
   const path = `${COLLECTIONS.REPORTS}/${reportId}`;
   try {
     await setDoc(doc(db, COLLECTIONS.REPORTS, reportId), {
@@ -168,6 +308,12 @@ export async function submitAbuseReport(params: {
       blockRequested: Boolean(params.blockRequested),
       status: 'submitted',
       createdAt: serverTimestamp(),
+    });
+    recordSubmittedReportAttempt(params.reporterUid, {
+      reportedUid: params.reportedUid,
+      contextId: params.contextId.slice(0, 128),
+      reason: params.reason,
+      createdAtMs: nowMs,
     });
     if (params.blockRequested) {
       await blockUser(params.reporterUid, params.reportedUid, `Reported: ${params.reason}`);

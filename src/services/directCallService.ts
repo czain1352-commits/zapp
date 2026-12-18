@@ -30,6 +30,7 @@ import {
   deriveCallSafetyCode,
   evaluateNetworkQualityTier,
   extractSdpDtlsFingerprint,
+  findRtcSenderByKind,
   getRtcConfiguration,
   hasTurnConfigured,
   inspectPeerEncryptionStats,
@@ -37,6 +38,9 @@ import {
   stopStreamTracks,
   VideoQualityTier,
 } from './rtcConfig';
+
+import { CALL_STALE_THRESHOLDS, getDirectCallActivityMs } from './callStateManager';
+import { loadCommSettings } from './commSettingsService';
 
 export function subscribeMyDirectCalls(
   myUid: string,
@@ -46,7 +50,7 @@ export function subscribeMyDirectCalls(
   const q = query(
     collection(db, COLLECTIONS.DIRECT_CALLS),
     where('members', 'array-contains', myUid),
-    limit(20),
+    limit(50),
   );
   return onSnapshot(
     q,
@@ -55,10 +59,35 @@ export function subscribeMyDirectCalls(
         id: d.id,
         ...(d.data() as Omit<DirectCall, 'id'>),
       }));
-      list.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+      list.sort((a, b) => getDirectCallActivityMs(b) - getDirectCallActivityMs(a));
       onData(list);
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path),
+  );
+}
+
+/**
+ * Directly subscribes to a single DirectCall document by ID so the active call
+ * can never disappear due to collection query pagination or snapshot limits.
+ */
+export function subscribeDirectCallById(
+  callId: string,
+  onData: (call: DirectCall | null) => void,
+): Unsubscribe {
+  const path = `${COLLECTIONS.DIRECT_CALLS}/${callId}`;
+  return onSnapshot(
+    doc(db, COLLECTIONS.DIRECT_CALLS, callId),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null);
+        return;
+      }
+      onData({
+        id: snap.id,
+        ...(snap.data() as Omit<DirectCall, 'id'>),
+      });
+    },
+    (error) => handleFirestoreError(error, OperationType.GET, path),
   );
 }
 
@@ -223,14 +252,39 @@ export class DirectCallController {
   private facingMode: 'user' | 'environment' = 'user';
   private qualityTier: VideoQualityTier = 'hd';
   private statsTimer: ReturnType<typeof setInterval> | null = null;
+  private reconnectFailTimer: ReturnType<typeof setTimeout> | null = null;
   private active = false;
   private makingOffer = false;
   private onlineHandler: (() => void) | null = null;
+  private offlineHandler: (() => void) | null = null;
   private localFingerprint = '';
   private remoteFingerprint = '';
   private safetyCode = '';
   private permissionCleanups: (() => void)[] = [];
   private callbacks: DirectCallControllerCallbacks;
+
+  isActive(): boolean {
+    return this.active;
+  }
+
+  private clearReconnectTimer(): void {
+    if (this.reconnectFailTimer) {
+      clearTimeout(this.reconnectFailTimer);
+      this.reconnectFailTimer = null;
+    }
+  }
+
+  private scheduleReconnectFailure(): void {
+    if (this.reconnectFailTimer || !this.active) return;
+    this.reconnectFailTimer = setTimeout(() => {
+      this.reconnectFailTimer = null;
+      if (!this.active) return;
+      const st = this.pc?.iceConnectionState;
+      if (st !== 'connected' && st !== 'completed') {
+        this.callbacks.onConnectionState?.('failed');
+      }
+    }, CALL_STALE_THRESHOLDS.RECONNECT_FAIL_MS);
+  }
 
   constructor(params: {
     callId: string;
@@ -303,21 +357,30 @@ export class DirectCallController {
     let micGranted = true;
     let camGranted = this.startWithVideo;
 
+    const comm = loadCommSettings();
+    const audioConstraints: MediaTrackConstraints = {
+      echoCancellation: comm.hdAudioProcessing,
+      noiseSuppression: comm.hdAudioProcessing,
+      autoGainControl: comm.hdAudioProcessing,
+    };
+    const videoConstraints: MediaTrackConstraints = comm.lowDataCallMode
+      ? {
+          facingMode: this.facingMode,
+          width: { ideal: 640, max: 960 },
+          height: { ideal: 360, max: 540 },
+          frameRate: { ideal: 20, max: 24 },
+        }
+      : {
+          facingMode: this.facingMode,
+          width: { ideal: 1280, max: 1920 },
+          height: { ideal: 720, max: 1080 },
+          frameRate: { ideal: 30, max: 30 },
+        };
+
     try {
       this.localStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: this.startWithVideo
-          ? {
-              facingMode: this.facingMode,
-              width: { ideal: 1280, max: 1920 },
-              height: { ideal: 720, max: 1080 },
-              frameRate: { ideal: 30, max: 30 },
-            }
-          : false,
+        audio: audioConstraints,
+        video: this.startWithVideo ? videoConstraints : false,
       });
       this.rawVideoTrack = this.localStream.getVideoTracks()[0] || null;
       this.localStream.getAudioTracks().forEach((t) => this.watchTrackRevocation(t, 'mic'));
@@ -329,11 +392,7 @@ export class DirectCallController {
         camGranted = false;
         try {
           this.localStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            },
+            audio: audioConstraints,
             video: false,
           });
           this.localStream.getAudioTracks().forEach((t) => this.watchTrackRevocation(t, 'mic'));
@@ -394,7 +453,14 @@ export class DirectCallController {
         }
       }
     };
+    this.offlineHandler = () => {
+      if (this.active) {
+        this.callbacks.onConnectionState?.('reconnecting');
+        this.scheduleReconnectFailure();
+      }
+    };
     window.addEventListener('online', this.onlineHandler);
+    window.addEventListener('offline', this.offlineHandler);
 
     this.statsTimer = setInterval(() => {
       if (!this.active || !this.pc) return;
@@ -455,6 +521,7 @@ export class DirectCallController {
       if (!this.active) return;
       const st = pc.iceConnectionState;
       if (st === 'connected' || st === 'completed') {
+        this.clearReconnectTimer();
         this.callbacks.onConnectionState?.('connected');
         void inspectPeerEncryptionStats(pc, this.safetyCode, this.relayOnly).then((enc) => {
           if (this.active) this.callbacks.onEncryptionInfo?.(enc);
@@ -464,25 +531,35 @@ export class DirectCallController {
         }
       } else if (st === 'disconnected') {
         this.callbacks.onConnectionState?.('reconnecting');
+        this.scheduleReconnectFailure();
         pc.restartIce();
       } else if (st === 'failed') {
         this.callbacks.onConnectionState?.('reconnecting');
+        this.scheduleReconnectFailure();
         pc.restartIce();
         if (this.isCaller) {
           void this.createAndSendOffer(true);
         }
+      } else if (st === 'closed') {
+        this.clearReconnectTimer();
+        this.callbacks.onConnectionState?.('closed');
       }
     };
 
     pc.onconnectionstatechange = () => {
       if (!this.active) return;
       if (pc.connectionState === 'connected') {
+        this.clearReconnectTimer();
         this.callbacks.onConnectionState?.('connected');
         void inspectPeerEncryptionStats(pc, this.safetyCode, this.relayOnly).then((enc) => {
           if (this.active) this.callbacks.onEncryptionInfo?.(enc);
         });
       } else if (pc.connectionState === 'failed') {
+        this.clearReconnectTimer();
         this.callbacks.onConnectionState?.('failed');
+      } else if (pc.connectionState === 'closed') {
+        this.clearReconnectTimer();
+        this.callbacks.onConnectionState?.('closed');
       }
     };
   }
@@ -622,7 +699,7 @@ export class DirectCallController {
         this.localStream.removeTrack(existingVideo);
       }
       if (this.pc) {
-        const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+        const videoSender = findRtcSenderByKind(this.pc, 'video');
         if (videoSender) {
           try {
             await videoSender.replaceTrack(null);
@@ -643,12 +720,13 @@ export class DirectCallController {
     }
 
     try {
+      const lowData = loadCommSettings().lowDataCallMode;
       const camStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: this.facingMode,
-          width: { ideal: 1280, max: 1920 },
-          height: { ideal: 720, max: 1080 },
-          frameRate: { ideal: 30, max: 30 },
+          width: lowData ? { ideal: 640, max: 960 } : { ideal: 1280, max: 1920 },
+          height: lowData ? { ideal: 360, max: 540 } : { ideal: 720, max: 1080 },
+          frameRate: lowData ? { ideal: 20, max: 24 } : { ideal: 30, max: 30 },
         },
       });
       const newTrack = camStream.getVideoTracks()[0];
@@ -667,7 +745,7 @@ export class DirectCallController {
       this.localStream.addTrack(newTrack);
 
       if (this.pc) {
-        const videoSender = this.pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === null);
+        const videoSender = findRtcSenderByKind(this.pc, 'video');
         if (videoSender) {
           await videoSender.replaceTrack(newTrack);
         } else {
@@ -702,9 +780,7 @@ export class DirectCallController {
     }
 
     if (this.pc) {
-      const sender = this.pc
-        .getSenders()
-        .find((s) => s.track?.kind === 'video' || (s.track === null && effectiveTrack !== null));
+      const sender = findRtcSenderByKind(this.pc, 'video');
       if (sender) {
         try {
           await sender.replaceTrack(effectiveTrack && effectiveTrack.readyState === 'live' ? effectiveTrack : null);
@@ -732,12 +808,13 @@ export class DirectCallController {
     }
 
     try {
+      const lowData = loadCommSettings().lowDataCallMode;
       const nextStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: this.facingMode,
-          width: { ideal: 1280, max: 1920 },
-          height: { ideal: 720, max: 1080 },
-          frameRate: { ideal: 30, max: 30 },
+          width: lowData ? { ideal: 640, max: 960 } : { ideal: 1280, max: 1920 },
+          height: lowData ? { ideal: 360, max: 540 } : { ideal: 720, max: 1080 },
+          frameRate: lowData ? { ideal: 20, max: 24 } : { ideal: 30, max: 30 },
         },
       });
       const nextTrack = nextStream.getVideoTracks()[0];
@@ -746,7 +823,7 @@ export class DirectCallController {
         this.rawVideoTrack = nextTrack;
         this.localStream.addTrack(nextTrack);
         if (this.pc) {
-          const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === null);
+          const sender = findRtcSenderByKind(this.pc, 'video');
           if (sender) {
             await sender.replaceTrack(nextTrack);
           } else {
@@ -770,6 +847,7 @@ export class DirectCallController {
 
   async destroy(): Promise<void> {
     this.active = false;
+    this.clearReconnectTimer();
     this.callbacks.onRawVideoTrackChange?.(null);
     this.permissionCleanups.forEach((fn) => fn());
     this.permissionCleanups = [];
@@ -781,6 +859,10 @@ export class DirectCallController {
     if (this.onlineHandler) {
       window.removeEventListener('online', this.onlineHandler);
       this.onlineHandler = null;
+    }
+    if (this.offlineHandler) {
+      window.removeEventListener('offline', this.offlineHandler);
+      this.offlineHandler = null;
     }
     if (this.unsubSignals) {
       this.unsubSignals();
@@ -803,18 +885,22 @@ export class DirectCallController {
     this.callbacks.onRemoteStream?.(null);
     this.callbacks.onConnectionState?.('closed');
 
-    // Clean up our sent signals
-    try {
-      const old = await getDocs(
-        query(
-          collection(db, COLLECTIONS.DIRECT_CALLS, this.callId, COLLECTIONS.SIGNALS),
-          where('fromUid', '==', this.myUid),
-          limit(50),
-        ),
-      );
-      await Promise.all(old.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
-    } catch {
-      // Ignore cleanup errors
-    }
+    // Run Firestore signal cleanup asynchronously in the background so local call reset is instant
+    const cleanupCallId = this.callId;
+    const cleanupUid = this.myUid;
+    void (async () => {
+      try {
+        const old = await getDocs(
+          query(
+            collection(db, COLLECTIONS.DIRECT_CALLS, cleanupCallId, COLLECTIONS.SIGNALS),
+            where('fromUid', '==', cleanupUid),
+            limit(50),
+          ),
+        );
+        await Promise.all(old.docs.map((d) => deleteDoc(d.ref).catch(() => {})));
+      } catch {
+        // Ignore cleanup errors
+      }
+    })();
   }
 }

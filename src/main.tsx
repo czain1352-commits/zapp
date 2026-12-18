@@ -5,7 +5,12 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { ThemeProvider } from './theme/ThemeProvider.tsx';
 import './index.css';
 
-registerSW({ immediate: true });
+if (import.meta.env.PROD) {
+  registerSW({ immediate: true });
+} else if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  // Register the push & notification service worker directly in dev without Vite HMR hooks
+  navigator.serviceWorker.register('./sw-call-push.js', { scope: './' }).catch(() => {});
+}
 
 if (typeof document !== 'undefined') {
   document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });

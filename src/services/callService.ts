@@ -20,6 +20,7 @@ import {
   applyAdaptiveVideoQuality,
   assertEncryptedSdp,
   evaluateNetworkQualityTier,
+  findRtcSenderByKind,
   getRtcConfiguration,
   hasTurnConfigured,
   isRelayIceCandidate,
@@ -613,7 +614,7 @@ export class VoiceCallManager {
         this.localStream.removeTrack(existingTrack);
       }
       for (const [, pc] of this.peers) {
-        const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video');
+        const videoSender = findRtcSenderByKind(pc, 'video');
         if (videoSender) {
           try {
             await videoSender.replaceTrack(null);
@@ -664,7 +665,7 @@ export class VoiceCallManager {
       this.callMode = 'video';
 
       for (const [peerUid, pc] of this.peers) {
-        const videoSender = pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === null);
+        const videoSender = findRtcSenderByKind(pc, 'video');
         if (videoSender) {
           await videoSender.replaceTrack(newTrack);
         } else {
@@ -706,9 +707,7 @@ export class VoiceCallManager {
     }
 
     for (const [, pc] of this.peers) {
-      const sender = pc
-        .getSenders()
-        .find((s) => s.track?.kind === 'video' || (s.track === null && effectiveTrack !== null));
+      const sender = findRtcSenderByKind(pc, 'video');
       if (sender) {
         try {
           await sender.replaceTrack(effectiveTrack && effectiveTrack.readyState === 'live' ? effectiveTrack : null);
@@ -748,7 +747,7 @@ export class VoiceCallManager {
         this.localStream.addTrack(nextTrack);
         this.attachTrackRevocationListeners(this.localStream);
         for (const [, pc] of this.peers) {
-          const sender = pc.getSenders().find((s) => s.track?.kind === 'video' || s.track === null);
+          const sender = findRtcSenderByKind(pc, 'video');
           if (sender) await sender.replaceTrack(nextTrack);
         }
         this.callbacks.onRawVideoTrackChange?.(nextTrack);

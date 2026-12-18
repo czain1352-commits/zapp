@@ -13,6 +13,11 @@ import {
   signUpWithEmail,
 } from '../../services/authService';
 import { createUserProfile, isUsernameAvailable } from '../../services/userService';
+import {
+  capturePendingReferralFromUrl,
+  normalizeReferralCode,
+  registerReferralForNewUser,
+} from '../../services/referralService';
 import { UserAvatar } from '../../components/UserAvatar';
 
 type AuthMode = 'login' | 'signup' | 'reset';
@@ -30,6 +35,7 @@ export const AuthScreens: React.FC<{
   const [displayName, setDisplayName] = useState(firebaseUser?.displayName || '');
   const [username, setUsername] = useState('');
   const [bio, setBio] = useState('');
+  const [referralCode, setReferralCode] = useState(() => capturePendingReferralFromUrl());
   const [photoUrl, setPhotoUrl] = useState<string>(AVATAR_PRESETS[0]);
   const [usernameStatus, setUsernameStatus] = useState<'idle' | 'checking' | 'free' | 'taken' | 'invalid'>('idle');
   const [loading, setLoading] = useState(false);
@@ -104,6 +110,13 @@ export const AuthScreens: React.FC<{
             bio,
             photoUrl,
           });
+          if (referralCode.trim().length >= 4) {
+            void registerReferralForNewUser({
+              inviteeUid: cred.user.uid,
+              inviteeName: displayName,
+              rawCode: referralCode,
+            });
+          }
           onProfileCreated();
         } catch (profileErr) {
           // User stays signed in and will land on onboarding if username was taken
@@ -131,6 +144,13 @@ export const AuthScreens: React.FC<{
         bio,
         photoUrl,
       });
+      if (referralCode.trim().length >= 4) {
+        void registerReferralForNewUser({
+          inviteeUid: firebaseUser.uid,
+          inviteeName: displayName,
+          rawCode: referralCode,
+        });
+      }
       onProfileCreated();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save profile.');
@@ -306,6 +326,18 @@ export const AuthScreens: React.FC<{
                 />
               </div>
 
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Invite code (optional)</label>
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={referralCode}
+                  onChange={(e) => setReferralCode(normalizeReferralCode(e.target.value))}
+                  placeholder="ZAPP-XXXX1234"
+                  className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm font-mono uppercase"
+                />
+              </div>
+
               {error && (
                 <p className="text-sm text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 px-3.5 py-2.5 rounded-xl">
                   {error}
@@ -388,6 +420,17 @@ export const AuthScreens: React.FC<{
                         onChange={(e) => setUsername(normalizeUsername(e.target.value))}
                         placeholder="alex_r"
                         className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-sm font-medium">Invite code (optional)</label>
+                      <input
+                        type="text"
+                        maxLength={24}
+                        value={referralCode}
+                        onChange={(e) => setReferralCode(normalizeReferralCode(e.target.value))}
+                        placeholder="ZAPP-XXXX1234"
+                        className="zapp-input w-full h-11 px-3.5 rounded-xl text-sm font-mono uppercase"
                       />
                     </div>
                   </>

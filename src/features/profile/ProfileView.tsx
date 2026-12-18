@@ -10,15 +10,21 @@ import {
   CallPrivacySettings,
 } from '../../models/types';
 import { logoutUser } from '../../services/authService';
-import { requestCallNotificationPermission, syncFcmPushToken } from '../../services/notificationService';
+import {
+  registerWebPushSubscription,
+  requestCallNotificationPermission,
+  syncFcmPushToken,
+} from '../../services/notificationService';
 import { getUserEmail, updateUserProfile } from '../../services/userService';
 import { BackupStorageContext } from '../personalization/BackupStoragePanel';
-import { PersonalizationHub } from '../personalization/PersonalizationHub';
+import { PersonalizationHub, StudioSection } from '../personalization/PersonalizationHub';
 
 export const ProfileView: React.FC<{
   currentUser: AppUser;
   darkMode: boolean;
   onToggleTheme: () => void;
+  initialSection?: StudioSection;
+  onNotificationPermissionChanged?: (perm: string) => void;
   callSecurity?: {
     privacy: CallPrivacySettings;
     blockedUsers: BlockedUserLink[];
@@ -30,7 +36,13 @@ export const ProfileView: React.FC<{
     onUnblockUser: (targetUid: string) => void;
   };
   backupContext?: BackupStorageContext;
-}> = ({ currentUser, callSecurity, backupContext }) => {
+}> = ({
+  currentUser,
+  initialSection,
+  onNotificationPermissionChanged,
+  callSecurity,
+  backupContext,
+}) => {
   const [displayName, setDisplayName] = useState(currentUser.displayName);
   const [username, setUsername] = useState(currentUser.username);
   const [bio, setBio] = useState(currentUser.bio);
@@ -91,7 +103,9 @@ export const ProfileView: React.FC<{
   const requestNotifications = async () => {
     const perm = await requestCallNotificationPermission();
     setNotifPermission(perm);
+    onNotificationPermissionChanged?.(perm);
     if (perm === 'granted') {
+      await registerWebPushSubscription(currentUser.uid);
       void syncFcmPushToken(currentUser.uid);
     }
   };
@@ -236,6 +250,7 @@ export const ProfileView: React.FC<{
         onRequestNotifications={() => void requestNotifications()}
         callSecurity={callSecurity}
         backupContext={backupContext}
+        initialSection={initialSection}
       />
     </div>
   );

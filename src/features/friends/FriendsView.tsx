@@ -19,6 +19,7 @@ import {
   removeFriend,
   sendFriendRequest,
 } from '../../services/friendService';
+import { dispatchCrossDeviceNotification } from '../../services/notificationService';
 import { unblockUser } from '../../services/safetyService';
 import { searchUsersByUsername } from '../../services/userService';
 
@@ -72,9 +73,35 @@ export const FriendsView: React.FC<{
     try {
       await sendFriendRequest(currentUser.uid, toUid);
       setFeedback('Friend request sent.');
+      void dispatchCrossDeviceNotification({
+        recipientUids: [toUid],
+        senderUid: currentUser.uid,
+        senderName: currentUser.displayName,
+        kind: 'friend_request',
+        title: 'New Friend Request',
+        body: `${currentUser.displayName} (@${currentUser.username}) sent you a friend request on Zapp`,
+        targetType: 'friends',
+        targetId: currentUser.uid,
+        tag: `zapp-fr-${currentUser.uid}`,
+      });
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : 'Could not send request.');
     }
+  };
+
+  const handleAcceptRequest = async (req: FriendRequest) => {
+    await acceptFriendRequest(req);
+    void dispatchCrossDeviceNotification({
+      recipientUids: [req.fromUid],
+      senderUid: currentUser.uid,
+      senderName: currentUser.displayName,
+      kind: 'friend_accepted',
+      title: 'Friend Request Accepted',
+      body: `${currentUser.displayName} accepted your friend request on Zapp!`,
+      targetType: 'friends',
+      targetId: currentUser.uid,
+      tag: `zapp-fa-${currentUser.uid}`,
+    });
   };
 
   return (
@@ -197,7 +224,7 @@ export const FriendsView: React.FC<{
                     ) : incomingReq ? (
                       <button
                         type="button"
-                        onClick={() => void acceptFriendRequest(incomingReq)}
+                        onClick={() => void handleAcceptRequest(incomingReq)}
                         className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                       >
                         <Check className="w-3.5 h-3.5" />
@@ -249,7 +276,7 @@ export const FriendsView: React.FC<{
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
-                          onClick={() => void acceptFriendRequest(req)}
+                          onClick={() => void handleAcceptRequest(req)}
                           aria-label="Accept request"
                           className="zapp-btn-primary min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1"
                         >

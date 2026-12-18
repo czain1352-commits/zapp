@@ -644,6 +644,8 @@ export function subscribeGamingRoomState(
   );
 }
 
+const expiringGamingInviteIds = new Set<string>();
+
 export function subscribeIncomingGamingInvites(
   uid: string,
   onData: (invites: GamingInvite[]) => void,
@@ -662,7 +664,13 @@ export function subscribeIncomingGamingInvites(
       snap.docs.forEach((d) => {
         const inv: GamingInvite = { id: d.id, ...(d.data() as Omit<GamingInvite, 'id'>) };
         if (isGamingInviteExpired(inv, nowMs)) {
-          void updateDoc(d.ref, { status: 'expired', updatedAt: serverTimestamp() }).catch(() => {});
+          if (!expiringGamingInviteIds.has(d.id)) {
+            expiringGamingInviteIds.add(d.id);
+            void updateDoc(d.ref, { status: 'expired', updatedAt: serverTimestamp() })
+              .catch(() => {
+                expiringGamingInviteIds.delete(d.id);
+              });
+          }
         } else {
           active.push(inv);
         }

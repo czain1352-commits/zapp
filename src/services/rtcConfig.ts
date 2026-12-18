@@ -202,6 +202,28 @@ export function stopStreamTracks(stream: MediaStream | null | undefined): void {
 }
 
 /**
+ * Safely locates the RTCRtpSender for a specific media kind ('audio' | 'video') using
+ * transceivers first so a stopped/null audio sender can never be mistaken for a video sender.
+ */
+export function findRtcSenderByKind(
+  pc: Pick<RTCPeerConnection, 'getSenders'> & { getTransceivers?: () => RTCRtpTransceiver[] },
+  kind: 'audio' | 'video',
+): RTCRtpSender | undefined {
+  if (typeof pc.getTransceivers === 'function') {
+    const transceivers = pc.getTransceivers();
+    const matched = transceivers.find(
+      (t) =>
+        t.sender?.track?.kind === kind ||
+        t.receiver?.track?.kind === kind,
+    );
+    if (matched?.sender) {
+      return matched.sender;
+    }
+  }
+  return pc.getSenders().find((s) => s.track?.kind === kind);
+}
+
+/**
  * Dynamically scales outgoing WebRTC video bitrate & resolution based on network health
  * so calls stay smooth on ordinary Android phones and weak mobile connections.
  */

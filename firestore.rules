@@ -34,6 +34,33 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email_verified == true
+          && request.auth.token.email is string
+          && request.auth.token.email.lower() == 'czain1352@gmail.com'
+        )
+        || (
+          isValidId(request.auth.uid)
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'super_admin'
+        )
+      );
+    }
+
+    function isValidRefCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 24 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function isValidDayKey(d) {
+      return d is string && d.size() == 10 && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isSafeExternalUrl(url) {
+      return url is string && url.size() >= 8 && url.size() <= 1200 && url.matches('^https://.+');
+    }
+
     function sortedPairId(a, b) {
       return a < b ? a + '_' + b : b + '_' + a;
     }
@@ -185,9 +212,84 @@ service cloud.firestore {
         && meta.calleeUid is string && isValidId(meta.calleeUid);
     }
 
+    function isValidVoiceMeta(meta) {
+      return meta is map
+        && meta.keys().hasAll(['mediaId', 'mimeType', 'size', 'durationSec', 'waveform'])
+        && meta.keys().hasOnly(['mediaId', 'mimeType', 'size', 'durationSec', 'waveform'])
+        && meta.mediaId is string && isValidId(meta.mediaId) && meta.mediaId.size() <= 64
+        && meta.mimeType is string && meta.mimeType.size() >= 3 && meta.mimeType.size() <= 80
+        && meta.size is int && meta.size >= 1 && meta.size <= 26214400
+        && (meta.durationSec is int || meta.durationSec is float) && meta.durationSec >= 0 && meta.durationSec <= 1800
+        && meta.waveform is list && meta.waveform.size() <= 64;
+    }
+
+    function isValidStickerMeta(meta) {
+      return meta is map
+        && meta.keys().hasAll(['stickerId', 'packId', 'label'])
+        && meta.keys().hasOnly(['stickerId', 'packId', 'label', 'isCustom', 'imageDataUrl'])
+        && meta.stickerId is string && isValidId(meta.stickerId) && meta.stickerId.size() <= 64
+        && meta.packId is string && isValidId(meta.packId) && meta.packId.size() <= 64
+        && meta.label is string && meta.label.size() >= 1 && meta.label.size() <= 60
+        && (!meta.keys().hasAny(['isCustom']) || meta.isCustom is bool)
+        && (!meta.keys().hasAny(['imageDataUrl']) || (meta.imageDataUrl is string && meta.imageDataUrl.size() <= 150000));
+    }
+
+    function isValidAttachment(att) {
+      return att is map
+        && att.keys().hasAll(['mediaId', 'kind', 'fileName', 'mimeType', 'size'])
+        && att.keys().hasOnly(['mediaId', 'kind', 'fileName', 'mimeType', 'size', 'width', 'height', 'durationSec', 'thumbnailDataUrl'])
+        && att.mediaId is string && isValidId(att.mediaId) && att.mediaId.size() <= 64
+        && att.kind in ['image', 'video', 'audio', 'file']
+        && att.fileName is string && att.fileName.size() >= 1 && att.fileName.size() <= 160
+        && att.mimeType is string && att.mimeType.size() >= 3 && att.mimeType.size() <= 100
+        && att.size is int && att.size >= 1 && att.size <= 26214400
+        && (!att.keys().hasAny(['width']) || (att.width is int && att.width >= 1 && att.width <= 16384))
+        && (!att.keys().hasAny(['height']) || (att.height is int && att.height >= 1 && att.height <= 16384))
+        && (!att.keys().hasAny(['durationSec']) || ((att.durationSec is int || att.durationSec is float) && att.durationSec >= 0 && att.durationSec <= 7200))
+        && (!att.keys().hasAny(['thumbnailDataUrl']) || (att.thumbnailDataUrl is string && att.thumbnailDataUrl.size() <= 80000));
+    }
+
+    function isValidAttachmentsList(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 6
+        && isValidAttachment(items[0])
+        && (items.size() < 2 || isValidAttachment(items[1]))
+        && (items.size() < 3 || isValidAttachment(items[2]))
+        && (items.size() < 4 || isValidAttachment(items[3]))
+        && (items.size() < 5 || isValidAttachment(items[4]))
+        && (items.size() < 6 || isValidAttachment(items[5]));
+    }
+
+    function isValidCustomSticker(data, uid) {
+      return data.keys().hasAll(['ownerUid', 'label', 'imageDataUrl', 'createdAt'])
+        && data.keys().hasOnly(['ownerUid', 'label', 'imageDataUrl', 'createdAt'])
+        && data.ownerUid is string && data.ownerUid == uid && isValidId(data.ownerUid)
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 40
+        && data.imageDataUrl is string && data.imageDataUrl.size() >= 20 && data.imageDataUrl.size() <= 150000
+        && data.imageDataUrl.matches('^data:image/(png|webp|jpeg|gif);base64,[A-Za-z0-9+/=]+$')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMediaBackup(data, mediaId) {
+      return data.keys().hasAll(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'dataUrl', 'createdAt'])
+        && data.mediaId is string && data.mediaId == mediaId && isValidId(data.mediaId) && data.mediaId.size() <= 64
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 100
+        && data.size is int && data.size >= 1 && data.size <= 600000
+        && data.dataUrl is string && data.dataUrl.size() >= 16 && data.dataUrl.size() <= 780000
+        && data.createdAt is timestamp;
+    }
+
     function isValidMessage(data, maxSeen) {
       return data.keys().hasAll(['text', 'senderUid', 'time', 'seenBy', 'reactions', 'deleted'])
-        && data.keys().hasOnly(['text', 'senderUid', 'time', 'seenBy', 'reactions', 'deleted', 'deletedFor', 'isSystem', 'messageType', 'callMeta'])
+        && data.keys().hasOnly([
+          'text', 'senderUid', 'time', 'seenBy', 'reactions', 'deleted',
+          'deletedFor', 'isSystem', 'messageType', 'callMeta',
+          'voiceMeta', 'stickerMeta', 'attachments'
+        ])
         && data.text is string && data.text.size() <= 2000
         && data.senderUid is string && isValidId(data.senderUid)
         && data.time is timestamp
@@ -197,8 +299,11 @@ service cloud.firestore {
         && data.deleted is bool
         && (!data.keys().hasAny(['deletedFor']) || (data.deletedFor is list && data.deletedFor.size() <= maxSeen && (data.deletedFor.size() == 0 || data.deletedFor[0] is string)))
         && (!data.keys().hasAny(['isSystem']) || data.isSystem is bool)
-        && (!data.keys().hasAny(['messageType']) || data.messageType in ['text', 'call'])
-        && (!data.keys().hasAny(['callMeta']) || isValidCallMeta(data.callMeta));
+        && (!data.keys().hasAny(['messageType']) || data.messageType in ['text', 'call', 'voice', 'sticker', 'media', 'file'])
+        && (!data.keys().hasAny(['callMeta']) || isValidCallMeta(data.callMeta))
+        && (!data.keys().hasAny(['voiceMeta']) || isValidVoiceMeta(data.voiceMeta))
+        && (!data.keys().hasAny(['stickerMeta']) || isValidStickerMeta(data.stickerMeta))
+        && (!data.keys().hasAny(['attachments']) || isValidAttachmentsList(data.attachments));
     }
 
     function isValidTyping(data, uid) {
@@ -693,14 +798,40 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidUserNotification(data) {
+      return data.keys().hasAll([
+          'senderUid', 'senderName', 'kind', 'title', 'body',
+          'tag', 'targetType', 'targetId', 'read', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'senderUid', 'senderName', 'kind', 'title', 'body',
+          'tag', 'targetType', 'targetId', 'read', 'createdAt'
+        ])
+        && data.senderUid is string && isValidId(data.senderUid)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60
+        && data.kind in [
+          'message', 'room_message', 'call', 'missed_call', 'group_call',
+          'friend_request', 'friend_accepted', 'game_invite', 'shared_world'
+        ]
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 180
+        && data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 80 && data.tag.matches('^[a-zA-Z0-9_\\-:]+$')
+        && data.targetType in ['chat', 'room', 'call', 'friends', 'gaming']
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Rules
     // -------------------------------------------------------------------------
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
-      allow list: if isSignedIn()
+      allow list: if isAdmin() || (
+        isSignedIn()
         && request.query.limit != null
-        && request.query.limit <= 20;
+        && request.query.limit <= 20
+      );
       allow create: if isOwner(userId) && isValidId(userId)
         && isValidUserProfile(incoming(), userId)
         && incoming().createdAt == request.time
@@ -768,6 +899,44 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isSignedIn() && isValidId(userId) && isValidId(friendUid)
           && (request.auth.uid == userId || request.auth.uid == friendUid);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(notificationId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isSignedIn() && isValidId(userId) && isValidId(notificationId)
+          && isValidUserNotification(incoming())
+          && incoming().senderUid == request.auth.uid
+          && incoming().senderUid != userId
+          && incoming().read == false
+          && incoming().createdAt == request.time
+          && !isBlockedEither(userId, request.auth.uid)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(notificationId)
+          && isValidUserNotification(incoming())
+          && incoming().senderUid == existing().senderUid
+          && incoming().senderName == existing().senderName
+          && incoming().kind == existing().kind
+          && incoming().title == existing().title
+          && incoming().body == existing().body
+          && incoming().tag == existing().tag
+          && incoming().targetType == existing().targetType
+          && incoming().targetId == existing().targetId
+          && incoming().createdAt == existing().createdAt
+          && existing().read == false
+          && incoming().read == true
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(notificationId);
+      }
+
+      match /stickers/{stickerId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(stickerId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(stickerId)
+          && isValidCustomSticker(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(stickerId);
       }
     }
 
@@ -863,9 +1032,10 @@ service cloud.firestore {
           && incoming().time == existing().time
           && (
             (request.auth.uid == existing().senderUid
-              && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'text'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'text', 'voiceMeta', 'stickerMeta', 'attachments'])
               && incoming().deleted == true
-              && incoming().text == '')
+              && incoming().text == ''
+              && !incoming().keys().hasAny(['voiceMeta', 'stickerMeta', 'attachments']))
             || (incoming().diff(existing()).affectedKeys().hasOnly(['deletedFor'])
               && request.auth.uid in incoming().deletedFor
               && (!existing().keys().hasAny(['deletedFor']) || incoming().deletedFor.hasAll(existing().deletedFor))
@@ -874,6 +1044,24 @@ service cloud.firestore {
             || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
           );
         allow delete: if false;
+      }
+
+      match /media/{mediaId} {
+        allow get: if isSignedIn() && isValidId(chatId) && isValidId(mediaId) && isChatMember(chatId);
+        allow list: if false;
+        allow create: if isSignedIn() && isValidId(chatId) && isValidId(mediaId)
+          && isChatMember(chatId)
+          && !isBlockedEither(
+            get(/databases/$(database)/documents/chats/$(chatId)).data.members[0],
+            get(/databases/$(database)/documents/chats/$(chatId)).data.members[1]
+          )
+          && isValidChatMediaBackup(incoming(), mediaId)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(chatId) && isValidId(mediaId)
+          && isChatMember(chatId)
+          && existing().ownerUid == request.auth.uid;
       }
 
       match /typing/{uid} {
@@ -890,8 +1078,8 @@ service cloud.firestore {
 
     match /directCalls/{callId} {
       allow get: if isSignedIn() && isValidId(callId)
-        && (resource == null || request.auth.uid in existing().members);
-      allow list: if isSignedIn() && request.auth.uid in existing().members;
+        && (resource == null || isAdmin() || request.auth.uid in existing().members);
+      allow list: if isSignedIn() && (isAdmin() || request.auth.uid in existing().members);
       allow create: if isSignedIn() && isValidId(callId)
         && isValidDirectCall(incoming())
         && incoming().callerUid == request.auth.uid
@@ -1050,9 +1238,10 @@ service cloud.firestore {
           && incoming().time == existing().time
           && (
             (request.auth.uid == existing().senderUid
-              && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'text'])
+              && incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'text', 'voiceMeta', 'stickerMeta', 'attachments'])
               && incoming().deleted == true
-              && incoming().text == '')
+              && incoming().text == ''
+              && !incoming().keys().hasAny(['voiceMeta', 'stickerMeta', 'attachments']))
             || (incoming().diff(existing()).affectedKeys().hasOnly(['deletedFor'])
               && request.auth.uid in incoming().deletedFor
               && (!existing().keys().hasAny(['deletedFor']) || incoming().deletedFor.hasAll(existing().deletedFor))
@@ -1061,6 +1250,20 @@ service cloud.firestore {
             || incoming().diff(existing()).affectedKeys().hasOnly(['reactions'])
           );
         allow delete: if false;
+      }
+
+      match /media/{mediaId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(mediaId) && isRoomMember(roomId);
+        allow list: if false;
+        allow create: if isSignedIn() && isValidId(roomId) && isValidId(mediaId)
+          && isRoomMember(roomId)
+          && isValidChatMediaBackup(incoming(), mediaId)
+          && incoming().ownerUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(roomId) && isValidId(mediaId)
+          && isRoomMember(roomId)
+          && existing().ownerUid == request.auth.uid;
       }
 
       match /call/{uid} {
@@ -1228,9 +1431,9 @@ service cloud.firestore {
 
     match /reports/{reportId} {
       allow get: if isSignedIn() && isValidId(reportId)
-        && existing().reporterUid == request.auth.uid;
+        && (isAdmin() || existing().reporterUid == request.auth.uid);
       allow list: if isSignedIn()
-        && existing().reporterUid == request.auth.uid;
+        && (isAdmin() || existing().reporterUid == request.auth.uid);
       allow create: if isSignedIn() && isValidId(reportId)
         && isValidAbuseReport(incoming())
         && incoming().reporterUid == request.auth.uid
@@ -1248,13 +1451,15 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(roomId)
         && (
           resource == null
+          || isAdmin()
           || request.auth.uid in existing().members
           || request.auth.uid in existing().invitedUids
           || (existing().mode == 'quick_match' && existing().status == 'lobby')
         );
       allow list: if isSignedIn()
         && (
-          request.auth.uid in existing().members
+          isAdmin()
+          || request.auth.uid in existing().members
           || (existing().mode == 'quick_match' && existing().status == 'lobby')
         );
       allow create: if isSignedIn() && isValidId(roomId)
@@ -1606,6 +1811,578 @@ service cloud.firestore {
         );
       allow delete: if isSignedIn() && isValidId(inviteId)
         && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // -------------------------------------------------------------------------
+    // Ecosystem Validation Blueprints (Admin, Analytics, Shop, Points, Referrals, VR)
+    // -------------------------------------------------------------------------
+    function isValidAdminRole(data, uid) {
+      return data.keys().hasAll(['uid', 'role', 'grantedByUid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'grantedByUid', 'createdAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.role == 'super_admin'
+        && data.grantedByUid is string && isValidId(data.grantedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdminAuditLog(data) {
+      return data.keys().hasAll(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && data.adminUid is string && isValidId(data.adminUid)
+        && data.adminEmail is string && data.adminEmail.size() <= 254
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.targetType in ['product', 'affiliate', 'points', 'reward', 'referral', 'vr_config', 'analytics', 'admin']
+        && data.targetId is string && data.targetId.size() <= 128
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll(['actorUid', 'eventType', 'platform', 'countryCode', 'dayKey', 'metaLabel', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'eventType', 'platform', 'countryCode', 'dayKey', 'metaLabel', 'createdAt'])
+        && data.actorUid is string && isValidId(data.actorUid)
+        && data.eventType in [
+          'session_start', 'message_sent', 'voice_call', 'video_call', 'game_session',
+          'vr_session', 'invite_sent', 'reward_earned', 'shop_click', 'purchase_verified', 'client_error'
+        ]
+        && data.platform in ['android', 'ios', 'windows', 'macos', 'linux', 'other']
+        && data.countryCode is string && data.countryCode.size() >= 2 && data.countryCode.size() <= 8
+        && isValidDayKey(data.dayKey)
+        && data.metaLabel is string && data.metaLabel.size() <= 60
+        && data.createdAt is timestamp;
+    }
+
+    function isValidShopProduct(data) {
+      return data.keys().hasAll([
+          'name', 'description', 'category', 'price', 'currency', 'availability',
+          'deliveryInfo', 'imageUrl', 'retailerName', 'affiliateNetwork', 'affiliateUrl',
+          'subIdParam', 'rewardPoints', 'published', 'featured', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'description', 'category', 'price', 'currency', 'availability',
+          'deliveryInfo', 'imageUrl', 'retailerName', 'affiliateNetwork', 'affiliateUrl',
+          'subIdParam', 'rewardPoints', 'published', 'featured', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 600
+        && data.category in [
+          'mobile_accessories', 'vr_headsets', 'technology', 'computer_accessories',
+          'gaming_accessories', 'smart_devices', 'everyday', 'other'
+        ]
+        && data.price is number && data.price >= 0 && data.price <= 1000000
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8
+        && data.availability in ['in_stock', 'limited', 'out_of_stock']
+        && data.deliveryInfo is string && data.deliveryInfo.size() <= 160
+        && data.imageUrl is string && data.imageUrl.size() <= 180000
+        && data.retailerName is string && data.retailerName.size() >= 1 && data.retailerName.size() <= 80
+        && data.affiliateNetwork is string && data.affiliateNetwork.size() <= 80
+        && isSafeExternalUrl(data.affiliateUrl)
+        && data.subIdParam is string && data.subIdParam.size() <= 40
+        && data.rewardPoints is number && data.rewardPoints >= 0 && data.rewardPoints <= 100000
+        && data.published is bool
+        && data.featured is bool
+        && data.createdByUid is string && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAffiliateClick(data) {
+      return data.keys().hasAll([
+          'userUid', 'productId', 'productName', 'retailerName', 'affiliateNetwork',
+          'subId', 'expectedPoints', 'orderReference', 'purchaseAmount', 'status',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userUid', 'productId', 'productName', 'retailerName', 'affiliateNetwork',
+          'subId', 'expectedPoints', 'orderReference', 'purchaseAmount', 'status',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.userUid is string && isValidId(data.userUid)
+        && data.productId is string && isValidId(data.productId)
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
+        && data.retailerName is string && data.retailerName.size() >= 1 && data.retailerName.size() <= 80
+        && data.affiliateNetwork is string && data.affiliateNetwork.size() <= 80
+        && data.subId is string && data.subId.size() >= 6 && data.subId.size() <= 80 && data.subId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.expectedPoints is number && data.expectedPoints >= 0 && data.expectedPoints <= 100000
+        && data.orderReference is string && data.orderReference.size() <= 100
+        && data.purchaseAmount is number && data.purchaseAmount >= 0 && data.purchaseAmount <= 1000000
+        && data.status in ['clicked', 'pending_verification', 'verified', 'rejected']
+        && data.adminNote is string && data.adminNote.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPointWallet(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'totalEarned', 'pendingPoints', 'approvedPoints',
+          'redeemedPoints', 'invitePoints', 'redeemedVrTrials', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'totalEarned', 'pendingPoints', 'approvedPoints',
+          'redeemedPoints', 'invitePoints', 'redeemedVrTrials', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.totalEarned is number && data.totalEarned >= 0 && data.totalEarned <= 10000000
+        && data.pendingPoints is number && data.pendingPoints >= 0 && data.pendingPoints <= 10000000
+        && data.approvedPoints is number && data.approvedPoints >= 0 && data.approvedPoints <= 10000000
+        && data.redeemedPoints is number && data.redeemedPoints >= 0 && data.redeemedPoints <= 10000000
+        && data.invitePoints is number && data.invitePoints >= 0 && data.invitePoints <= 100000
+        && data.redeemedVrTrials is number && data.redeemedVrTrials >= 0 && data.redeemedVrTrials <= 10000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPointTransaction(data) {
+      return data.keys().hasAll([
+          'userUid', 'sourceType', 'sourceId', 'points', 'invitePointsDelta',
+          'status', 'title', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userUid', 'sourceType', 'sourceId', 'points', 'invitePointsDelta',
+          'status', 'title', 'createdAt', 'updatedAt'
+        ])
+        && data.userUid is string && isValidId(data.userUid)
+        && data.sourceType in ['affiliate_purchase', 'referral_invite', 'promo', 'redemption', 'admin_adjustment']
+        && data.sourceId is string && data.sourceId.size() <= 128
+        && data.points is number && data.points >= -1000000 && data.points <= 1000000
+        && data.invitePointsDelta is number && data.invitePointsDelta >= -1000 && data.invitePointsDelta <= 1000
+        && data.status in ['pending', 'approved', 'redeemed', 'rejected']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRewardCatalogItem(data) {
+      return data.keys().hasAll([
+          'title', 'description', 'category', 'costPoints', 'costInvitePoints',
+          'requiresVrEnabled', 'active', 'terms', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'description', 'category', 'costPoints', 'costInvitePoints',
+          'requiresVrEnabled', 'active', 'terms', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.description is string && data.description.size() <= 320
+        && data.category in ['vr_trial', 'vr_access', 'premium_theme', 'digital_feature', 'gaming_reward', 'zapp_benefit']
+        && data.costPoints is number && data.costPoints >= 0 && data.costPoints <= 1000000
+        && data.costInvitePoints is number && data.costInvitePoints >= 0 && data.costInvitePoints <= 1000
+        && data.requiresVrEnabled is bool
+        && data.active is bool
+        && data.terms is string && data.terms.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRewardRedemption(data) {
+      return data.keys().hasAll([
+          'userUid', 'rewardId', 'rewardTitle', 'category', 'costPoints',
+          'costInvitePoints', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userUid', 'rewardId', 'rewardTitle', 'category', 'costPoints',
+          'costInvitePoints', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.userUid is string && isValidId(data.userUid)
+        && data.rewardId is string && isValidId(data.rewardId)
+        && data.rewardTitle is string && data.rewardTitle.size() >= 1 && data.rewardTitle.size() <= 100
+        && data.category in ['vr_trial', 'vr_access', 'premium_theme', 'digital_feature', 'gaming_reward', 'zapp_benefit']
+        && data.costPoints is number && data.costPoints >= 0 && data.costPoints <= 1000000
+        && data.costInvitePoints is number && data.costInvitePoints >= 0 && data.costInvitePoints <= 1000
+        && data.status in ['pending', 'approved', 'fulfilled', 'rejected']
+        && data.adminNote is string && data.adminNote.size() <= 240
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReferralCodeClaim(data, code) {
+      return data.keys().hasAll(['code', 'uid', 'createdAt'])
+        && data.keys().hasOnly(['code', 'uid', 'createdAt'])
+        && isValidRefCode(data.code) && data.code == code
+        && data.uid is string && isValidId(data.uid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReferralRecord(data, inviteeUid) {
+      return data.keys().hasAll([
+          'inviterUid', 'inviteeUid', 'inviteeName', 'code',
+          'status', 'invitePointAwarded', 'fraudFlags', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'inviterUid', 'inviteeUid', 'inviteeName', 'code',
+          'status', 'invitePointAwarded', 'fraudFlags', 'createdAt', 'updatedAt'
+        ])
+        && data.inviterUid is string && isValidId(data.inviterUid)
+        && data.inviteeUid is string && data.inviteeUid == inviteeUid && isValidId(data.inviteeUid)
+        && data.inviterUid != data.inviteeUid
+        && data.inviteeName is string && data.inviteeName.size() >= 1 && data.inviteeName.size() <= 60
+        && isValidRefCode(data.code)
+        && data.status in ['pending', 'verified', 'rejected', 'flagged']
+        && data.invitePointAwarded is bool
+        && data.fraudFlags is list && data.fraudFlags.size() <= 8
+        && (data.fraudFlags.size() == 0 || data.fraudFlags[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVrRealityConfig(data) {
+      return data.keys().hasAll([
+          'enabled', 'showComingSoonPreview', 'freeAccessEnabled', 'trialDurationDays',
+          'invitePointsForTrial', 'zappPointsForTrial', 'enabledTiers',
+          'availableEnvironments', 'packages', 'paymentProviderReady',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'enabled', 'showComingSoonPreview', 'freeAccessEnabled', 'trialDurationDays',
+          'invitePointsForTrial', 'zappPointsForTrial', 'enabledTiers',
+          'availableEnvironments', 'packages', 'paymentProviderReady',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.enabled is bool
+        && data.showComingSoonPreview is bool
+        && data.freeAccessEnabled is bool
+        && data.trialDurationDays is number && data.trialDurationDays >= 1 && data.trialDurationDays <= 90
+        && data.invitePointsForTrial is number && data.invitePointsForTrial >= 1 && data.invitePointsForTrial <= 50
+        && data.zappPointsForTrial is number && data.zappPointsForTrial >= 0 && data.zappPointsForTrial <= 100000
+        && data.enabledTiers is list && data.enabledTiers.size() <= 3
+        && (data.enabledTiers.size() == 0 || data.enabledTiers[0] is string)
+        && data.availableEnvironments is list && data.availableEnvironments.size() <= 20
+        && (data.availableEnvironments.size() == 0 || data.availableEnvironments[0] is string)
+        && data.packages is list && data.packages.size() <= 10
+        && data.paymentProviderReady is bool
+        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVrUserAccess(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'trialStatus', 'activePackageId', 'activePackageName',
+          'tier', 'expiresAtMs', 'renewalStatus', 'purchaseHistoryCount', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'trialStatus', 'activePackageId', 'activePackageName',
+          'tier', 'expiresAtMs', 'renewalStatus', 'purchaseHistoryCount', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.trialStatus in ['eligible', 'active', 'used']
+        && data.activePackageId is string && data.activePackageId.size() <= 64
+        && data.activePackageName is string && data.activePackageName.size() <= 80
+        && data.tier in ['none', 'vr_lite', 'vr_plus', 'vr_ultimate']
+        && data.expiresAtMs is number && data.expiresAtMs >= 0
+        && data.renewalStatus in ['manual_only', 'expired', 'none']
+        && data.purchaseHistoryCount is number && data.purchaseHistoryCount >= 0 && data.purchaseHistoryCount <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isVrRealityCallEnabled() {
+      return exists(/databases/$(database)/documents/appConfig/vrRealityCall)
+        && get(/databases/$(database)/documents/appConfig/vrRealityCall).data.enabled == true;
+    }
+
+    function matchesPublishedShopProduct(data, product) {
+      return product.published == true
+        && data.expectedPoints == product.rewardPoints;
+    }
+
+    function matchesRewardCatalogForRedemption(data, catalog) {
+      return catalog.active == true
+        && data.category == catalog.category
+        && (
+          !(catalog.requiresVrEnabled == true || catalog.category in ['vr_trial', 'vr_access'])
+          || isVrRealityCallEnabled()
+        )
+        && (
+          (catalog.costPoints > 0 && data.costPoints == catalog.costPoints && data.costInvitePoints == 0)
+          || (catalog.costInvitePoints > 0 && data.costInvitePoints == catalog.costInvitePoints && data.costPoints == 0)
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Super Admin, Audit Logs & Privacy-Safe Analytics
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid)
+        && isValidAdminRole(incoming(), uid)
+        && incoming().grantedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /adminAuditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId)
+        && isValidAdminAuditLog(incoming())
+        && incoming().adminUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /analyticsEvents/{eventId} {
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(eventId)
+        && isValidAnalyticsEvent(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Zapp Shopping Store & Affiliate Tracking
+    // -------------------------------------------------------------------------
+    match /shopProducts/{productId} {
+      allow get: if isSignedIn() && isValidId(productId)
+        && (isAdmin() || (resource != null && existing().published == true));
+      allow list: if isSignedIn() && (isAdmin() || existing().published == true);
+      allow create: if isAdmin() && isValidId(productId)
+        && isValidShopProduct(incoming())
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(productId)
+        && isValidShopProduct(incoming())
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /affiliateClicks/{clickId} {
+      allow get: if isSignedIn() && isValidId(clickId)
+        && (isAdmin() || (resource != null && existing().userUid == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(clickId)
+        && isValidAffiliateClick(incoming())
+        && incoming().userUid == request.auth.uid
+        && incoming().status == 'clicked'
+        && incoming().orderReference == ''
+        && incoming().purchaseAmount == 0
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/shopProducts/$(incoming().productId))
+        && matchesPublishedShopProduct(
+          incoming(),
+          get(/databases/$(database)/documents/shopProducts/$(incoming().productId)).data
+        );
+      allow update: if isSignedIn() && isValidId(clickId)
+        && isValidAffiliateClick(incoming())
+        && incoming().userUid == existing().userUid
+        && incoming().productId == existing().productId
+        && incoming().subId == existing().subId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && existing().status != 'verified'
+            && incoming().status in ['verified', 'rejected']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'purchaseAmount', 'expectedPoints', 'adminNote', 'updatedAt'
+            ])
+          )
+          || (
+            existing().userUid == request.auth.uid
+            && existing().status == 'clicked'
+            && incoming().status == 'pending_verification'
+            && incoming().orderReference.size() >= 3
+            && incoming().diff(existing()).affectedKeys().hasOnly(['orderReference', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(clickId);
+    }
+
+    // -------------------------------------------------------------------------
+    // Zapp Points, Rewards & Redemptions
+    // -------------------------------------------------------------------------
+    match /pointWallets/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId)
+        && isValidPointWallet(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isOwner(userId)
+            && incoming().totalEarned == 0
+            && incoming().pendingPoints == 0
+            && incoming().approvedPoints == 0
+            && incoming().redeemedPoints == 0
+            && incoming().invitePoints == 0
+            && incoming().redeemedVrTrials == 0
+          )
+        );
+      allow update: if isAdmin() && isValidId(userId)
+        && isValidPointWallet(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /pointTransactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId)
+        && (isAdmin() || (resource != null && existing().userUid == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow create: if isAdmin() && isValidId(txId)
+        && isValidPointTransaction(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /rewardCatalog/{rewardId} {
+      allow get: if isSignedIn() && isValidId(rewardId)
+        && (isAdmin() || (resource != null && existing().active == true));
+      allow list: if isSignedIn() && (isAdmin() || existing().active == true);
+      allow create: if isAdmin() && isValidId(rewardId)
+        && isValidRewardCatalogItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(rewardId)
+        && isValidRewardCatalogItem(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(rewardId);
+    }
+
+    match /rewardRedemptions/{redemptionId} {
+      allow get: if isSignedIn() && isValidId(redemptionId)
+        && (isAdmin() || (resource != null && existing().userUid == request.auth.uid));
+      allow list: if isSignedIn() && (isAdmin() || existing().userUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(redemptionId)
+        && isValidRewardRedemption(incoming())
+        && incoming().userUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/rewardCatalog/$(incoming().rewardId))
+        && matchesRewardCatalogForRedemption(
+          incoming(),
+          get(/databases/$(database)/documents/rewardCatalog/$(incoming().rewardId)).data
+        )
+        && exists(/databases/$(database)/documents/pointWallets/$(request.auth.uid))
+        && (
+          (incoming().costPoints > 0
+            && get(/databases/$(database)/documents/pointWallets/$(request.auth.uid)).data.approvedPoints >= incoming().costPoints)
+          || (incoming().costInvitePoints > 0
+            && get(/databases/$(database)/documents/pointWallets/$(request.auth.uid)).data.invitePoints >= incoming().costInvitePoints)
+        );
+      allow update: if isAdmin() && isValidId(redemptionId)
+        && isValidRewardRedemption(incoming())
+        && existing().status in ['pending', 'approved']
+        && incoming().status in ['approved', 'fulfilled', 'rejected']
+        && incoming().userUid == existing().userUid
+        && incoming().rewardId == existing().rewardId
+        && incoming().category == existing().category
+        && incoming().costPoints == existing().costPoints
+        && incoming().costInvitePoints == existing().costInvitePoints
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Zapp Invite & Earn (Referral System)
+    // -------------------------------------------------------------------------
+    match /referralOwners/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(userId)
+        && isOwner(userId)
+        && isValidReferralCodeClaim(incoming(), incoming().code)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/referralCodes/$(incoming().code))
+        && getAfter(/databases/$(database)/documents/referralCodes/$(incoming().code)).data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/referralCodes/$(incoming().code)).data.code == incoming().code;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /referralCodes/{code} {
+      allow get: if isSignedIn() && isValidRefCode(code);
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidRefCode(code)
+        && isValidReferralCodeClaim(incoming(), code)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/referralOwners/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/referralOwners/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/referralOwners/$(request.auth.uid)).data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/referralOwners/$(request.auth.uid)).data.code == code;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidRefCode(code);
+    }
+
+    match /referrals/{inviteeUid} {
+      allow get: if isSignedIn() && isValidId(inviteeUid)
+        && (
+          isAdmin()
+          || resource == null
+          || existing().inviterUid == request.auth.uid
+          || existing().inviteeUid == request.auth.uid
+        );
+      allow list: if isSignedIn()
+        && (isAdmin() || existing().inviterUid == request.auth.uid || existing().inviteeUid == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(inviteeUid)
+        && inviteeUid == request.auth.uid
+        && isValidReferralRecord(incoming(), inviteeUid)
+        && incoming().inviterUid != request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().invitePointAwarded == false
+        && incoming().fraudFlags.size() == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/referralCodes/$(incoming().code))
+        && get(/databases/$(database)/documents/referralCodes/$(incoming().code)).data.uid == incoming().inviterUid
+        && exists(/databases/$(database)/documents/users/$(incoming().inviterUid));
+      allow update: if isAdmin() && isValidId(inviteeUid)
+        && isValidReferralRecord(incoming(), inviteeUid)
+        && existing().status in ['pending', 'flagged']
+        && existing().invitePointAwarded == false
+        && incoming().inviterUid == existing().inviterUid
+        && incoming().inviteeUid == existing().inviteeUid
+        && incoming().code == existing().code
+        && incoming().inviteeName == existing().inviteeName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['verified', 'rejected', 'flagged']
+        && (
+          (incoming().status == 'verified' && incoming().invitePointAwarded == true)
+          || (incoming().status in ['rejected', 'flagged'] && incoming().invitePointAwarded == false)
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'invitePointAwarded', 'fraudFlags', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Zapp VR Reality Call (Locked Future Feature & Per-User Access State)
+    // -------------------------------------------------------------------------
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && configId == 'vrRealityCall';
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && configId == 'vrRealityCall'
+        && isValidVrRealityConfig(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /vrAccess/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(userId)
+        && isValidVrUserAccess(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
   }
 }

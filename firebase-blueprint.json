@@ -74,7 +74,7 @@
     },
     "Message": {
       "title": "Message",
-      "description": "Chat or room message with reactions, seen status, soft delete, and optional call history metadata.",
+      "description": "Chat or room message supporting text, Zapp emojis, voice notes, stickers, photos, videos, files, reactions, seen status, soft delete, and call history.",
       "type": "object",
       "properties": {
         "text": { "type": "string", "maxLength": 2000 },
@@ -85,10 +85,40 @@
         "deleted": { "type": "boolean" },
         "deletedFor": { "type": "array" },
         "isSystem": { "type": "boolean" },
-        "messageType": { "type": "string", "enum": ["text", "call"] },
-        "callMeta": { "type": "object" }
+        "messageType": { "type": "string", "enum": ["text", "call", "voice", "sticker", "media", "file"] },
+        "callMeta": { "type": "object" },
+        "voiceMeta": { "type": "object" },
+        "stickerMeta": { "type": "object" },
+        "attachments": { "type": "array" }
       },
       "required": ["text", "senderUid", "time", "seenBy", "reactions", "deleted"]
+    },
+    "CustomSticker": {
+      "title": "CustomSticker",
+      "description": "User-uploaded custom sticker stored privately under the user's sticker studio.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "imageDataUrl": { "type": "string", "minLength": 20, "maxLength": 150000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "label", "imageDataUrl", "createdAt"]
+    },
+    "ChatMediaBackup": {
+      "title": "ChatMediaBackup",
+      "description": "Private member-only Firestore backup for small voice messages, compressed photos, and files.",
+      "type": "object",
+      "properties": {
+        "mediaId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mimeType": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "size": { "type": "number" },
+        "dataUrl": { "type": "string", "minLength": 16, "maxLength": 780000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mediaId", "ownerUid", "fileName", "mimeType", "size", "dataUrl", "createdAt"]
     },
     "TypingStatus": {
       "title": "TypingStatus",
@@ -511,6 +541,247 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["matchId", "roundIndex", "uid", "displayName", "guessText", "isCorrect", "revealedCount", "pointsAwarded", "createdAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Cross-device alert item delivered to a user's private notification inbox for messages, calls, friend requests, and game invites.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "kind": { "type": "string", "enum": ["message", "room_message", "call", "missed_call", "group_call", "friend_request", "friend_accepted", "game_invite", "shared_world"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "tag": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-:]+$" },
+        "targetType": { "type": "string", "enum": ["chat", "room", "call", "friends", "gaming"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "senderName", "kind", "title", "body", "tag", "targetType", "targetId", "read", "createdAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Trusted Super Admin allowlist document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["super_admin"] },
+        "grantedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "grantedByUid", "createdAt"]
+    },
+    "AdminAuditLog": {
+      "title": "AdminAuditLog",
+      "description": "Immutable administrative audit trail record.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "maxLength": 254 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["product", "affiliate", "points", "reward", "referral", "vr_config", "analytics", "admin"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "adminEmail", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Privacy-preserving aggregate usage telemetry event (never contains private message content or call media).",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventType": { "type": "string", "enum": ["session_start", "message_sent", "voice_call", "video_call", "game_session", "vr_session", "invite_sent", "reward_earned", "shop_click", "purchase_verified", "client_error"] },
+        "platform": { "type": "string", "enum": ["android", "ios", "windows", "macos", "linux", "other"] },
+        "countryCode": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "dayKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "metaLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "eventType", "platform", "countryCode", "dayKey", "metaLabel", "createdAt"]
+    },
+    "ShopProduct": {
+      "title": "ShopProduct",
+      "description": "Affiliate product catalog entry managed by Admin Shopping Studio.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "category": { "type": "string", "enum": ["mobile_accessories", "vr_headsets", "technology", "computer_accessories", "gaming_accessories", "smart_devices", "everyday", "other"] },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 8 },
+        "availability": { "type": "string", "enum": ["in_stock", "limited", "out_of_stock"] },
+        "deliveryInfo": { "type": "string", "maxLength": 160 },
+        "imageUrl": { "type": "string", "maxLength": 180000 },
+        "retailerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "affiliateNetwork": { "type": "string", "maxLength": 80 },
+        "affiliateUrl": { "type": "string", "minLength": 8, "maxLength": 1200 },
+        "subIdParam": { "type": "string", "maxLength": 40 },
+        "rewardPoints": { "type": "number" },
+        "published": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "category", "price", "currency", "availability", "deliveryInfo", "imageUrl", "retailerName", "affiliateNetwork", "affiliateUrl", "subIdParam", "rewardPoints", "published", "featured", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AffiliateClick": {
+      "title": "AffiliateClick",
+      "description": "Tracked outbound affiliate click with Sub-ID and pending/verified conversion status.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "retailerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "affiliateNetwork": { "type": "string", "maxLength": 80 },
+        "subId": { "type": "string", "minLength": 6, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "expectedPoints": { "type": "number" },
+        "orderReference": { "type": "string", "maxLength": 100 },
+        "purchaseAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["clicked", "pending_verification", "verified", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "productId", "productName", "retailerName", "affiliateNetwork", "subId", "expectedPoints", "orderReference", "purchaseAmount", "status", "adminNote", "createdAt", "updatedAt"]
+    },
+    "PointWallet": {
+      "title": "PointWallet",
+      "description": "Server- and admin-governed Zapp Points & Invite Points balance wallet.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "totalEarned": { "type": "number" },
+        "pendingPoints": { "type": "number" },
+        "approvedPoints": { "type": "number" },
+        "redeemedPoints": { "type": "number" },
+        "invitePoints": { "type": "number" },
+        "redeemedVrTrials": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "totalEarned", "pendingPoints", "approvedPoints", "redeemedPoints", "invitePoints", "redeemedVrTrials", "updatedAt"]
+    },
+    "PointTransaction": {
+      "title": "PointTransaction",
+      "description": "Immutable Zapp Points ledger transaction.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sourceType": { "type": "string", "enum": ["affiliate_purchase", "referral_invite", "promo", "redemption", "admin_adjustment"] },
+        "sourceId": { "type": "string", "maxLength": 128 },
+        "points": { "type": "number" },
+        "invitePointsDelta": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "redeemed", "rejected"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "sourceType", "sourceId", "points", "invitePointsDelta", "status", "title", "createdAt", "updatedAt"]
+    },
+    "RewardCatalogItem": {
+      "title": "RewardCatalogItem",
+      "description": "Admin-managed Zapp reward redemption catalog item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 320 },
+        "category": { "type": "string", "enum": ["vr_trial", "vr_access", "premium_theme", "digital_feature", "gaming_reward", "zapp_benefit"] },
+        "costPoints": { "type": "number" },
+        "costInvitePoints": { "type": "number" },
+        "requiresVrEnabled": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "terms": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "category", "costPoints", "costInvitePoints", "requiresVrEnabled", "active", "terms", "createdAt", "updatedAt"]
+    },
+    "RewardRedemption": {
+      "title": "RewardRedemption",
+      "description": "User reward redemption request reviewed and fulfilled through Admin rules.",
+      "type": "object",
+      "properties": {
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rewardId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rewardTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["vr_trial", "vr_access", "premium_theme", "digital_feature", "gaming_reward", "zapp_benefit"] },
+        "costPoints": { "type": "number" },
+        "costInvitePoints": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "fulfilled", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userUid", "rewardId", "rewardTitle", "category", "costPoints", "costInvitePoints", "status", "adminNote", "createdAt", "updatedAt"]
+    },
+    "ReferralCodeClaim": {
+      "title": "ReferralCodeClaim",
+      "description": "Unique referral code mapping to inviter UID.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "uid", "createdAt"]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "One-per-invitee referral record with anti-fraud status and admin verification.",
+      "type": "object",
+      "properties": {
+        "inviterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteeUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviteeName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "code": { "type": "string", "minLength": 4, "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["pending", "verified", "rejected", "flagged"] },
+        "invitePointAwarded": { "type": "boolean" },
+        "fraudFlags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviterUid", "inviteeUid", "inviteeName", "code", "status", "invitePointAwarded", "fraudFlags", "createdAt", "updatedAt"]
+    },
+    "VrRealityConfig": {
+      "title": "VrRealityConfig",
+      "description": "Admin-controlled feature gate, tiers, environments, trial rules, and packages for future VR Reality Call.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "showComingSoonPreview": { "type": "boolean" },
+        "freeAccessEnabled": { "type": "boolean" },
+        "trialDurationDays": { "type": "number" },
+        "invitePointsForTrial": { "type": "number" },
+        "zappPointsForTrial": { "type": "number" },
+        "enabledTiers": { "type": "array" },
+        "availableEnvironments": { "type": "array" },
+        "packages": { "type": "array" },
+        "paymentProviderReady": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "showComingSoonPreview", "freeAccessEnabled", "trialDurationDays", "invitePointsForTrial", "zappPointsForTrial", "enabledTiers", "availableEnvironments", "packages", "paymentProviderReady", "updatedByUid", "updatedAt"]
+    },
+    "VrUserAccess": {
+      "title": "VrUserAccess",
+      "description": "Per-user future VR trial, active package, expiration, and manual-only renewal status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trialStatus": { "type": "string", "enum": ["eligible", "active", "used"] },
+        "activePackageId": { "type": "string", "maxLength": 64 },
+        "activePackageName": { "type": "string", "maxLength": 80 },
+        "tier": { "type": "string", "enum": ["none", "vr_lite", "vr_plus", "vr_ultimate"] },
+        "expiresAtMs": { "type": "number" },
+        "renewalStatus": { "type": "string", "enum": ["manual_only", "expired", "none"] },
+        "purchaseHistoryCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "trialStatus", "activePackageId", "activePackageName", "tier", "expiresAtMs", "renewalStatus", "purchaseHistoryCount", "updatedAt"]
     }
   },
   "firestore": {
@@ -649,6 +920,78 @@
     "/gamingInvites/{inviteId}": {
       "schema": { "$ref": "#/entities/GamingInvite" },
       "description": "Friend invitations to join Gaming World multiplayer rooms."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Owner-private cross-device notification inbox for messages, calls, friend requests, and game invites."
+    },
+    "/users/{userId}/stickers/{stickerId}": {
+      "schema": { "$ref": "#/entities/CustomSticker" },
+      "description": "User-uploaded custom stickers for Zapp chats."
+    },
+    "/chats/{chatId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/ChatMediaBackup" },
+      "description": "Private member-only media backup for one-to-one chat voice notes, photos, and files."
+    },
+    "/rooms/{roomId}/media/{mediaId}": {
+      "schema": { "$ref": "#/entities/ChatMediaBackup" },
+      "description": "Private member-only media backup for group room voice notes, photos, and files."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Super Admin allowlist documents managed only by authorized Super Admins."
+    },
+    "/adminAuditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminAuditLog" },
+      "description": "Immutable audit trail of sensitive Super Admin actions."
+    },
+    "/analyticsEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Privacy-preserving aggregate usage telemetry events for Zapp Analytics Studio."
+    },
+    "/shopProducts/{productId}": {
+      "schema": { "$ref": "#/entities/ShopProduct" },
+      "description": "Zapp Shopping Store affiliate product catalog."
+    },
+    "/affiliateClicks/{clickId}": {
+      "schema": { "$ref": "#/entities/AffiliateClick" },
+      "description": "Outbound affiliate Sub-ID click tracking and purchase verification records."
+    },
+    "/pointWallets/{userId}": {
+      "schema": { "$ref": "#/entities/PointWallet" },
+      "description": "Per-user Zapp Points and Invite Points ledger balances."
+    },
+    "/pointTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/PointTransaction" },
+      "description": "Immutable point earn/redeem transaction history."
+    },
+    "/rewardCatalog/{rewardId}": {
+      "schema": { "$ref": "#/entities/RewardCatalogItem" },
+      "description": "Redeemable Zapp rewards managed by Admin."
+    },
+    "/rewardRedemptions/{redemptionId}": {
+      "schema": { "$ref": "#/entities/RewardRedemption" },
+      "description": "User reward redemption requests."
+    },
+    "/referralOwners/{userId}": {
+      "schema": { "$ref": "#/entities/ReferralCodeClaim" },
+      "description": "One-per-user atomic ownership lock ensuring each account can claim at most one referral code."
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCodeClaim" },
+      "description": "Unique referral code reservation index."
+    },
+    "/referrals/{inviteeUid}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "One-per-user referral verification records for Invite & Earn."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/VrRealityConfig" },
+      "description": "Admin-controlled feature configuration including locked future VR Reality Call settings."
+    },
+    "/vrAccess/{userId}": {
+      "schema": { "$ref": "#/entities/VrUserAccess" },
+      "description": "Per-user VR trial and manual-only package access state."
     }
   }
 }

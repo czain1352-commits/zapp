@@ -44,6 +44,7 @@ import {
   syncGamingRoomState,
   updateMyGamingPlayerPresence,
 } from '../../services/gamingRoomService';
+import { dispatchCrossDeviceNotification } from '../../services/notificationService';
 import {
   GamingVoiceManager,
   GamingVoiceSnapshot,
@@ -842,6 +843,17 @@ export const GamingRoomView: React.FC<{
               room,
               fromUid: currentUser.uid,
               toUid: friendUid,
+            });
+            void dispatchCrossDeviceNotification({
+              recipientUids: [friendUid],
+              senderUid: currentUser.uid,
+              senderName: currentUser.displayName,
+              kind: 'game_invite',
+              title: `Game Invite · ${room.name}`,
+              body: `${currentUser.displayName} invited you to play (Room ${room.code})`,
+              targetType: 'gaming',
+              targetId: room.id,
+              tag: `zapp-game-${room.id}`,
             });
             onNotify('Game invitation sent!');
           }}

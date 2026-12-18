@@ -1,21 +1,39 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { Gamepad2, MessageSquare, Moon, Settings as SettingsIcon, Sun, Users, UsersRound, Zap } from 'lucide-react';
+import {
+  Gamepad2,
+  MessageSquare,
+  Moon,
+  ShieldCheck,
+  ShoppingBag,
+  Sun,
+  Users,
+  UsersRound,
+  Zap,
+} from 'lucide-react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { BlockReportModal } from './components/BlockReportModal';
+import {
+  NotificationBanner,
+  NotificationBellButton,
+  NotificationPermissionPrompt,
+} from './components/NotificationCenter';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
 import { SplashScreen } from './components/SplashScreen';
 import { UserAvatar } from './components/UserAvatar';
 import { CALL_LIMITS } from './core/constants';
 import { auth, testConnection } from './core/firebase';
 import { AuthScreens } from './features/auth/AuthScreens';
+import { ZappAdminStudio } from './features/admin/ZappAdminStudio';
 import { ChatView } from './features/chat/ChatView';
+import { ZappStoreRewardsHub } from './features/ecosystem/ZappStoreRewardsHub';
 import { FriendsView } from './features/friends/FriendsView';
 import { GamingWorldView } from './features/gaming/GamingWorldView';
 import { ActiveDirectCallModal } from './features/hangout/ActiveDirectCallModal';
 import { ActiveCallStrip } from './features/hangout/CallPanel';
 import { IncomingCallOverlay } from './features/hangout/IncomingCallOverlay';
 import { SharedWorldControllerProps } from './features/hangout/SharedWorldControls';
+import { StudioSection } from './features/personalization/PersonalizationHub';
 import { ProfileView } from './features/profile/ProfileView';
 import {
   DEFAULT_REALITY_SETTINGS,
@@ -42,13 +60,24 @@ import {
   SharedWorldCallTarget,
   SharedWorldEnvironmentSelection,
   SharedWorldSession,
+  UserNotification,
+  VrRealityConfig,
 } from './models/types';
 import { subscribeCallParticipants, VoiceCallManager } from './services/callService';
 import { getOrCreateDirectChat, subscribeUserChats } from './services/chatService';
 import {
+  evaluateCallStartEligibility,
+  findFreshIncomingCall,
+  findStaleDirectCalls,
+  isCallTerminalStatus,
+  resolveActiveDirectCallState,
+  TERMINAL_CALL_STATUSES,
+} from './services/callStateManager';
+import {
   DirectCallController,
   initiateDirectCall,
   recordDirectCallHistory,
+  subscribeDirectCallById,
   subscribeMyDirectCalls,
   updateDirectCallStatus,
 } from './services/directCallService';
@@ -59,12 +88,26 @@ import {
 } from './services/friendService';
 import { subscribeIncomingGamingInvites } from './services/gamingRoomService';
 import {
+  deleteUserNotification,
   dismissIncomingCallNotification,
+  dispatchCrossDeviceNotification,
+  getNotificationPermissionState,
+  isCategoryEnabledForKind,
+  loadNotificationPrefs,
+  markAllNotificationsRead,
+  markNotificationRead,
+  registerWebPushSubscription,
+  requestCallNotificationPermission,
   showIncomingCallNotification,
-  subscribeCallNotificationActions,
+  showSystemNotification,
+  subscribeNotificationEvents,
+  subscribeUserNotifications,
   syncFcmPushToken,
+  unregisterWebPushSubscription,
+  wasNotificationTagHandled,
 } from './services/notificationService';
 import { RealityStreamProcessor } from './services/realityStreamProcessor';
+import { applyChatFontScaleToDom, loadCommSettings } from './services/commSettingsService';
 import { ringtoneService } from './services/ringtoneService';
 import { subscribeUserRooms } from './services/roomService';
 import { CallConnectionState, VideoQualityTier } from './services/rtcConfig';
@@ -94,12 +137,14 @@ import {
   subscribeSharedWorldSession,
   updateSharedWorldEnvironmentSettings,
 } from './services/sharedWorldService';
+import { AdminVerifyResult, verifySuperAdminStatus } from './services/adminAuthService';
+import { trackAnalyticsEvent } from './services/analyticsService';
+import { capturePendingReferralFromUrl } from './services/referralService';
 import { fetchUsersMap, setUserPresence, subscribeUserProfile } from './services/userService';
+import { DEFAULT_VR_REALITY_CONFIG, subscribeVrRealityConfig } from './services/vrConfigService';
 import { useZappTheme } from './theme/ThemeProvider';
 
-type MainNav = 'chats' | 'rooms' | 'gaming' | 'friends' | 'profile';
-
-const TERMINAL_CALL_STATUSES = new Set(['declined', 'missed', 'busy', 'ended', 'failed']);
+type MainNav = 'chats' | 'rooms' | 'gaming' | 'store' | 'friends' | 'profile' | 'admin';
 
 export default function App() {
   const { isDark, toggleDarkLight } = useZappTheme();
@@ -116,6 +161,7 @@ export default function App() {
   const [nav, setNav] = useState<MainNav>('rooms');
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<StudioSection | undefined>(undefined);
 
   const [friendLinks, setFriendLinks] = useState<FriendLink[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<FriendRequest[]>([]);
@@ -124,6 +170,36 @@ export default function App() {
   const [chats, setChats] = useState<ChatThread[]>([]);
   const [rooms, setRooms] = useState<HangoutRoom[]>([]);
   const [usersMap, setUsersMap] = useState<Record<string, AppUser>>({});
+  const [adminStatus, setAdminStatus] = useState<AdminVerifyResult>({
+    isAdmin: false,
+    verifiedBy: 'none',
+    uid: '',
+    email: '',
+  });
+  const [vrConfig, setVrConfig] = useState<VrRealityConfig>(DEFAULT_VR_REALITY_CONFIG);
+
+  // Cross-device notifications & mobile sound state
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [bannerNotification, setBannerNotification] = useState<UserNotification | null>(null);
+  const [notifPermission, setNotifPermission] = useState<string>(() =>
+    getNotificationPermissionState(),
+  );
+  const [notifPromptDismissed, setNotifPromptDismissed] = useState<boolean>(() => {
+    try {
+      return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('zapp_notif_prompt_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const notifInitializedRef = useRef(false);
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeNavRef = useRef<MainNav>(nav);
+  const activeChatIdRef = useRef<string | null>(activeChatId);
+  const activeRoomIdRef = useRef<string | null>(activeRoomId);
+  activeNavRef.current = nav;
+  activeChatIdRef.current = activeChatId;
+  activeRoomIdRef.current = activeRoomId;
 
   // Persistent group voice & video call state
   const callManagerRef = useRef<VoiceCallManager | null>(null);
@@ -137,13 +213,18 @@ export default function App() {
   const [localCallStream, setLocalCallStream] = useState<MediaStream | null>(null);
   const [remoteCallStreams, setRemoteCallStreams] = useState<Record<string, MediaStream>>({});
   const [micNotice, setMicNotice] = useState('');
-  const prevIncomingCountRef = useRef(0);
 
   // 1-to-1 Direct Voice & Video Calling state
   const [directCalls, setDirectCalls] = useState<DirectCall[]>([]);
   const [activeDirectCallId, setActiveDirectCallId] = useState<string | null>(null);
+  const [activeDirectCallDoc, setActiveDirectCallDoc] = useState<DirectCall | null>(null);
   const [incomingCallId, setIncomingCallId] = useState<string | null>(null);
   const directControllerRef = useRef<DirectCallController | null>(null);
+  const isStartingDirectCallRef = useRef(false);
+  const cleanedStaleCallIdsRef = useRef<Set<string>>(new Set());
+  const activeDirectCallRef = useRef<DirectCall | null>(null);
+  const activeDirectCallIdRef = useRef<string | null>(null);
+  const directDurationSecRef = useRef(0);
   const [directLocalStream, setDirectLocalStream] = useState<MediaStream | null>(null);
   const [directRemoteStream, setDirectRemoteStream] = useState<MediaStream | null>(null);
   const [directConnState, setDirectConnState] = useState<CallConnectionState>('new');
@@ -167,10 +248,16 @@ export default function App() {
   const [callToast, setCallToast] = useState('');
   const handledBusyCallIdsRef = useRef<Set<string>>(new Set());
   const loggedHistoryCallIdsRef = useRef<Set<string>>(new Set());
+  const playedConnectedChimeIdsRef = useRef<Set<string>>(new Set());
   const seenIncomingCallIdsRef = useRef<Set<string>>(new Set());
   const rejectedIncomingIdsRef = useRef<Set<string>>(new Set());
   const callAttemptsRef = useRef<Map<string, number[]>>(new Map());
   const lastOutgoingCallRef = useRef<Map<string, number>>(new Map());
+  const pendingDeepLinkCallRef = useRef<{
+    callId: string;
+    action: 'accept' | 'decline';
+    expiresAt: number;
+  } | null>(null);
 
   // Zapp Reality Call (Phase 1-5) processor & live state
   const realityProcessorRef = useRef<RealityStreamProcessor | null>(null);
@@ -291,6 +378,7 @@ export default function App() {
 
   useEffect(() => {
     void testConnection();
+    capturePendingReferralFromUrl();
   }, []);
 
   useEffect(() => {
@@ -320,15 +408,35 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!authReady || !firebaseUser) return;
+    if (!authReady || !firebaseUser) {
+      setAdminStatus({ isAdmin: false, verifiedBy: 'none', uid: '', email: '' });
+      setVrConfig(DEFAULT_VR_REALITY_CONFIG);
+      setNav((prev) => (prev === 'admin' ? 'rooms' : prev));
+      return;
+    }
+    let cancelled = false;
+    void verifySuperAdminStatus(firebaseUser).then((res) => {
+      if (!cancelled) {
+        setAdminStatus(res);
+        if (!res.isAdmin) {
+          setNav((prev) => (prev === 'admin' ? 'rooms' : prev));
+        }
+      }
+    });
+    const unsubVr = subscribeVrRealityConfig(setVrConfig);
     const unsub = subscribeUserProfile(firebaseUser.uid, (profile) => {
       setCurrentUser(profile);
       setProfileLoading(false);
       if (profile) {
         setUsersMap((prev) => ({ ...prev, [profile.uid]: profile }));
+        void trackAnalyticsEvent('session_start', 'web_app');
       }
     });
-    return unsub;
+    return () => {
+      cancelled = true;
+      unsubVr();
+      unsub();
+    };
   }, [authReady, firebaseUser]);
 
   // Real-time online presence heartbeat & visibility tracking
@@ -373,6 +481,9 @@ export default function App() {
   useEffect(() => {
     if (!authReady || !currentUser) return;
     const uid = currentUser.uid;
+    notifInitializedRef.current = false;
+    seenNotifIdsRef.current.clear();
+
     const unsubFriends = subscribeFriends(uid, setFriendLinks);
     const unsubIn = subscribeIncomingRequests(uid, setIncomingRequests);
     const unsubOut = subscribeOutgoingRequests(uid, setOutgoingRequests);
@@ -383,10 +494,23 @@ export default function App() {
     const unsubBlocked = subscribeBlockedUsers(uid, setBlockedUsers);
     const unsubReports = subscribeMyReports(uid, setMyReports);
     const unsubGamingInvites = subscribeIncomingGamingInvites(uid, setIncomingGamingInvites);
+    const unsubNotifications = subscribeUserNotifications(uid, setNotifications);
 
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      void syncFcmPushToken(uid);
-    }
+    const syncPushIfGranted = () => {
+      const perm = getNotificationPermissionState();
+      setNotifPermission(perm);
+      if (perm === 'granted') {
+        void syncFcmPushToken(uid);
+      }
+    };
+    syncPushIfGranted();
+
+    const onVisibilitySync = () => {
+      if (document.visibilityState === 'visible') {
+        syncPushIfGranted();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilitySync);
 
     return () => {
       unsubFriends();
@@ -399,24 +523,133 @@ export default function App() {
       unsubBlocked();
       unsubReports();
       unsubGamingInvites();
+      unsubNotifications();
+      document.removeEventListener('visibilitychange', onVisibilitySync);
     };
   }, [authReady, currentUser]);
 
-  // Browser notification when a new friend request arrives
+  // Trigger sound, vibration, in-app banner, or OS alert for newly arrived cross-device notifications
   useEffect(() => {
-    if (
-      incomingRequests.length > prevIncomingCountRef.current &&
-      typeof Notification !== 'undefined' &&
-      Notification.permission === 'granted'
-    ) {
-      new Notification('Zapp · New Friend Request', {
-        body: 'Someone sent you a friend request on Zapp.',
-      });
+    if (!currentUser) return;
+    if (!notifInitializedRef.current) {
+      notifications.forEach((n) => seenNotifIdsRef.current.add(n.id));
+      notifInitializedRef.current = true;
+      return;
     }
-    prevIncomingCountRef.current = incomingRequests.length;
-  }, [incomingRequests.length]);
 
-  // Resolve profiles for all UIDs referenced in friends, requests, chats, rooms, calls, gaming invites, and safety lists
+    const newlyArrived = notifications.filter((n) => !seenNotifIdsRef.current.has(n.id) && !n.read);
+    if (newlyArrived.length === 0) return;
+
+    newlyArrived.forEach((n) => seenNotifIdsRef.current.add(n.id));
+    const latest = newlyArrived[0];
+    if (!latest || latest.senderUid === currentUser.uid) return;
+
+    const prefs = loadNotificationPrefs();
+    if (!isCategoryEnabledForKind(prefs, latest.kind)) return;
+
+    const isHidden = typeof document !== 'undefined' && document.hidden;
+    const isViewingSameTarget =
+      !isHidden &&
+      ((latest.targetType === 'chat' &&
+        activeNavRef.current === 'chats' &&
+        activeChatIdRef.current === latest.targetId) ||
+        (latest.targetType === 'room' &&
+          activeNavRef.current === 'rooms' &&
+          activeRoomIdRef.current === latest.targetId));
+
+    // Play Zapp sound & vibration unless silenced in user preferences
+    if (prefs.soundEnabled) {
+      ringtoneService.playNotificationSound(latest.kind, prefs.soundProfile, {
+        vibrate: !isViewingSameTarget && prefs.vibrationEnabled,
+      });
+    } else if (prefs.vibrationEnabled && !isViewingSameTarget) {
+      ringtoneService.vibratePattern([140, 70, 140]);
+    }
+
+    const commSettings = loadCommSettings();
+    const isChatMsg = latest.kind === 'message' || latest.kind === 'room_message';
+    const safeBody =
+      isChatMsg && !commSettings.showMessagePreviewInAlerts ? 'New message' : latest.body;
+
+    if (isHidden) {
+      if (!wasNotificationTagHandled(latest.tag)) {
+        void showSystemNotification({
+          kind: latest.kind,
+          title: latest.title,
+          body: safeBody,
+          tag: latest.tag,
+          targetType: latest.targetType,
+          targetId: latest.targetId,
+        });
+      }
+    } else if (!isViewingSameTarget) {
+      setBannerNotification({ ...latest, body: safeBody });
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+      bannerTimerRef.current = setTimeout(() => {
+        setBannerNotification((curr) => (curr?.id === latest.id ? null : curr));
+      }, 5500);
+    } else {
+      // Already looking at this exact thread — mark read smoothly
+      void markNotificationRead(currentUser.uid, latest.id);
+    }
+  }, [notifications, currentUser]);
+
+  const handleEnableNotificationsQuick = useCallback(async () => {
+    if (!currentUser) return;
+    const perm = await requestCallNotificationPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      const reg = await registerWebPushSubscription(currentUser.uid);
+      void syncFcmPushToken(currentUser.uid);
+      const prefs = loadNotificationPrefs();
+      if (prefs.soundEnabled) {
+        ringtoneService.playNotificationSound('test', prefs.soundProfile, {
+          vibrate: prefs.vibrationEnabled,
+          bypassThrottle: true,
+        });
+      }
+      showToast(
+        reg.ok
+          ? 'Mobile notifications with sound enabled!'
+          : 'Notifications enabled! Install Zapp to Home Screen for lock-screen push.',
+      );
+    } else if (perm === 'denied') {
+      showToast('Notifications blocked in browser settings.');
+    }
+  }, [currentUser, showToast]);
+
+  const handleNavigateNotificationTarget = useCallback(
+    (targetType: string, targetId: string) => {
+      if (targetType === 'chat') {
+        if (targetId) setActiveChatId(targetId);
+        setNav('chats');
+      } else if (targetType === 'room') {
+        if (targetId) setActiveRoomId(targetId);
+        setNav('rooms');
+      } else if (targetType === 'friends') {
+        setNav('friends');
+      } else if (targetType === 'gaming') {
+        setNav('gaming');
+      } else if (targetType === 'settings') {
+        setSettingsInitialSection('display');
+        setNav('profile');
+      }
+    },
+    [],
+  );
+
+  const handleOpenNotificationItem = useCallback(
+    (item: UserNotification) => {
+      setBannerNotification(null);
+      if (currentUser && !item.read) {
+        void markNotificationRead(currentUser.uid, item.id);
+      }
+      handleNavigateNotificationTarget(item.targetType, item.targetId);
+    },
+    [currentUser, handleNavigateNotificationTarget],
+  );
+
+  // Resolve profiles for all UIDs referenced in friends, requests, chats, rooms, calls, gaming invites, notifications, and safety lists
   const referencedUidsKey = useMemo(() => {
     const set = new Set<string>();
     if (currentUser) set.add(currentUser.uid);
@@ -424,6 +657,7 @@ export default function App() {
     incomingRequests.forEach((r) => set.add(r.fromUid));
     outgoingRequests.forEach((r) => set.add(r.toUid));
     incomingGamingInvites.forEach((inv) => set.add(inv.fromUid));
+    notifications.forEach((n) => set.add(n.senderUid));
     chats.forEach((c) => c.members.forEach((m) => set.add(m)));
     rooms.forEach((r) => r.members.forEach((m) => set.add(m)));
     directCalls.forEach((dc) => dc.members.forEach((m) => set.add(m)));
@@ -436,6 +670,7 @@ export default function App() {
     incomingRequests,
     outgoingRequests,
     incomingGamingInvites,
+    notifications,
     chats,
     rooms,
     directCalls,
@@ -443,14 +678,27 @@ export default function App() {
     myReports,
   ]);
 
+  const usersMapRef = useRef(usersMap);
+  usersMapRef.current = usersMap;
+  const attemptedUserFetchUidsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     if (!currentUser || !referencedUidsKey) return;
-    const needed = referencedUidsKey.split(',').filter((uid) => uid && !usersMap[uid]);
+    const needed = referencedUidsKey
+      .split(',')
+      .filter((uid) => uid && !usersMapRef.current[uid] && !attemptedUserFetchUidsRef.current.has(uid));
     if (needed.length === 0) return;
-    void fetchUsersMap(needed).then((fetched) => {
-      setUsersMap((prev) => ({ ...prev, ...fetched }));
-    });
-  }, [referencedUidsKey, currentUser, usersMap]);
+    needed.forEach((uid) => attemptedUserFetchUidsRef.current.add(uid));
+    void fetchUsersMap(needed)
+      .then((fetched) => {
+        if (Object.keys(fetched).length > 0) {
+          setUsersMap((prev) => ({ ...prev, ...fetched }));
+        }
+      })
+      .catch(() => {
+        needed.forEach((uid) => attemptedUserFetchUidsRef.current.delete(uid));
+      });
+  }, [referencedUidsKey, currentUser]);
 
   const blockedUidSet = useMemo(
     () => new Set(blockedUsers.map((b) => b.blockedUid)),
@@ -522,19 +770,22 @@ export default function App() {
       }
       realityProcessorRef.current?.setRawTrack(null);
       ringtoneService.stopAll();
+      void unregisterWebPushSubscription();
+      setNotifications([]);
+      setBannerNotification(null);
       setActiveDirectCallId(null);
+      setActiveDirectCallDoc(null);
       setIncomingCallId(null);
+      isStartingDirectCallRef.current = false;
     }
   }, [currentUser, handleLeaveCall]);
 
-  // Helper to tear down direct WebRTC controller cleanly
+  // Helper to tear down direct WebRTC controller cleanly (never blocks new call starts)
   const teardownDirectController = useCallback(async () => {
     ringtoneService.stopAll();
     realityProcessorRef.current?.setRawTrack(null);
-    if (directControllerRef.current) {
-      await directControllerRef.current.destroy();
-      directControllerRef.current = null;
-    }
+    const ctrl = directControllerRef.current;
+    directControllerRef.current = null;
     setDirectLocalStream(null);
     setDirectRemoteStream(null);
     setDirectConnState('new');
@@ -542,28 +793,136 @@ export default function App() {
     setDirectDurationSec(0);
     setDirectStatusBanner('');
     setDirectEncryptionInfo(null);
+    if (ctrl) {
+      await ctrl.destroy().catch(() => {});
+    }
   }, []);
 
   const cleanupDirectCallRef = useRef(teardownDirectController);
   cleanupDirectCallRef.current = teardownDirectController;
 
-  const activeDirectCall = useMemo(
-    () => directCalls.find((c) => c.id === activeDirectCallId) || null,
-    [directCalls, activeDirectCallId],
+  // Subscribe directly to the active call document so collection query limits never orphan an active call
+  useEffect(() => {
+    if (!authReady || !currentUser || !activeDirectCallId) {
+      setActiveDirectCallDoc(null);
+      return;
+    }
+    return subscribeDirectCallById(activeDirectCallId, (docData) => {
+      if (docData) {
+        setActiveDirectCallDoc(docData);
+      } else if (!isStartingDirectCallRef.current) {
+        setActiveDirectCallDoc(null);
+        setActiveDirectCallId((prev) => (prev === activeDirectCallId ? null : prev));
+      }
+    });
+  }, [authReady, currentUser, activeDirectCallId]);
+
+  const activeDirectCallRaw = useMemo(() => {
+    if (!activeDirectCallId) return null;
+    if (activeDirectCallDoc && activeDirectCallDoc.id === activeDirectCallId) {
+      return activeDirectCallDoc;
+    }
+    return directCalls.find((c) => c.id === activeDirectCallId) || null;
+  }, [activeDirectCallId, activeDirectCallDoc, directCalls]);
+
+  const effectiveDirectCallState = useMemo(
+    () =>
+      resolveActiveDirectCallState({
+        activeCallId: activeDirectCallId,
+        activeCallDoc: activeDirectCallDoc,
+        directCalls,
+        hasLiveController: Boolean(directControllerRef.current?.isActive()),
+        liveControllerCallId: directControllerRef.current?.isActive() ? activeDirectCallId : null,
+        connState: directConnState,
+      }),
+    [activeDirectCallId, activeDirectCallDoc, directCalls, directConnState],
   );
+
+  const isTrulyOnDirectCall = effectiveDirectCallState.isTrulyActive;
+
+  const activeDirectCall = useMemo(
+    () => (effectiveDirectCallState.isTrulyActive ? effectiveDirectCallState.activeCall : null),
+    [effectiveDirectCallState],
+  );
+
+  activeDirectCallRef.current = activeDirectCall;
+  activeDirectCallIdRef.current = activeDirectCallId;
+  directDurationSecRef.current = directDurationSec;
 
   const incomingCall = useMemo(
     () => directCalls.find((c) => c.id === incomingCallId) || null,
     [directCalls, incomingCallId],
   );
 
+  // Auto-reset any stale or ghost activeDirectCallId so the Call button never gets stuck
+  useEffect(() => {
+    if (!activeDirectCallId || isStartingDirectCallRef.current) return;
+    if (!effectiveDirectCallState.needsReset) return;
+    const staleDoc = activeDirectCallRaw;
+    setActiveDirectCallId(null);
+    setActiveDirectCallDoc(null);
+    void cleanupDirectCallRef.current();
+    if (staleDoc && currentUser && !isCallTerminalStatus(staleDoc.status)) {
+      const nextStatus = staleDoc.status === 'ringing' ? 'missed' : 'ended';
+      void updateDirectCallStatus(staleDoc.id, {
+        status: nextStatus,
+        endedByUid: currentUser.uid,
+      }).catch(() => {});
+    }
+  }, [activeDirectCallId, effectiveDirectCallState.needsReset, activeDirectCallRaw, currentUser]);
+
+  // Periodically sweep stale non-terminal Firestore call documents (abandoned tabs / dropped networks)
+  useEffect(() => {
+    if (!currentUser) return;
+    const sweepStale = () => {
+      const live = Boolean(directControllerRef.current?.isActive());
+      const stale = findStaleDirectCalls(
+        directCalls,
+        currentUser.uid,
+        live ? activeDirectCallIdRef.current : null,
+        live,
+        Date.now(),
+      );
+      for (const { call, nextStatus } of stale) {
+        if (cleanedStaleCallIdsRef.current.has(call.id)) continue;
+        cleanedStaleCallIdsRef.current.add(call.id);
+        void updateDirectCallStatus(call.id, {
+          status: nextStatus,
+          endedByUid: currentUser.uid,
+        }).catch(() => {});
+      }
+    };
+    sweepStale();
+    const hasNonTerminal = directCalls.some((c) => !isCallTerminalStatus(c.status));
+    if (!hasNonTerminal) return;
+    const timer = setInterval(sweepStale, 15_000);
+    return () => clearInterval(timer);
+  }, [currentUser, directCalls]);
+
+  // Best-effort cleanup if the browser tab is closed mid-call
+  useEffect(() => {
+    if (!currentUser) return;
+    const handleBeforeLeave = () => {
+      const active = activeDirectCallRef.current;
+      if (active && !isCallTerminalStatus(active.status)) {
+        const nextStatus = active.status === 'ringing' ? 'missed' : 'ended';
+        void updateDirectCallStatus(active.id, {
+          status: nextStatus,
+          durationSec: directDurationSecRef.current,
+          endedByUid: currentUser.uid,
+        }).catch(() => {});
+      }
+    };
+    window.addEventListener('pagehide', handleBeforeLeave);
+    return () => window.removeEventListener('pagehide', handleBeforeLeave);
+  }, [currentUser]);
+
   const activeSharedTarget: SharedWorldCallTarget | null = useMemo(() => {
     if (
-      activeDirectCallId &&
       activeDirectCall &&
       !TERMINAL_CALL_STATUSES.has(activeDirectCall.status)
     ) {
-      return { kind: 'direct', id: activeDirectCallId };
+      return { kind: 'direct', id: activeDirectCall.id };
     }
     if (activeCallRoomId) {
       return { kind: 'room', id: activeCallRoomId };
@@ -615,15 +974,11 @@ export default function App() {
     }
   }, [sharedWorldSession, currentUser, realitySettings, getRealityProcessor, showToast]);
 
-  // Incoming call detector, unknown caller protection & busy guard
+  // Incoming call detector, unknown caller protection & accurate busy guard
   useEffect(() => {
     if (!currentUser) return;
     const now = Date.now();
-    const ringingForMe = directCalls.find((c) => {
-      if (c.calleeUid !== currentUser.uid || c.status !== 'ringing') return false;
-      const createdMs = c.createdAt?.toMillis?.() || now;
-      return now - createdMs < 65000;
-    });
+    const ringingForMe = findFreshIncomingCall(directCalls, currentUser.uid, now);
 
     if (ringingForMe) {
       const isNewIncoming = !seenIncomingCallIdsRef.current.has(ringingForMe.id);
@@ -653,7 +1008,7 @@ export default function App() {
         return;
       }
 
-      if (activeDirectCallId && activeDirectCallId !== ringingForMe.id) {
+      if (isTrulyOnDirectCall && activeDirectCall?.id !== ringingForMe.id) {
         if (!handledBusyCallIdsRef.current.has(ringingForMe.id)) {
           handledBusyCallIdsRef.current.add(ringingForMe.id);
           void updateDirectCallStatus(ringingForMe.id, {
@@ -661,13 +1016,18 @@ export default function App() {
             endedByUid: currentUser.uid,
           });
         }
-      } else if (!activeDirectCallId && incomingCallId !== ringingForMe.id) {
+      } else if (!isTrulyOnDirectCall && incomingCallId !== ringingForMe.id) {
         setIncomingCallId(ringingForMe.id);
         const callerName = usersMap[ringingForMe.callerUid]?.displayName || 'Friend';
         const isSilenced =
           !friendUidSet.has(ringingForMe.callerUid) && callPrivacy.silenceUnknownCallers;
-        if (!isSilenced) {
-          ringtoneService.startIncomingRingtone();
+        const notifPrefs = loadNotificationPrefs();
+        if (!isSilenced && isCategoryEnabledForKind(notifPrefs, 'call')) {
+          if (notifPrefs.soundEnabled) {
+            ringtoneService.startIncomingRingtone(notifPrefs.vibrationEnabled);
+          } else if (notifPrefs.vibrationEnabled) {
+            ringtoneService.vibratePattern([300, 140, 300]);
+          }
           if (typeof document !== 'undefined' && document.hidden) {
             void showIncomingCallNotification({
               callId: ringingForMe.id,
@@ -687,7 +1047,8 @@ export default function App() {
   }, [
     currentUser,
     directCalls,
-    activeDirectCallId,
+    isTrulyOnDirectCall,
+    activeDirectCall,
     incomingCallId,
     usersMap,
     callPrivacy,
@@ -695,22 +1056,27 @@ export default function App() {
     friendUidSet,
   ]);
 
-  // Active direct call lifecycle & status sync
+  // Active direct call lifecycle & status sync (observes raw doc so terminal transitions always trigger cleanup)
   useEffect(() => {
-    if (!activeDirectCall || !currentUser) return;
+    if (!activeDirectCallRaw || !currentUser) return;
 
-    const isCaller = activeDirectCall.callerUid === currentUser.uid;
+    const isCaller = activeDirectCallRaw.callerUid === currentUser.uid;
 
-    if (activeDirectCall.status === 'accepted' && isCaller) {
+    if (
+      activeDirectCallRaw.status === 'accepted' &&
+      isCaller &&
+      !playedConnectedChimeIdsRef.current.has(activeDirectCallRaw.id)
+    ) {
+      playedConnectedChimeIdsRef.current.add(activeDirectCallRaw.id);
       ringtoneService.playConnectedChime();
     }
 
-    if (activeDirectCall.status === 'accepted' && directConnState === 'connected') {
-      void updateDirectCallStatus(activeDirectCall.id, { status: 'connected' });
+    if (activeDirectCallRaw.status === 'accepted' && directConnState === 'connected') {
+      void updateDirectCallStatus(activeDirectCallRaw.id, { status: 'connected' });
     }
 
-    if (TERMINAL_CALL_STATUSES.has(activeDirectCall.status)) {
-      const finalStatus = activeDirectCall.status;
+    if (TERMINAL_CALL_STATUSES.has(activeDirectCallRaw.status)) {
+      const finalStatus = activeDirectCallRaw.status;
       if (finalStatus === 'busy') {
         ringtoneService.playBusyTone();
         showToast('User is busy on another call.');
@@ -720,11 +1086,14 @@ export default function App() {
       } else if (finalStatus === 'missed') {
         ringtoneService.playEndedChime();
         showToast('No answer.');
+      } else if (finalStatus === 'failed') {
+        ringtoneService.playEndedChime();
+        showToast('Call disconnected due to network issue.');
       } else {
         ringtoneService.playEndedChime();
-        if (activeDirectCall.durationSec > 0) {
-          const m = Math.floor(activeDirectCall.durationSec / 60);
-          const s = activeDirectCall.durationSec % 60;
+        if (activeDirectCallRaw.durationSec > 0) {
+          const m = Math.floor(activeDirectCallRaw.durationSec / 60);
+          const s = activeDirectCallRaw.durationSec % 60;
           showToast(`Call ended · ${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`);
         } else {
           showToast('Call ended.');
@@ -732,94 +1101,143 @@ export default function App() {
       }
 
       // Ensure call history is logged once if caller ended/timed out or callee received missed/declined
-      if (!loggedHistoryCallIdsRef.current.has(activeDirectCall.id) && isCaller) {
-        loggedHistoryCallIdsRef.current.add(activeDirectCall.id);
+      if (!loggedHistoryCallIdsRef.current.has(activeDirectCallRaw.id) && isCaller) {
+        loggedHistoryCallIdsRef.current.add(activeDirectCallRaw.id);
         const historyStatus: CallHistoryStatus =
           finalStatus === 'ended'
-            ? activeDirectCall.durationSec > 0
+            ? activeDirectCallRaw.durationSec > 0
               ? 'completed'
               : 'missed'
             : (finalStatus as CallHistoryStatus);
         void recordDirectCallHistory({
-          callId: activeDirectCall.id,
-          chatId: activeDirectCall.chatId,
+          callId: activeDirectCallRaw.id,
+          chatId: activeDirectCallRaw.chatId,
           senderUid: currentUser.uid,
           meta: {
-            callType: activeDirectCall.callType,
+            callType: activeDirectCallRaw.callType,
             status: historyStatus,
-            durationSec: activeDirectCall.durationSec,
-            callerUid: activeDirectCall.callerUid,
-            calleeUid: activeDirectCall.calleeUid,
+            durationSec: activeDirectCallRaw.durationSec,
+            callerUid: activeDirectCallRaw.callerUid,
+            calleeUid: activeDirectCallRaw.calleeUid,
           },
         });
       }
 
-      void dismissIncomingCallNotification(activeDirectCall.id);
-      void cleanupDirectCallRef.current().then(() => {
-        setActiveDirectCallId(null);
-      });
+      void dismissIncomingCallNotification(activeDirectCallRaw.id);
+      // Clear call ID immediately so user can place a new call without race conditions
+      setActiveDirectCallId(null);
+      setActiveDirectCallDoc(null);
+      void cleanupDirectCallRef.current();
     }
-  }, [activeDirectCall, currentUser, directConnState, showToast]);
+  }, [activeDirectCallRaw, currentUser, directConnState, showToast]);
+
+  // Auto-end call if WebRTC permanently fails after reconnect grace window
+  useEffect(() => {
+    if (directConnState !== 'failed' || !activeDirectCall || !currentUser) return;
+    const callToFail = activeDirectCall;
+    const duration = directDurationSecRef.current;
+    setActiveDirectCallId(null);
+    setActiveDirectCallDoc(null);
+    showToast('Call disconnected due to network issue.');
+    void updateDirectCallStatus(callToFail.id, {
+      status: 'failed',
+      durationSec: duration,
+      endedByUid: currentUser.uid,
+    }).catch(() => {});
+    void cleanupDirectCallRef.current();
+  }, [directConnState, activeDirectCall, currentUser, showToast]);
+
+  const activeDirectCallIdForTimers = activeDirectCall?.id ?? null;
+  const activeDirectCallStatusForTimers = activeDirectCall?.status ?? null;
+  const activeDirectCallCallerForTimers = activeDirectCall?.callerUid ?? null;
 
   // Call timer while connected
   useEffect(() => {
-    if (!activeDirectCall) return;
+    if (!activeDirectCallIdForTimers) return;
     const isLive =
-      activeDirectCall.status === 'connected' || directConnState === 'connected';
+      activeDirectCallStatusForTimers === 'connected' || directConnState === 'connected';
     if (!isLive) return;
     const timer = setInterval(() => {
       setDirectDurationSec((d) => d + 1);
     }, 1000);
     return () => clearInterval(timer);
-  }, [activeDirectCall, directConnState]);
+  }, [activeDirectCallIdForTimers, activeDirectCallStatusForTimers, directConnState]);
 
-  // Outgoing 35-second ring timeout -> mark Missed
+  // Outgoing ring timeout -> mark Missed
   useEffect(() => {
-    if (!activeDirectCall || !currentUser) return;
-    if (activeDirectCall.status !== 'ringing' || activeDirectCall.callerUid !== currentUser.uid) {
+    if (!activeDirectCallIdForTimers || !currentUser) return;
+    if (
+      activeDirectCallStatusForTimers !== 'ringing' ||
+      activeDirectCallCallerForTimers !== currentUser.uid
+    ) {
       return;
     }
 
     ringtoneService.startOutgoingRingback();
 
     const timeout = setTimeout(() => {
-      void updateDirectCallStatus(activeDirectCall.id, {
+      const timedOutCall = activeDirectCallRef.current;
+      if (!timedOutCall || timedOutCall.id !== activeDirectCallIdForTimers) return;
+      setActiveDirectCallId(null);
+      setActiveDirectCallDoc(null);
+      void updateDirectCallStatus(timedOutCall.id, {
         status: 'missed',
         endedByUid: currentUser.uid,
-      });
-      if (!loggedHistoryCallIdsRef.current.has(activeDirectCall.id)) {
-        loggedHistoryCallIdsRef.current.add(activeDirectCall.id);
+      }).catch(() => {});
+      if (!loggedHistoryCallIdsRef.current.has(timedOutCall.id)) {
+        loggedHistoryCallIdsRef.current.add(timedOutCall.id);
         void recordDirectCallHistory({
-          callId: activeDirectCall.id,
-          chatId: activeDirectCall.chatId,
+          callId: timedOutCall.id,
+          chatId: timedOutCall.chatId,
           senderUid: currentUser.uid,
           meta: {
-            callType: activeDirectCall.callType,
+            callType: timedOutCall.callType,
             status: 'missed',
             durationSec: 0,
-            callerUid: activeDirectCall.callerUid,
-            calleeUid: activeDirectCall.calleeUid,
+            callerUid: timedOutCall.callerUid,
+            calleeUid: timedOutCall.calleeUid,
           },
         });
       }
+      void dispatchCrossDeviceNotification({
+        recipientUids: [timedOutCall.calleeUid],
+        senderUid: currentUser.uid,
+        senderName: currentUser.displayName,
+        kind: 'missed_call',
+        title: `Missed ${timedOutCall.callType === 'video' ? 'Video' : 'Voice'} Call`,
+        body: `You missed a call from ${currentUser.displayName}`,
+        targetType: 'chat',
+        targetId: timedOutCall.chatId,
+        tag: `zapp-missed-${timedOutCall.id}`,
+      });
       ringtoneService.playEndedChime();
       showToast('No answer.');
-      void cleanupDirectCallRef.current().then(() => {
-        setActiveDirectCallId(null);
-      });
-    }, CALL_LIMITS.RING_TIMEOUT_MS);
+      void cleanupDirectCallRef.current();
+    }, loadCommSettings().ringTimeoutSec * 1000);
 
     return () => clearTimeout(timeout);
-  }, [activeDirectCall, currentUser, showToast]);
+  }, [
+    activeDirectCallIdForTimers,
+    activeDirectCallStatusForTimers,
+    activeDirectCallCallerForTimers,
+    currentUser,
+    showToast,
+  ]);
+
+  useEffect(() => {
+    applyChatFontScaleToDom(loadCommSettings().chatFontScale);
+  }, []);
 
   const startDirectController = useCallback(
     async (call: DirectCall, isCaller: boolean) => {
       if (!currentUser) return;
       await teardownDirectController();
+      const comm = loadCommSettings();
       const peerUid = isCaller ? call.calleeUid : call.callerUid;
       // Strict camera privacy: callee's camera ALWAYS stays OFF until user explicitly turns it on
-      const startWithVideo = isCaller && call.callType === 'video';
-      setDirectMuted(false);
+      const startWithVideo =
+        isCaller && call.callType === 'video' && comm.startVideoWithCameraOn;
+      setDirectMuted(comm.startCallsMuted);
       setDirectVideoOn(startWithVideo);
       setDirectSpeakerOn(true);
       setDirectFacingMode('user');
@@ -870,7 +1288,10 @@ export default function App() {
       });
       directControllerRef.current = ctrl;
       const perms = await ctrl.start();
-      if (!perms.micGranted) {
+      if (!perms.micGranted || comm.startCallsMuted) {
+        if (comm.startCallsMuted && perms.micGranted) {
+          ctrl.setMuted(true);
+        }
         setDirectMuted(true);
         void updateDirectCallStatus(
           call.id,
@@ -891,10 +1312,38 @@ export default function App() {
   const handleStartDirectCall = useCallback(
     async (chatId: string, friendUid: string, callType: CallKind) => {
       if (!currentUser) return;
-      if (activeDirectCallId) {
-        showToast('You are already on a call.');
+      const hasLiveController = Boolean(directControllerRef.current?.isActive());
+      const eligibility = evaluateCallStartEligibility({
+        activeCallId: activeDirectCallIdRef.current,
+        activeCallDoc: activeDirectCallDoc,
+        directCalls,
+        hasLiveController,
+        liveControllerCallId: hasLiveController ? activeDirectCallIdRef.current : null,
+        connState: directConnState,
+        isStartingCall: isStartingDirectCallRef.current,
+        nowMs: Date.now(),
+      });
+
+      if (!eligibility.allowed) {
+        if (eligibility.reason) {
+          showToast(eligibility.reason);
+        }
         return;
       }
+
+      if (eligibility.shouldResetStale) {
+        const staleDoc = activeDirectCallRaw;
+        setActiveDirectCallId(null);
+        setActiveDirectCallDoc(null);
+        await teardownDirectController();
+        if (staleDoc && !isCallTerminalStatus(staleDoc.status)) {
+          void updateDirectCallStatus(staleDoc.id, {
+            status: staleDoc.status === 'ringing' ? 'missed' : 'ended',
+            endedByUid: currentUser.uid,
+          }).catch(() => {});
+        }
+      }
+
       const outCheck = evaluateOutgoingCallPolicy({
         callerUid: currentUser.uid,
         calleeUid: friendUid,
@@ -905,48 +1354,106 @@ export default function App() {
         showToast(outCheck.reason || 'Call not permitted.');
         return;
       }
-      if (activeCallRoomId) {
-        await handleLeaveCall();
-      }
-      lastOutgoingCallRef.current.set(friendUid, Date.now());
+
+      isStartingDirectCallRef.current = true;
+      let createdCall: DirectCall | null = null;
       try {
-        const call = await initiateDirectCall({
+        if (activeCallRoomId) {
+          await handleLeaveCall();
+        }
+        lastOutgoingCallRef.current.set(friendUid, Date.now());
+        createdCall = await initiateDirectCall({
           chatId,
           callerUid: currentUser.uid,
           calleeUid: friendUid,
           callType,
         });
-        setActiveDirectCallId(call.id);
-        await startDirectController(call, true);
-      } catch {
-        showToast('Call blocked by recipient privacy settings.');
+        setActiveDirectCallDoc(createdCall);
+        setActiveDirectCallId(createdCall.id);
+        void trackAnalyticsEvent(callType === 'video' ? 'video_call' : 'voice_call', 'direct');
+
+        void dispatchCrossDeviceNotification({
+          recipientUids: [friendUid],
+          senderUid: currentUser.uid,
+          senderName: currentUser.displayName,
+          kind: 'call',
+          title: `Incoming ${callType === 'video' ? 'Video Call' : 'Voice Call'}`,
+          body: `${currentUser.displayName} is calling you on Zapp`,
+          targetType: 'call',
+          targetId: createdCall.id,
+          callId: createdCall.id,
+          callType,
+          tag: `zapp-call-${createdCall.id}`,
+          skipFirestoreInbox: true,
+        });
+
+        await startDirectController(createdCall, true);
+      } catch (err) {
+        if (createdCall) {
+          setActiveDirectCallId(null);
+          setActiveDirectCallDoc(null);
+          await teardownDirectController();
+          void updateDirectCallStatus(createdCall.id, {
+            status: 'failed',
+            endedByUid: currentUser.uid,
+          }).catch(() => {});
+          showToast('Could not connect call audio/video. Please try again.');
+        } else {
+          const code = (err as { code?: string })?.code || '';
+          if (code === 'permission-denied') {
+            showToast('Call blocked by recipient privacy settings.');
+          } else {
+            showToast('Unable to start call right now. Please try again.');
+          }
+        }
+      } finally {
+        isStartingDirectCallRef.current = false;
       }
     },
     [
       currentUser,
-      activeDirectCallId,
+      activeDirectCallDoc,
+      activeDirectCallRaw,
+      directCalls,
+      directConnState,
       activeCallRoomId,
       blockedUidSet,
       handleLeaveCall,
       startDirectController,
+      teardownDirectController,
       showToast,
     ],
   );
 
   const handleAcceptIncomingCall = useCallback(
     async (call: DirectCall) => {
-      if (!currentUser) return;
+      if (!currentUser || isStartingDirectCallRef.current) return;
+      isStartingDirectCallRef.current = true;
       ringtoneService.playConnectedChime();
       void dismissIncomingCallNotification(call.id);
       setIncomingCallId(null);
-      if (activeCallRoomId) {
-        await handleLeaveCall();
+      try {
+        if (activeCallRoomId) {
+          await handleLeaveCall();
+        }
+        await updateDirectCallStatus(call.id, { status: 'accepted' });
+        setActiveDirectCallDoc({ ...call, status: 'accepted' });
+        setActiveDirectCallId(call.id);
+        await startDirectController(call, false);
+      } catch {
+        setActiveDirectCallId(null);
+        setActiveDirectCallDoc(null);
+        await teardownDirectController();
+        void updateDirectCallStatus(call.id, {
+          status: 'failed',
+          endedByUid: currentUser.uid,
+        }).catch(() => {});
+        showToast('Could not answer call. Please try again.');
+      } finally {
+        isStartingDirectCallRef.current = false;
       }
-      await updateDirectCallStatus(call.id, { status: 'accepted' });
-      setActiveDirectCallId(call.id);
-      await startDirectController(call, false);
     },
-    [currentUser, activeCallRoomId, handleLeaveCall, startDirectController],
+    [currentUser, activeCallRoomId, handleLeaveCall, startDirectController, teardownDirectController, showToast],
   );
 
   const handleDeclineIncomingCall = useCallback(
@@ -958,48 +1465,54 @@ export default function App() {
       await updateDirectCallStatus(call.id, {
         status: 'declined',
         endedByUid: currentUser.uid,
-      });
+      }).catch(() => {});
     },
     [currentUser],
   );
 
   const handleEndDirectCall = useCallback(async () => {
-    if (!activeDirectCall || !currentUser) {
+    const callToEnd = activeDirectCall || activeDirectCallRaw;
+    const duration = directDurationSecRef.current;
+
+    // Immediately release local call UI & state so a new call can start right away
+    setActiveDirectCallId(null);
+    setActiveDirectCallDoc(null);
+    ringtoneService.playEndedChime();
+
+    if (!callToEnd || !currentUser) {
       await teardownDirectController();
-      setActiveDirectCallId(null);
       return;
     }
-    const isCaller = activeDirectCall.callerUid === currentUser.uid;
-    const stillRinging = activeDirectCall.status === 'ringing';
+
+    const isCaller = callToEnd.callerUid === currentUser.uid;
+    const stillRinging = callToEnd.status === 'ringing';
     const nextStatus = isCaller && stillRinging ? 'missed' : 'ended';
     const historyStatus: CallHistoryStatus =
       nextStatus === 'missed'
         ? 'missed'
-        : directDurationSec > 0
+        : duration > 0
           ? 'completed'
           : 'missed';
 
-    if (!loggedHistoryCallIdsRef.current.has(activeDirectCall.id)) {
-      loggedHistoryCallIdsRef.current.add(activeDirectCall.id);
+    if (!loggedHistoryCallIdsRef.current.has(callToEnd.id)) {
+      loggedHistoryCallIdsRef.current.add(callToEnd.id);
       void recordDirectCallHistory({
-        callId: activeDirectCall.id,
-        chatId: activeDirectCall.chatId,
+        callId: callToEnd.id,
+        chatId: callToEnd.chatId,
         senderUid: currentUser.uid,
         meta: {
-          callType: activeDirectCall.callType,
+          callType: callToEnd.callType,
           status: historyStatus,
-          durationSec: directDurationSec,
-          callerUid: activeDirectCall.callerUid,
-          calleeUid: activeDirectCall.calleeUid,
+          durationSec: duration,
+          callerUid: callToEnd.callerUid,
+          calleeUid: callToEnd.calleeUid,
         },
       });
     }
 
-    if (
-      sharedWorldSessionRef.current?.status === 'active'
-    ) {
+    if (sharedWorldSessionRef.current?.status === 'active') {
       void returnCallToNormalMode({
-        target: { kind: 'direct', id: activeDirectCall.id },
+        target: { kind: 'direct', id: callToEnd.id },
         myUid: currentUser.uid,
         existingSession: sharedWorldSessionRef.current,
       }).catch(() => {});
@@ -1014,34 +1527,119 @@ export default function App() {
       return normal;
     });
 
-    await updateDirectCallStatus(activeDirectCall.id, {
-      status: nextStatus,
-      durationSec: directDurationSec,
-      endedByUid: currentUser.uid,
-    });
-    ringtoneService.playEndedChime();
+    if (!isCallTerminalStatus(callToEnd.status)) {
+      void updateDirectCallStatus(callToEnd.id, {
+        status: nextStatus,
+        durationSec: duration,
+        endedByUid: currentUser.uid,
+      }).catch(() => {});
+    }
+    if (nextStatus === 'missed') {
+      void dispatchCrossDeviceNotification({
+        recipientUids: [callToEnd.calleeUid],
+        senderUid: currentUser.uid,
+        senderName: currentUser.displayName,
+        kind: 'missed_call',
+        title: `Missed ${callToEnd.callType === 'video' ? 'Video' : 'Voice'} Call`,
+        body: `You missed a call from ${currentUser.displayName}`,
+        targetType: 'chat',
+        targetId: callToEnd.chatId,
+        tag: `zapp-missed-${callToEnd.id}`,
+      });
+    }
     await teardownDirectController();
-    setActiveDirectCallId(null);
-  }, [activeDirectCall, currentUser, directDurationSec, teardownDirectController]);
+  }, [activeDirectCall, activeDirectCallRaw, currentUser, teardownDirectController]);
 
-  // Listen to Service Worker Accept / Decline actions from OS notification shade
+  // Listen to Service Worker notification clicks, OS shade call actions & foreground pushes
   useEffect(() => {
     if (!currentUser) return;
-    return subscribeCallNotificationActions((callId, action) => {
-      const target = directCalls.find((c) => c.id === callId);
-      if (!target || target.status !== 'ringing') return;
-      if (action === 'accept') {
-        void handleAcceptIncomingCall(target);
-      } else if (action === 'decline') {
-        void handleDeclineIncomingCall(target);
-      }
+    const unsub = subscribeNotificationEvents({
+      onAction: (evt) => {
+        if (evt.callId && (evt.action === 'accept' || evt.action === 'decline')) {
+          const target = directCalls.find((c) => c.id === evt.callId);
+          if (target && target.status === 'ringing') {
+            if (evt.action === 'accept') void handleAcceptIncomingCall(target);
+            else void handleDeclineIncomingCall(target);
+          }
+          return;
+        }
+        handleNavigateNotificationTarget(evt.targetType, evt.targetId);
+      },
+      onPushReceived: (payload) => {
+        const prefs = loadNotificationPrefs();
+        if (
+          typeof document !== 'undefined' &&
+          !document.hidden &&
+          isCategoryEnabledForKind(prefs, payload.kind) &&
+          prefs.soundEnabled &&
+          payload.kind !== 'call'
+        ) {
+          ringtoneService.playNotificationSound(payload.kind, prefs.soundProfile, {
+            vibrate: prefs.vibrationEnabled,
+          });
+        }
+      },
     });
+    return unsub;
+  }, [
+    currentUser,
+    directCalls,
+    handleAcceptIncomingCall,
+    handleDeclineIncomingCall,
+    handleNavigateNotificationTarget,
+  ]);
+
+  // Parse deep-link query parameters once on launch (stash callAction until directCalls hydrates)
+  useEffect(() => {
+    if (!currentUser || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const notifNav = params.get('notifNav');
+    const targetId = params.get('targetId') || '';
+    const callId = params.get('callId');
+    const callAction = params.get('callAction');
+    if (!notifNav && !callId) return;
+
+    if (notifNav) {
+      handleNavigateNotificationTarget(notifNav, targetId);
+    }
+    if (callId && (callAction === 'accept' || callAction === 'decline')) {
+      pendingDeepLinkCallRef.current = {
+        callId,
+        action: callAction,
+        expiresAt: Date.now() + 20_000,
+      };
+    }
+
+    // Clean query string without reloading
+    try {
+      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+      window.history.replaceState({}, '', cleanUrl);
+    } catch {
+      // Ignore history restriction
+    }
+  }, [currentUser, handleNavigateNotificationTarget]);
+
+  // Execute stashed deep-link call accept/decline as soon as directCalls arrives
+  useEffect(() => {
+    const pending = pendingDeepLinkCallRef.current;
+    if (!currentUser || !pending) return;
+    if (Date.now() > pending.expiresAt) {
+      pendingDeepLinkCallRef.current = null;
+      return;
+    }
+    const target = directCalls.find((c) => c.id === pending.callId);
+    if (!target) return;
+    pendingDeepLinkCallRef.current = null;
+    if (target.status === 'ringing') {
+      if (pending.action === 'accept') void handleAcceptIncomingCall(target);
+      else void handleDeclineIncomingCall(target);
+    }
   }, [currentUser, directCalls, handleAcceptIncomingCall, handleDeclineIncomingCall]);
 
   // Group Hangout Call handlers
   const handleJoinCall = async (roomId: string, options?: { video?: boolean }) => {
     if (!currentUser || isJoiningCall) return;
-    if (activeDirectCallId) {
+    if (isTrulyOnDirectCall) {
       showToast('End your current direct call before joining a room call.');
       return;
     }
@@ -1086,11 +1684,33 @@ export default function App() {
         );
         return;
       }
+      const comm = loadCommSettings();
+      if (comm.startCallsMuted && res.micGranted) {
+        await manager.setMuted(true);
+      }
       setActiveCallRoomId(roomId);
-      setIsCallMuted(!res.micGranted);
+      void trackAnalyticsEvent(options?.video ? 'video_call' : 'voice_call', 'room');
+      setIsCallMuted(!res.micGranted || comm.startCallsMuted);
       setIsCallVideoOn(Boolean(options?.video && res.camGranted));
       setIsCallSpeakerOn(true);
       setCallFacingMode('user');
+      const targetRoom = rooms.find((r) => r.id === roomId);
+      if (targetRoom) {
+        const otherMembers = targetRoom.members.filter((m) => m !== currentUser.uid);
+        if (otherMembers.length > 0) {
+          void dispatchCrossDeviceNotification({
+            recipientUids: otherMembers,
+            senderUid: currentUser.uid,
+            senderName: currentUser.displayName,
+            kind: 'group_call',
+            title: `${targetRoom.name} · Group Call`,
+            body: `${currentUser.displayName} started a ${options?.video ? 'video' : 'voice'} call`,
+            targetType: 'room',
+            targetId: roomId,
+            tag: `zapp-gcall-${roomId}-${Date.now().toString(36)}`,
+          });
+        }
+      }
       if (!res.micGranted) {
         setMicNotice('Microphone access was blocked — joined in listen-only muted mode.');
       }
@@ -1180,6 +1800,19 @@ export default function App() {
                 existingSession: sharedWorldSession,
               });
               setPreviousSharedWorld(selection);
+              if (!isJoined && inviteTargetUids.length > 0 && currentUser) {
+                void dispatchCrossDeviceNotification({
+                  recipientUids: inviteTargetUids,
+                  senderUid: uid,
+                  senderName: currentUser.displayName,
+                  kind: 'shared_world',
+                  title: 'Shared Virtual World Invite',
+                  body: `${currentUser.displayName} invited you to a shared virtual world`,
+                  targetType: target.kind === 'room' ? 'room' : 'call',
+                  targetId: target.id,
+                  tag: `zapp-world-${target.id}`,
+                });
+              }
               showToast(
                 isJoined
                   ? 'Shared world updated for all joined participants.'
@@ -1237,6 +1870,19 @@ export default function App() {
                 peerUids,
                 existingSession: sharedWorldSession,
               });
+              if (currentUser) {
+                void dispatchCrossDeviceNotification({
+                  recipientUids: peerUids,
+                  senderUid: uid,
+                  senderName: currentUser.displayName,
+                  kind: 'shared_world',
+                  title: 'Shared Virtual World Invite',
+                  body: `${currentUser.displayName} invited you to join their shared virtual world`,
+                  targetType: target.kind === 'room' ? 'room' : 'call',
+                  targetId: target.id,
+                  tag: `zapp-world-${target.id}`,
+                });
+              }
               showToast('Shared world invitation sent.');
             } finally {
               setSharedWorldBusy(false);
@@ -1403,6 +2049,14 @@ export default function App() {
       {!splashDone && <SplashScreen exiting={splashExiting} />}
       <AmbientBackdrop variant="app" />
 
+      {/* Live In-App Cross-Device Notification Banner */}
+      <NotificationBanner
+        notification={bannerNotification}
+        sender={bannerNotification ? usersMap[bannerNotification.senderUid] : undefined}
+        onOpen={handleOpenNotificationItem}
+        onDismiss={() => setBannerNotification(null)}
+      />
+
       {/* Incoming 1-to-1 Call Overlay */}
       {incomingCall && !activeDirectCall && (
         <IncomingCallOverlay
@@ -1497,6 +2151,7 @@ export default function App() {
           contextType={callBlockReportTarget.contextType}
           contextId={callBlockReportTarget.contextId}
           isAlreadyBlocked={blockedUidSet.has(callBlockReportTarget.uid)}
+          existingReports={myReports}
           onClose={() => setCallBlockReportTarget(null)}
           onCompleted={(res) => {
             if (res.blocked) {
@@ -1542,7 +2197,7 @@ export default function App() {
         </button>
 
         {/* Zone 2: Primary Desktop Nav Links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+        <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
           {(
             [
               { id: 'rooms', label: 'Rooms' },
@@ -1551,15 +2206,19 @@ export default function App() {
                 id: 'gaming',
                 label: `Gaming World${incomingGamingInvites.length > 0 ? ` (${incomingGamingInvites.length})` : ''}`,
               },
+              { id: 'store', label: 'Store & Rewards' },
               {
                 id: 'friends',
                 label: `Friends${incomingRequests.length > 0 ? ` (${incomingRequests.length})` : ''}`,
               },
               { id: 'profile', label: 'Settings' },
+              ...(adminStatus.isAdmin ? [{ id: 'admin' as MainNav, label: 'Admin Studio' }] : []),
             ] as { id: MainNav; label: string }[]
           ).map((item) => {
             const active = nav === item.id;
             const isGaming = item.id === 'gaming';
+            const isStore = item.id === 'store';
+            const isAdminItem = item.id === 'admin';
             return (
               <button
                 key={item.id}
@@ -1573,15 +2232,43 @@ export default function App() {
                 }`}
               >
                 {isGaming && <Gamepad2 className="w-4 h-4 zapp-icon-accent" />}
+                {isStore && <ShoppingBag className="w-4 h-4 zapp-icon-accent" />}
+                {isAdminItem && <ShieldCheck className="w-4 h-4 text-emerald-500" />}
                 <span>{item.label}</span>
               </button>
             );
           })}
         </nav>
 
-        {/* Zone 3: Install + Theme + Profile Trigger */}
+        {/* Zone 3: Install + Alerts + Admin (Super Admin Only) + Theme + Profile Trigger */}
         <div className="flex items-center gap-2 shrink-0">
+          {adminStatus.isAdmin && (
+            <button
+              type="button"
+              onClick={() => setNav('admin')}
+              aria-label="Open Super Admin Studio"
+              title="Super Admin Studio"
+              className={`md:hidden min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors ${
+                nav === 'admin'
+                  ? 'zapp-btn-primary'
+                  : 'zapp-btn-secondary text-emerald-500'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+            </button>
+          )}
           <PWAInstallButton variant="compact" />
+          <NotificationBellButton
+            notifications={notifications}
+            usersMap={usersMap}
+            onSelectNotification={handleOpenNotificationItem}
+            onMarkAllRead={() => void markAllNotificationsRead(currentUser.uid, notifications)}
+            onDeleteNotification={(id) => void deleteUserNotification(currentUser.uid, id)}
+            onOpenSettings={() => {
+              setSettingsInitialSection('display');
+              setNav('profile');
+            }}
+          />
           <button
             type="button"
             onClick={toggleDarkLight}
@@ -1592,7 +2279,10 @@ export default function App() {
           </button>
           <button
             type="button"
-            onClick={() => setNav('profile')}
+            onClick={() => {
+              setSettingsInitialSection(undefined);
+              setNav('profile');
+            }}
             className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl hover:bg-[var(--zapp-surface)] transition-colors"
           >
             <UserAvatar photoUrl={currentUser.photoUrl} name={currentUser.displayName} size="xs" />
@@ -1602,6 +2292,21 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {/* One-tap prompt to enable mobile background alerts with sound */}
+      {notifPermission === 'default' && !notifPromptDismissed && (
+        <NotificationPermissionPrompt
+          onEnable={() => void handleEnableNotificationsQuick()}
+          onDismiss={() => {
+            setNotifPromptDismissed(true);
+            try {
+              sessionStorage.setItem('zapp_notif_prompt_dismissed', '1');
+            } catch {
+              // Ignore
+            }
+          }}
+        />
+      )}
 
       {/* Show persistent call strip outside Rooms view if user navigates while on a room call */}
       {activeCallRoomId && activeCallRoom && nav !== 'rooms' && (
@@ -1662,11 +2367,17 @@ export default function App() {
             usersMap={usersMap}
             friends={friendsList}
             blockedUids={blockedUidSet}
+            myReports={myReports}
             onSelectChat={setActiveChatId}
             onStartFriendChat={(uid) => void handleOpenFriendChat(uid)}
             onStartDirectCall={(chatId, uid, callType) =>
               void handleStartDirectCall(chatId, uid, callType)
             }
+            onOpenThemeSettings={() => {
+              setSettingsInitialSection('themes');
+              setNav('profile');
+            }}
+            onNotify={showToast}
           />
         )}
 
@@ -1679,6 +2390,25 @@ export default function App() {
             incomingInvites={incomingGamingInvites}
             relayOnlyIce={callPrivacy.relayOnlyIce}
             hasActiveZappCall={Boolean(activeDirectCall || activeCallRoomId)}
+            onNotify={showToast}
+          />
+        )}
+
+        {nav === 'store' && (
+          <ZappStoreRewardsHub
+            currentUser={currentUser}
+            vrConfig={vrConfig}
+            isSuperAdmin={adminStatus.isAdmin}
+            onOpenAdminStudio={adminStatus.isAdmin ? () => setNav('admin') : undefined}
+            onNotify={showToast}
+          />
+        )}
+
+        {nav === 'admin' && adminStatus.isAdmin && (
+          <ZappAdminStudio
+            currentUser={currentUser}
+            adminStatus={adminStatus}
+            vrConfig={vrConfig}
             onNotify={showToast}
           />
         )}
@@ -1697,9 +2427,12 @@ export default function App() {
 
         {nav === 'profile' && (
           <ProfileView
+            key={settingsInitialSection || 'default'}
             currentUser={currentUser}
             darkMode={isDark}
             onToggleTheme={toggleDarkLight}
+            initialSection={settingsInitialSection}
+            onNotificationPermissionChanged={setNotifPermission}
             callSecurity={{
               privacy: callPrivacy,
               blockedUsers,
@@ -1747,12 +2480,12 @@ export default function App() {
               label: incomingGamingInvites.length > 0 ? `Gaming (${incomingGamingInvites.length})` : 'Gaming',
               icon: Gamepad2,
             },
+            { id: 'store', label: 'Store', icon: ShoppingBag },
             {
               id: 'friends',
               label: `Friends${incomingRequests.length > 0 ? ` (${incomingRequests.length})` : ''}`,
               icon: Users,
             },
-            { id: 'profile', label: 'Settings', icon: SettingsIcon },
           ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }> }[]
         ).map((tab) => {
           const Icon = tab.icon;

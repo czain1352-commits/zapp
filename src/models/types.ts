@@ -93,6 +93,56 @@ export interface DirectCall {
   updatedAt?: Timestamp;
 }
 
+export type ChatMessageType = 'text' | 'call' | 'voice' | 'sticker' | 'media' | 'file';
+
+export type ChatAttachmentKind = 'image' | 'video' | 'audio' | 'file';
+
+export interface VoiceMessageMeta {
+  mediaId: string;
+  mimeType: string;
+  size: number;
+  durationSec: number;
+  waveform: number[];
+}
+
+export interface StickerMessageMeta {
+  stickerId: string;
+  packId: string;
+  label: string;
+  isCustom?: boolean;
+  imageDataUrl?: string;
+}
+
+export interface ChatAttachment {
+  mediaId: string;
+  kind: ChatAttachmentKind;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  thumbnailDataUrl?: string;
+}
+
+export interface CustomSticker {
+  id: string;
+  ownerUid: string;
+  label: string;
+  imageDataUrl: string;
+  createdAt?: Timestamp;
+}
+
+export interface ChatMediaBackupDoc {
+  mediaId: string;
+  ownerUid: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  dataUrl: string;
+  createdAt?: Timestamp;
+}
+
 export interface ChatMessage {
   id: string;
   text: string;
@@ -103,8 +153,11 @@ export interface ChatMessage {
   deleted: boolean;
   deletedFor?: string[];
   isSystem?: boolean;
-  messageType?: 'text' | 'call';
+  messageType?: ChatMessageType;
   callMeta?: CallHistoryMeta;
+  voiceMeta?: VoiceMessageMeta;
+  stickerMeta?: StickerMessageMeta;
+  attachments?: ChatAttachment[];
   expiresAt?: Timestamp;
   unlockAt?: Timestamp;
   immutable?: boolean;
@@ -187,11 +240,56 @@ export interface CustomLoserTask {
   createdAt?: Timestamp;
 }
 
+export type UserNotificationKind =
+  | 'message'
+  | 'room_message'
+  | 'call'
+  | 'missed_call'
+  | 'group_call'
+  | 'friend_request'
+  | 'friend_accepted'
+  | 'game_invite'
+  | 'shared_world';
+
+export type UserNotificationTargetType = 'chat' | 'room' | 'call' | 'friends' | 'gaming';
+
+export type NotificationSoundProfile = 'zapp_classic' | 'crystal' | 'soft_bell' | 'arcade';
+
+export interface UserNotification {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  kind: UserNotificationKind;
+  title: string;
+  body: string;
+  tag: string;
+  targetType: UserNotificationTargetType;
+  targetId: string;
+  read: boolean;
+  createdAt?: Timestamp;
+}
+
+export interface NotificationPreferences {
+  enabled: boolean;
+  soundEnabled: boolean;
+  vibrationEnabled: boolean;
+  soundProfile: NotificationSoundProfile;
+  messages: boolean;
+  rooms: boolean;
+  calls: boolean;
+  friends: boolean;
+  gaming: boolean;
+}
+
 export interface InAppNotification {
   id: string;
   title: string;
   body: string;
-  kind: 'message' | 'friend' | 'game';
+  kind: UserNotificationKind | 'friend' | 'game';
+  senderUid?: string;
+  senderName?: string;
+  targetType?: UserNotificationTargetType;
+  targetId?: string;
   createdAt: number;
   read: boolean;
 }
@@ -472,6 +570,243 @@ export interface PictureRevealGuessDoc {
   pointsAwarded: number;
   createdAt?: Timestamp;
 }
+
+// ---------------------------------------------------------------------------
+// Super Admin, Analytics Studio & Audit Logging
+// ---------------------------------------------------------------------------
+export interface AdminAuditLog {
+  id: string;
+  adminUid: string;
+  adminEmail: string;
+  action: string;
+  targetType: 'product' | 'affiliate' | 'points' | 'reward' | 'referral' | 'vr_config' | 'analytics' | 'admin';
+  targetId: string;
+  summary: string;
+  createdAt?: Timestamp;
+}
+
+export type AnalyticsEventType =
+  | 'session_start'
+  | 'message_sent'
+  | 'voice_call'
+  | 'video_call'
+  | 'game_session'
+  | 'vr_session'
+  | 'invite_sent'
+  | 'reward_earned'
+  | 'shop_click'
+  | 'purchase_verified'
+  | 'client_error';
+
+export type AnalyticsPlatform = 'android' | 'ios' | 'windows' | 'macos' | 'linux' | 'other';
+
+export interface AnalyticsEventDoc {
+  id: string;
+  actorUid: string;
+  eventType: AnalyticsEventType;
+  platform: AnalyticsPlatform;
+  countryCode: string;
+  dayKey: string;
+  metaLabel: string;
+  createdAt?: Timestamp;
+}
+
+// ---------------------------------------------------------------------------
+// Zapp Shopping Store (Affiliate Marketplace)
+// ---------------------------------------------------------------------------
+export type ShopCategoryId =
+  | 'mobile_accessories'
+  | 'vr_headsets'
+  | 'technology'
+  | 'computer_accessories'
+  | 'gaming_accessories'
+  | 'smart_devices'
+  | 'everyday'
+  | 'other';
+
+export type ShopAvailability = 'in_stock' | 'limited' | 'out_of_stock';
+
+export interface ShopProduct {
+  id: string;
+  name: string;
+  description: string;
+  category: ShopCategoryId;
+  price: number;
+  currency: string;
+  availability: ShopAvailability;
+  deliveryInfo: string;
+  imageUrl: string;
+  retailerName: string;
+  affiliateNetwork: string;
+  affiliateUrl: string;
+  subIdParam: string;
+  rewardPoints: number;
+  published: boolean;
+  featured: boolean;
+  createdByUid: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type AffiliateClickStatus = 'clicked' | 'pending_verification' | 'verified' | 'rejected';
+
+export interface AffiliateClickRecord {
+  id: string;
+  userUid: string;
+  productId: string;
+  productName: string;
+  retailerName: string;
+  affiliateNetwork: string;
+  subId: string;
+  expectedPoints: number;
+  orderReference: string;
+  purchaseAmount: number;
+  status: AffiliateClickStatus;
+  adminNote: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+// ---------------------------------------------------------------------------
+// Zapp Points & Rewards
+// ---------------------------------------------------------------------------
+export interface PointWallet {
+  uid: string;
+  totalEarned: number;
+  pendingPoints: number;
+  approvedPoints: number;
+  redeemedPoints: number;
+  invitePoints: number;
+  redeemedVrTrials: number;
+  updatedAt?: Timestamp;
+}
+
+export type PointSourceType =
+  | 'affiliate_purchase'
+  | 'referral_invite'
+  | 'promo'
+  | 'redemption'
+  | 'admin_adjustment';
+
+export type PointTxStatus = 'pending' | 'approved' | 'redeemed' | 'rejected';
+
+export interface PointTransaction {
+  id: string;
+  userUid: string;
+  sourceType: PointSourceType;
+  sourceId: string;
+  points: number;
+  invitePointsDelta: number;
+  status: PointTxStatus;
+  title: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type RewardCategoryId =
+  | 'vr_trial'
+  | 'vr_access'
+  | 'premium_theme'
+  | 'digital_feature'
+  | 'gaming_reward'
+  | 'zapp_benefit';
+
+export interface RewardCatalogItem {
+  id: string;
+  title: string;
+  description: string;
+  category: RewardCategoryId;
+  costPoints: number;
+  costInvitePoints: number;
+  requiresVrEnabled: boolean;
+  active: boolean;
+  terms: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type RewardRedemptionStatus = 'pending' | 'approved' | 'fulfilled' | 'rejected';
+
+export interface RewardRedemption {
+  id: string;
+  userUid: string;
+  rewardId: string;
+  rewardTitle: string;
+  category: RewardCategoryId;
+  costPoints: number;
+  costInvitePoints: number;
+  status: RewardRedemptionStatus;
+  adminNote: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+// ---------------------------------------------------------------------------
+// Zapp Invite & Earn (Referral System)
+// ---------------------------------------------------------------------------
+export type ReferralStatus = 'pending' | 'verified' | 'rejected' | 'flagged';
+
+export interface ReferralCodeClaim {
+  code: string;
+  uid: string;
+  createdAt?: Timestamp;
+}
+
+export interface ReferralRecord {
+  id: string; // equals inviteeUid to prevent duplicate referral claims
+  inviterUid: string;
+  inviteeUid: string;
+  inviteeName: string;
+  code: string;
+  status: ReferralStatus;
+  invitePointAwarded: boolean;
+  fraudFlags: string[];
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+// ---------------------------------------------------------------------------
+// Zapp VR Reality Call (Future Feature — Locked & Hidden by Default)
+// ---------------------------------------------------------------------------
+export type VrHeadsetTierId = 'vr_lite' | 'vr_plus' | 'vr_ultimate';
+
+export interface VrPackageOption {
+  id: string;
+  name: string;
+  tier: VrHeadsetTierId;
+  priceUsd: number;
+  durationDays: number;
+  features: string[];
+  active: boolean;
+}
+
+export interface VrRealityConfig {
+  enabled: boolean;
+  showComingSoonPreview: boolean;
+  freeAccessEnabled: boolean;
+  trialDurationDays: number;
+  invitePointsForTrial: number;
+  zappPointsForTrial: number;
+  enabledTiers: VrHeadsetTierId[];
+  availableEnvironments: string[];
+  packages: VrPackageOption[];
+  paymentProviderReady: boolean;
+  updatedByUid: string;
+  updatedAt?: Timestamp;
+}
+
+export interface VrUserAccess {
+  uid: string;
+  trialStatus: 'eligible' | 'active' | 'used';
+  activePackageId: string;
+  activePackageName: string;
+  tier: VrHeadsetTierId | 'none';
+  expiresAtMs: number;
+  renewalStatus: 'manual_only' | 'expired' | 'none';
+  purchaseHistoryCount: number;
+  updatedAt?: Timestamp;
+}
+
 
 
 

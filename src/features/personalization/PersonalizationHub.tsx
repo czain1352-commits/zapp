@@ -1,28 +1,26 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Ban,
   Bell,
   Check,
   ChevronLeft,
   ChevronRight,
   Edit3,
   Feather,
-  Flag,
-  Globe,
   HardDrive,
   Heart,
   Image as ImageIcon,
   Layers,
-  Lock,
   LogOut,
+  MessageSquare,
   Monitor,
   Moon,
+  Music,
   Paintbrush,
   Palette,
+  PhoneCall,
   RotateCcw,
   Save,
   Search,
-  ShieldCheck,
   Sliders,
   Smartphone,
   Sparkles,
@@ -30,8 +28,6 @@ import {
   Trash2,
   Upload,
   User as UserIcon,
-  VideoOff,
-  VolumeX,
   Wand2,
   X,
   Zap,
@@ -43,10 +39,8 @@ import {
   AbuseReport,
   AppUser,
   BlockedUserLink,
-  CallPrivacyMode,
   CallPrivacySettings,
 } from '../../models/types';
-import { hasTurnConfigured } from '../../services/rtcConfig';
 import {
   BACKGROUND_CATEGORIES,
   BACKGROUND_PRESETS,
@@ -67,12 +61,26 @@ import {
   ZappThemePalette,
 } from '../../theme/themeTypes';
 import { BackupStorageContext, BackupStoragePanel } from './BackupStoragePanel';
+import { CallSettingsPanel } from './CallSettingsPanel';
+import { MessageSettingsPanel } from './MessageSettingsPanel';
+import { NotificationsSettingsPanel } from './NotificationsSettingsPanel';
+import { RingtoneStudioPanel } from './RingtoneStudioPanel';
 import { ZappVisualStudioPanel } from './ZappVisualStudioPanel';
+import {
+  CommSettings,
+  getMessageToneDisplayName,
+  getRingtoneDisplayName,
+  loadCommSettings,
+  subscribeCommSettings,
+} from '../../services/commSettingsService';
 import { getVisualStyleMeta } from '../../theme/visualStudioPresets';
 
 export type StudioSection =
   | 'overview'
   | 'profile'
+  | 'call-settings'
+  | 'message-settings'
+  | 'ringtones'
   | 'privacy'
   | 'storage'
   | 'soft-studio'
@@ -232,6 +240,7 @@ export const PersonalizationHub: React.FC<{
     onUnblockUser: (targetUid: string) => void;
   };
   backupContext?: BackupStorageContext;
+  initialSection?: StudioSection;
 }> = ({
   profileCard,
   renderProfileEditor,
@@ -240,6 +249,7 @@ export const PersonalizationHub: React.FC<{
   onRequestNotifications,
   callSecurity,
   backupContext,
+  initialSection,
 }) => {
   const {
     state,
@@ -267,9 +277,12 @@ export const PersonalizationHub: React.FC<{
     visualStudio,
   } = useZappTheme();
 
-  const [section, setSection] = useState<StudioSection>('overview');
+  const [section, setSection] = useState<StudioSection>(initialSection || 'overview');
   const [settingsQuery, setSettingsQuery] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [commSettings, setCommSettings] = useState<CommSettings>(() => loadCommSettings());
+
+  useEffect(() => subscribeCommSettings(setCommSettings), []);
 
   // Theme Gallery state
   const [themeQuery, setThemeQuery] = useState('');
@@ -401,8 +414,43 @@ export const PersonalizationHub: React.FC<{
         ? 'Everyone'
         : 'Friends Only';
 
+  const activeRingtoneLabel = getRingtoneDisplayName(commSettings);
+  const activeDirectToneLabel = getMessageToneDisplayName(commSettings.directMessageToneId);
+
   const settingsGroups: SettingsGroup[] = useMemo(
     () => [
+      {
+        title: 'Calls, Messages & Sounds',
+        items: [
+          {
+            id: 'ringtones',
+            label: 'System Ringtones & Sounds',
+            subtitle: `${activeRingtoneLabel} · Vol ${commSettings.ringtoneVolume}%`,
+            keywords:
+              'ringtone sound music melody chime tone volume mixer quiet hours vibration custom audio',
+            icon: Music,
+            tint: 'from-indigo-500 via-violet-500 to-fuchsia-500',
+          },
+          {
+            id: 'call-settings',
+            label: 'Call Settings',
+            subtitle: `${privacyModeLabel} · ${commSettings.ringTimeoutSec}s ring · HD Voice`,
+            keywords:
+              'call settings audio video camera muted hd voice low data privacy security friends only block report encryption turn ip unknown',
+            icon: PhoneCall,
+            tint: 'from-emerald-500 to-teal-600',
+          },
+          {
+            id: 'message-settings',
+            label: 'Message Settings',
+            subtitle: `${activeDirectToneLabel} · Receipts ${commSettings.readReceiptsEnabled ? 'On' : 'Off'}`,
+            keywords:
+              'message settings chat read receipts typing indicator enter send preview photo compression font text size tone',
+            icon: MessageSquare,
+            tint: 'from-sky-500 to-blue-600',
+          },
+        ],
+      },
       {
         title: 'Account & Alerts',
         items: [
@@ -415,12 +463,12 @@ export const PersonalizationHub: React.FC<{
             tint: 'from-violet-500 to-purple-600',
           },
           {
-            id: 'privacy',
-            label: 'Call Privacy & Security',
-            subtitle: `${privacyModeLabel} · ${callSecurity?.blockedUsers.length || 0} blocked`,
-            keywords: 'privacy security call friends only block report encryption turn ip unknown',
-            icon: ShieldCheck,
-            tint: 'from-emerald-500 to-teal-600',
+            id: 'display',
+            label: 'Notifications & App',
+            subtitle: `Alerts: ${notifLabel} · Install & Reset`,
+            keywords: 'notifications alerts push sound pwa install app reset restore',
+            icon: Bell,
+            tint: 'from-amber-500 to-orange-600',
           },
           {
             id: 'storage',
@@ -428,15 +476,7 @@ export const PersonalizationHub: React.FC<{
             subtitle: `${backupContext ? `${backupContext.chats.length} chats · ${backupContext.rooms.length} rooms` : 'Save, restore & free space'}`,
             keywords: 'backup restore export import json storage cache cleanup space snapshot',
             icon: HardDrive,
-            tint: 'from-sky-500 to-indigo-600',
-          },
-          {
-            id: 'display',
-            label: 'Notifications & App',
-            subtitle: `Alerts: ${notifLabel} · Install & Reset`,
-            keywords: 'notifications alerts sound pwa install app reset restore',
-            icon: Bell,
-            tint: 'from-amber-500 to-orange-600',
+            tint: 'from-cyan-500 to-indigo-600',
           },
         ],
       },
@@ -529,10 +569,14 @@ export const PersonalizationHub: React.FC<{
       },
     ],
     [
+      activeDirectToneLabel,
+      activeRingtoneLabel,
       activeThemeLabel,
       animLabel,
       backupContext,
-      callSecurity?.blockedUsers.length,
+      commSettings.readReceiptsEnabled,
+      commSettings.ringTimeoutSec,
+      commSettings.ringtoneVolume,
       isDark,
       modeLabel,
       notifLabel,
@@ -564,7 +608,7 @@ export const PersonalizationHub: React.FC<{
   }, [settingsGroups, settingsQuery]);
 
   const activePanel: Exclude<StudioSection, 'overview'> =
-    section === 'overview' ? 'appearance' : section;
+    section === 'overview' ? 'ringtones' : section === 'privacy' ? 'call-settings' : section;
 
   const activeMeta = useMemo(
     () =>
@@ -755,255 +799,23 @@ export const PersonalizationHub: React.FC<{
         {/* 0. PROFILE EDITOR */}
         {activePanel === 'profile' && <div className="zapp-enter">{renderProfileEditor()}</div>}
 
-        {/* 0B. CALL PRIVACY & SECURITY */}
-        {activePanel === 'privacy' && callSecurity && (
-          <div className="space-y-4 zapp-enter">
-            {/* Call Privacy Mode */}
-            <div className="zapp-card rounded-3xl p-5 space-y-4">
-              <div>
-                <h2 className="text-lg font-bold tracking-tight">Who Can Call Me</h2>
-                <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
-                  Choose who can call you. Blocked people can never call.
-                </p>
-              </div>
+        {/* 0A. SYSTEM RINGTONES & SOUNDS STUDIO */}
+        {activePanel === 'ringtones' && <RingtoneStudioPanel />}
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                {(
-                  [
-                    {
-                      id: 'friends',
-                      label: 'Friends Only',
-                      desc: 'Only friends can call you',
-                    },
-                    {
-                      id: 'everyone',
-                      label: 'Everyone',
-                      desc: 'Anyone except blocked people',
-                    },
-                    {
-                      id: 'nobody',
-                      label: 'Nobody',
-                      desc: 'No one can call you',
-                    },
-                  ] as { id: CallPrivacyMode; label: string; desc: string }[]
-                ).map((opt) => {
-                  const active = callSecurity.privacy.callPrivacy === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => callSecurity.onUpdatePrivacy({ callPrivacy: opt.id })}
-                      className={`p-3.5 rounded-2xl border text-left transition-all ${
-                        active
-                          ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)] ring-2 ring-[var(--zapp-primary)]/25'
-                          : 'border-[var(--zapp-border)] hover:border-[var(--zapp-primary)]/50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-sm font-bold">{opt.label}</span>
-                        {active && <Check className="w-4 h-4 text-[var(--zapp-primary)]" />}
-                      </div>
-                      <p className="text-[11px] text-[var(--zapp-muted)] leading-snug">{opt.desc}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+        {/* 0B. CALL SETTINGS (Audio, Video, Ringtone & Privacy/Safety) */}
+        {activePanel === 'call-settings' && (
+          <CallSettingsPanel
+            callSecurity={callSecurity}
+            onOpenRingtones={() => setSection('ringtones')}
+          />
+        )}
 
-            {/* Unknown Caller & IP Protection */}
-            <div className="zapp-card rounded-3xl divide-y divide-[var(--zapp-border)]">
-              <div className="p-5 flex items-center justify-between gap-4">
-                <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
-                    <VolumeX className="w-5 h-5 zapp-icon-accent" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-semibold">Silence Unknown Callers</p>
-                    <p className="text-xs text-[var(--zapp-muted)]">
-                      Mute calls from people who are not your friends.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    callSecurity.onUpdatePrivacy({
-                      silenceUnknownCallers: !callSecurity.privacy.silenceUnknownCallers,
-                    })
-                  }
-                  className={`h-9 px-3.5 rounded-xl text-xs font-bold shrink-0 ${
-                    callSecurity.privacy.silenceUnknownCallers
-                      ? 'zapp-btn-primary'
-                      : 'zapp-btn-secondary'
-                  }`}
-                >
-                  {callSecurity.privacy.silenceUnknownCallers ? 'ON' : 'OFF'}
-                </button>
-              </div>
-
-              <div className="p-5 space-y-3">
-                <div className="flex items-center justify-between gap-4">
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
-                      <Globe className="w-5 h-5 zapp-icon-accent" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold">Hide Network Address</p>
-                      <p className="text-xs text-[var(--zapp-muted)]">
-                        Route calls through a private server when available.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      callSecurity.onUpdatePrivacy({
-                        relayOnlyIce: !callSecurity.privacy.relayOnlyIce,
-                      })
-                    }
-                    className={`h-9 px-3.5 rounded-xl text-xs font-bold shrink-0 ${
-                      callSecurity.privacy.relayOnlyIce ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                    }`}
-                  >
-                    {callSecurity.privacy.relayOnlyIce ? 'ON' : 'OFF'}
-                  </button>
-                </div>
-
-                {hasTurnConfigured() ? (
-                  <p className="text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-3 py-2 rounded-xl">
-                    Private call server is active.
-                  </p>
-                ) : (
-                  <p className="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-500/25 px-3 py-2 rounded-xl">
-                    Private call server is not set up yet, so calls connect directly.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Verified Safeguards */}
-            <div className="zapp-card rounded-3xl p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <Lock className="w-4 h-4 text-emerald-400" />
-                <h3 className="text-sm font-bold">Call Safety</h3>
-              </div>
-              <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
-                <div className="p-3 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-start gap-2.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold">Private Calls</p>
-                    <p className="text-[11px] text-[var(--zapp-muted)]">
-                      Voice and video calls are always encrypted.
-                    </p>
-                  </div>
-                </div>
-                <div className="p-3 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-start gap-2.5">
-                  <VideoOff className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold">Camera Starts Off</p>
-                    <p className="text-[11px] text-[var(--zapp-muted)]">
-                      Your camera stays off until you turn it on.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Blocked Users */}
-            <div className="zapp-card rounded-3xl p-5 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Ban className="w-4 h-4 text-rose-400" />
-                  <h3 className="text-sm font-bold">
-                    Blocked Users ({callSecurity.blockedUsers.length})
-                  </h3>
-                </div>
-              </div>
-              {callSecurity.blockedUsers.length === 0 ? (
-                <p className="text-xs text-[var(--zapp-muted)]">
-                  No blocked people yet.
-                </p>
-              ) : (
-                <div className="divide-y divide-[var(--zapp-border)]">
-                  {callSecurity.blockedUsers.map((entry) => {
-                    const u = callSecurity.usersMap[entry.blockedUid];
-                    return (
-                      <div
-                        key={entry.blockedUid}
-                        className="py-2.5 flex items-center justify-between gap-3"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <UserAvatar
-                            photoUrl={u?.photoUrl}
-                            name={u?.displayName || 'Blocked User'}
-                            size="xs"
-                          />
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold truncate">
-                              {u?.displayName || 'Zapp User'}
-                            </p>
-                            <p className="text-[11px] text-[var(--zapp-muted)] truncate">
-                              @{u?.username || entry.blockedUid.slice(0, 8)}
-                              {entry.reason ? ` · ${entry.reason}` : ''}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => callSecurity.onUnblockUser(entry.blockedUid)}
-                          className="zapp-btn-secondary h-8 px-3 rounded-xl text-[11px] font-semibold shrink-0"
-                        >
-                          Unblock
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* My Abuse Reports */}
-            <div className="zapp-card rounded-3xl p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <Flag className="w-4 h-4 zapp-icon-accent" />
-                <h3 className="text-sm font-bold">
-                  Safety Reports ({callSecurity.myReports.length})
-                </h3>
-              </div>
-              {callSecurity.myReports.length === 0 ? (
-                <p className="text-xs text-[var(--zapp-muted)]">
-                  No reports yet.
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {callSecurity.myReports.map((rep) => {
-                    const target = callSecurity.usersMap[rep.reportedUid];
-                    return (
-                      <div
-                        key={rep.id}
-                        className="p-3 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold truncate">
-                            {target?.displayName || `@${rep.reportedUid.slice(0, 8)}`} ·{' '}
-                            <span className="capitalize">{rep.reason.replace('_', ' ')}</span>
-                          </p>
-                          {rep.details && (
-                            <p className="text-[11px] text-[var(--zapp-muted)] truncate">
-                              {rep.details}
-                            </p>
-                          )}
-                        </div>
-                        <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 text-[10px] font-bold uppercase shrink-0">
-                          {rep.status}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
+        {/* 0C. MESSAGE SETTINGS */}
+        {activePanel === 'message-settings' && (
+          <MessageSettingsPanel
+            onOpenRingtones={() => setSection('ringtones')}
+            onOpenChatAppearance={() => setSection('chat')}
+          />
         )}
 
         {/* 0C. BACKUP & STORAGE */}
@@ -2200,35 +2012,13 @@ export const PersonalizationHub: React.FC<{
       {/* 8. NOTIFICATIONS, APP & RESET */}
       {activePanel === 'display' && (
         <div className="space-y-4 zapp-enter">
-          <div className="zapp-card rounded-3xl divide-y divide-[var(--zapp-border)]">
-            <div className="p-5 flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
-                  <Bell className="w-5 h-5 zapp-icon-accent" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold">Call & Message Notifications</p>
-                  <p className="text-xs text-[var(--zapp-muted)]">
-                    Incoming voice/video call alerts, messages & friend requests
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={notifPermission === 'granted' || notifPermission === 'unsupported'}
-                onClick={onRequestNotifications}
-                className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold disabled:opacity-60 shrink-0"
-              >
-                {notifPermission === 'granted'
-                  ? 'Enabled'
-                  : notifPermission === 'denied'
-                    ? 'Blocked in Browser'
-                    : notifPermission === 'unsupported'
-                      ? 'Not Supported'
-                      : 'Enable Alerts'}
-              </button>
-            </div>
+          <NotificationsSettingsPanel
+            notifPermission={notifPermission}
+            onRequestNotifications={onRequestNotifications}
+            onOpenRingtones={() => setSection('ringtones')}
+          />
 
+          <div className="zapp-card rounded-3xl divide-y divide-[var(--zapp-border)]">
             <div className="p-5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3.5">
                 <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">

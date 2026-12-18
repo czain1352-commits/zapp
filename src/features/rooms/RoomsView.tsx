@@ -5,7 +5,6 @@ import {
   MessageSquare,
   Palette,
   Plus,
-  Send,
   Settings,
   Trash2,
   Trophy,
@@ -16,7 +15,15 @@ import {
 import { WallpaperCanvas } from '../../components/AmbientBackdrop';
 import { RoomIconBadge, UserAvatar } from '../../components/UserAvatar';
 import { ROOM_ICONS } from '../../core/constants';
-import { AppUser, CallParticipant, ChatMessage, HangoutRoom } from '../../models/types';
+import {
+  AppUser,
+  CallParticipant,
+  ChatAttachment,
+  ChatMessage,
+  HangoutRoom,
+  StickerMessageMeta,
+  VoiceMessageMeta,
+} from '../../models/types';
 import { RealityRuntimeStats, RealitySettings } from '../reality/realityTypes';
 import { ensurePreviousWeekSummaryPosted } from '../../services/leaderboardService';
 import {
@@ -26,13 +33,18 @@ import {
   deleteRoomMessageForMe,
   markRoomMessagesSeen,
   sendRoomMessage,
+  sendRoomRichMessage,
   subscribeRoomMessages,
   toggleRoomReaction,
   updateRoomMembers,
 } from '../../services/roomService';
+import { dispatchCrossDeviceNotification } from '../../services/notificationService';
+import { loadCommSettings } from '../../services/commSettingsService';
 import { useZappTheme } from '../../theme/ThemeProvider';
+import { ChatComposer } from '../chat/ChatComposer';
 import { ChatWallpaperModal } from '../chat/ChatWallpaperModal';
 import { MessageBubble } from '../chat/ChatView';
+import { formatZappTextPreview } from '../chat/zappEmojis';
 import { GamesPanel } from '../games/GamesPanel';
 import { ActiveCallStrip, CallPanel } from '../hangout/CallPanel';
 import { SharedWorldControllerProps } from '../hangout/SharedWorldControls';
@@ -101,19 +113,29 @@ export const RoomsView: React.FC<{
   const { state } = useZappTheme();
   const [roomTab, setRoomTab] = useState<RoomTab>('chat');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [text, setText] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showMembersModal, setShowMembersModal] = useState(false);
   const [showWallpaperModal, setShowWallpaperModal] = useState(false);
+  const [composerNotice, setComposerNotice] = useState('');
 
   // Create room form state
   const [newRoomName, setNewRoomName] = useState('');
   const [newRoomIcon, setNewRoomIcon] = useState<string>(ROOM_ICONS[0].id);
   const [selectedFriends, setSelectedFriends] = useState<string[]>([]);
+  const [creatingRoom, setCreatingRoom] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const usersMapRef = useRef(usersMap);
+  usersMapRef.current = usersMap;
+  const checkedSummaryRoomsRef = useRef<Set<string>>(new Set());
   const activeRoom = rooms.find((r) => r.id === activeRoomId) || null;
   const activeCallRoom = rooms.find((r) => r.id === activeCallRoomId) || null;
+
+  useEffect(() => {
+    if (!composerNotice) return;
+    const t = setTimeout(() => setComposerNotice(''), 4000);
+    return () => clearTimeout(t);
+  }, [composerNotice]);
 
   useEffect(() => {
     if (!activeRoomId) {
@@ -122,16 +144,19 @@ export const RoomsView: React.FC<{
     }
     const unsub = subscribeRoomMessages(activeRoomId, (msgs) => {
       setMessages(msgs);
-      void markRoomMessagesSeen(activeRoomId, currentUser.uid, msgs);
+      if (loadCommSettings().readReceiptsEnabled) {
+        void markRoomMessagesSeen(activeRoomId, currentUser.uid, msgs);
+      }
     });
     return unsub;
   }, [activeRoomId, currentUser.uid]);
 
-  // Free-tier automatic weekly summary check when opening a room
+  // Free-tier automatic weekly summary check once per opened room
   useEffect(() => {
-    if (!activeRoomId) return;
-    void ensurePreviousWeekSummaryPosted(activeRoomId, currentUser.uid, usersMap);
-  }, [activeRoomId, currentUser.uid, usersMap]);
+    if (!activeRoomId || checkedSummaryRoomsRef.current.has(activeRoomId)) return;
+    checkedSummaryRoomsRef.current.add(activeRoomId);
+    void ensurePreviousWeekSummaryPosted(activeRoomId, currentUser.uid, usersMapRef.current);
+  }, [activeRoomId, currentUser.uid]);
 
   useEffect(() => {
     if (roomTab === 'chat') {
@@ -141,25 +166,79 @@ export const RoomsView: React.FC<{
 
   const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newRoomName.trim()) return;
-    const id = await createHangoutRoom({
-      name: newRoomName,
-      icon: newRoomIcon,
-      adminUid: currentUser.uid,
-      memberUids: selectedFriends,
-    });
-    setNewRoomName('');
-    setSelectedFriends([]);
-    setShowCreateModal(false);
-    onSelectRoom(id);
+    if (!newRoomName.trim() || creatingRoom) return;
+    setCreatingRoom(true);
+    try {
+      const id = await createHangoutRoom({
+        name: newRoomName,
+        icon: newRoomIcon,
+        adminUid: currentUser.uid,
+        memberUids: selectedFriends,
+      });
+      setNewRoomName('');
+      setSelectedFriends([]);
+      setShowCreateModal(false);
+      onSelectRoom(id);
+    } catch (err) {
+      setComposerNotice((err as Error)?.message || 'Could not create room.');
+    } finally {
+      setCreatingRoom(false);
+    }
   };
 
-  const handleSendRoomMsg = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeRoom || !text.trim()) return;
-    const msg = text;
-    setText('');
+  const notifyRoomMembers = (previewBody: string) => {
+    if (!activeRoom) return;
+    const otherMembers = activeRoom.members.filter((m) => m !== currentUser.uid);
+    if (otherMembers.length === 0) return;
+    void dispatchCrossDeviceNotification({
+      recipientUids: otherMembers,
+      senderUid: currentUser.uid,
+      senderName: currentUser.displayName,
+      kind: 'room_message',
+      title: activeRoom.name,
+      body: `${currentUser.displayName}: ${previewBody.trim().slice(0, 140)}`,
+      targetType: 'room',
+      targetId: activeRoom.id,
+      tag: `zapp-room-${activeRoom.id}-${Date.now().toString(36)}`,
+    });
+  };
+
+  const handleSendRoomText = async (msg: string) => {
+    if (!activeRoom || !msg.trim()) return;
     await sendRoomMessage(activeRoom.id, currentUser.uid, msg);
+    notifyRoomMembers(formatZappTextPreview(msg));
+  };
+
+  const handleSendRoomVoice = async (voiceMeta: VoiceMessageMeta) => {
+    if (!activeRoom) return;
+    const preview = await sendRoomRichMessage(activeRoom.id, currentUser.uid, {
+      messageType: 'voice',
+      voiceMeta,
+    });
+    notifyRoomMembers(preview);
+  };
+
+  const handleSendRoomSticker = async (stickerMeta: StickerMessageMeta) => {
+    if (!activeRoom) return;
+    const preview = await sendRoomRichMessage(activeRoom.id, currentUser.uid, {
+      messageType: 'sticker',
+      stickerMeta,
+    });
+    notifyRoomMembers(preview);
+  };
+
+  const handleSendRoomMedia = async (params: {
+    messageType: 'media' | 'file';
+    attachments: ChatAttachment[];
+    caption: string;
+  }) => {
+    if (!activeRoom) return;
+    const preview = await sendRoomRichMessage(activeRoom.id, currentUser.uid, {
+      messageType: params.messageType,
+      attachments: params.attachments,
+      caption: params.caption,
+    });
+    notifyRoomMembers(preview);
   };
 
   const toggleFriendSelection = (uid: string) => {
@@ -363,8 +442,10 @@ export const RoomsView: React.FC<{
                           sender={usersMap[msg.senderUid]}
                           showSenderName
                           myUid={currentUser.uid}
+                          scopeType="room"
+                          scopeId={activeRoom.id}
                           onReact={(emoji) => void toggleRoomReaction(activeRoom.id, msg, currentUser.uid, emoji)}
-                          onDelete={() => void deleteRoomMessage(activeRoom.id, msg.id)}
+                          onDelete={() => void deleteRoomMessage(activeRoom.id, msg)}
                           onDeleteForMe={() => void deleteRoomMessageForMe(activeRoom.id, msg, currentUser.uid)}
                         />
                       ))}
@@ -372,27 +453,25 @@ export const RoomsView: React.FC<{
                   </div>
                 </div>
 
-                <form
-                  onSubmit={handleSendRoomMsg}
-                  className="zapp-nav p-3 sm:p-4 border-t backdrop-blur-md flex items-center gap-2.5 pb-20 md:pb-4"
-                >
-                  <input
-                    type="text"
-                    maxLength={2000}
-                    value={text}
-                    onChange={(e) => setText(e.target.value)}
+                {composerNotice && (
+                  <div className="relative z-10 px-4 py-2 bg-rose-500/12 border-t border-rose-500/30 text-rose-500 text-xs font-medium">
+                    {composerNotice}
+                  </div>
+                )}
+
+                <div className="relative z-10 pb-16 md:pb-0">
+                  <ChatComposer
+                    currentUid={currentUser.uid}
+                    scopeType="room"
+                    scopeId={activeRoom.id}
                     placeholder={`Message #${activeRoom.name}...`}
-                    className="zapp-input flex-1 h-11 px-4 rounded-xl text-sm"
+                    onSendText={handleSendRoomText}
+                    onSendVoice={handleSendRoomVoice}
+                    onSendSticker={handleSendRoomSticker}
+                    onSendMedia={handleSendRoomMedia}
+                    onNotice={setComposerNotice}
                   />
-                  <button
-                    type="submit"
-                    disabled={!text.trim()}
-                    className="zapp-btn-primary min-h-[44px] px-4 rounded-xl disabled:opacity-40 text-sm font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span className="hidden sm:inline">Send</span>
-                  </button>
-                </form>
+                </div>
 
                 {showWallpaperModal && (
                   <ChatWallpaperModal
@@ -543,9 +622,10 @@ export const RoomsView: React.FC<{
 
             <button
               type="submit"
-              className="zapp-btn-primary w-full h-11 rounded-xl text-sm font-semibold"
+              disabled={creatingRoom || !newRoomName.trim()}
+              className="zapp-btn-primary w-full h-11 rounded-xl text-sm font-semibold disabled:opacity-50"
             >
-              Create Room
+              {creatingRoom ? 'Creating Room...' : 'Create Room'}
             </button>
           </form>
         </div>

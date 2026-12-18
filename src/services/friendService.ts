@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   limit,
@@ -102,17 +103,16 @@ export async function sendFriendRequest(fromUid: string, toUid: string): Promise
         });
         return;
       }
-      // If the other user had a declined request, delete and recreate cleanly
-      const batch = writeBatch(db);
-      batch.delete(doc(db, COLLECTIONS.FRIEND_REQUESTS, pairId));
-      batch.set(doc(db, COLLECTIONS.FRIEND_REQUESTS, pairId), {
+      // If the other user had a declined request, delete first then create cleanly
+      const reqRef = doc(db, COLLECTIONS.FRIEND_REQUESTS, pairId);
+      await deleteDoc(reqRef);
+      await setDoc(reqRef, {
         fromUid,
         toUid,
         status: 'pending',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      await batch.commit();
       return;
     }
 

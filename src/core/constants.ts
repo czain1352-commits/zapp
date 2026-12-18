@@ -8,6 +8,9 @@ export const COLLECTIONS = {
   PRIVATE: 'private',
   PRIVACY: 'privacy',
   PRESENCE: 'presence',
+  NOTIFICATIONS: 'notifications',
+  STICKERS: 'stickers',
+  MEDIA: 'media',
   BLOCKED: 'blocked',
   REPORTS: 'reports',
   CHATS: 'chats',
@@ -32,7 +35,24 @@ export const COLLECTIONS = {
   JIGSAW_BOARD: 'jigsawBoard',
   PICTURE_REVEAL_MATCH: 'pictureRevealMatch',
   PICTURE_REVEAL_GUESSES: 'pictureRevealGuesses',
+  ADMINS: 'admins',
+  ADMIN_AUDIT_LOGS: 'adminAuditLogs',
+  ANALYTICS_EVENTS: 'analyticsEvents',
+  SHOP_PRODUCTS: 'shopProducts',
+  AFFILIATE_CLICKS: 'affiliateClicks',
+  POINT_WALLETS: 'pointWallets',
+  POINT_TRANSACTIONS: 'pointTransactions',
+  REWARD_CATALOG: 'rewardCatalog',
+  REWARD_REDEMPTIONS: 'rewardRedemptions',
+  REFERRAL_OWNERS: 'referralOwners',
+  REFERRAL_CODES: 'referralCodes',
+  REFERRALS: 'referrals',
+  APP_CONFIG: 'appConfig',
+  VR_ACCESS: 'vrAccess',
 } as const;
+
+export const SUPER_ADMIN_EMAIL = 'czain1352@gmail.com';
+export const VR_CONFIG_DOC_ID = 'vrRealityCall';
 
 export const SHARED_WORLD_SESSION_ID = 'session';
 
@@ -68,6 +88,6 @@ export const CALL_LIMITS = {
   MAX_GROUP_CALL_PARTICIPANTS: 6,
   RING_TIMEOUT_MS: 35000,
   MAX_REPEATED_ATTEMPTS_WINDOW_MS: 120000,
-  MAX_REPEATED_ATTEMPTS: 3,
-  OUTGOING_COOLDOWN_MS: 4000,
+  MAX_REPEATED_ATTEMPTS: 5,
+  OUTGOING_COOLDOWN_MS: 1200,
 } as const;

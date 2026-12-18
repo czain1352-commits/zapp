@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   limit,
   onSnapshot,
@@ -16,6 +17,8 @@ import {
 import { COLLECTIONS, LAUGH_EMOJI } from '../core/constants';
 import { db, handleFirestoreError, OperationType } from '../core/firebase';
 import { ChatMessage, HangoutRoom } from '../models/types';
+import { deletePrivateMedia } from './chatMediaService';
+import { buildRichMessagePreview, RichMessagePayload } from './chatService';
 import { adjustPlayerStat } from './leaderboardService';
 
 export function subscribeUserRooms(
@@ -164,8 +167,49 @@ export async function sendRoomMessage(
       seenBy: [senderUid],
       reactions: {},
       deleted: false,
+      messageType: 'text',
     });
     await adjustPlayerStat(roomId, senderUid, { messagesSent: 1 });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function sendRoomRichMessage(
+  roomId: string,
+  senderUid: string,
+  payload: RichMessagePayload,
+): Promise<string> {
+  const msgRef = doc(collection(db, COLLECTIONS.ROOMS, roomId, COLLECTIONS.MESSAGES));
+  const path = `${COLLECTIONS.ROOMS}/${roomId}/${COLLECTIONS.MESSAGES}/${msgRef.id}`;
+
+  const text =
+    payload.messageType === 'media' || payload.messageType === 'file'
+      ? (payload.caption || '').trim().slice(0, 2000)
+      : '';
+
+  const docData: Record<string, unknown> = {
+    text,
+    senderUid,
+    time: serverTimestamp(),
+    seenBy: [senderUid],
+    reactions: {},
+    deleted: false,
+    messageType: payload.messageType,
+  };
+
+  if (payload.messageType === 'voice') {
+    docData.voiceMeta = payload.voiceMeta;
+  } else if (payload.messageType === 'sticker') {
+    docData.stickerMeta = payload.stickerMeta;
+  } else {
+    docData.attachments = payload.attachments;
+  }
+
+  try {
+    await setDoc(msgRef, docData);
+    await adjustPlayerStat(roomId, senderUid, { messagesSent: 1 });
+    return buildRichMessagePreview(payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -226,15 +270,37 @@ export async function toggleRoomReaction(
   }
 }
 
-export async function deleteRoomMessage(roomId: string, messageId: string): Promise<void> {
+export async function deleteRoomMessage(
+  roomId: string,
+  messageOrId: ChatMessage | string,
+): Promise<void> {
+  const messageId = typeof messageOrId === 'string' ? messageOrId : messageOrId.id;
+  const messageObj = typeof messageOrId === 'string' ? null : messageOrId;
   const path = `${COLLECTIONS.ROOMS}/${roomId}/${COLLECTIONS.MESSAGES}/${messageId}`;
+
+  const updatePayload: Record<string, unknown> = {
+    deleted: true,
+    text: '',
+    voiceMeta: deleteField(),
+    stickerMeta: deleteField(),
+    attachments: deleteField(),
+  };
+
   try {
-    await updateDoc(doc(db, COLLECTIONS.ROOMS, roomId, COLLECTIONS.MESSAGES, messageId), {
-      deleted: true,
-      text: '',
-    });
+    await updateDoc(doc(db, COLLECTIONS.ROOMS, roomId, COLLECTIONS.MESSAGES, messageId), updatePayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+
+  const mediaIds: string[] = [];
+  if (messageObj?.voiceMeta?.mediaId) mediaIds.push(messageObj.voiceMeta.mediaId);
+  if (messageObj?.attachments) {
+    for (const att of messageObj.attachments) {
+      if (att.mediaId) mediaIds.push(att.mediaId);
+    }
+  }
+  for (const mediaId of mediaIds) {
+    void deletePrivateMedia({ mediaId, scopeType: 'room', scopeId: roomId });
   }
 }
 

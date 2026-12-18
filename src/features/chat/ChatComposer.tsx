@@ -1,0 +1,524 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Film,
+  Image as ImageIcon,
+  Loader2,
+  Paperclip,
+  Plus,
+  Send,
+  Smile,
+  Sparkles,
+} from 'lucide-react';
+import {
+  ChatAttachment,
+  CustomSticker,
+  StickerMessageMeta,
+  VoiceMessageMeta,
+} from '../../models/types';
+import {
+  compressImageSmart,
+  extractVideoMetadata,
+  inferAttachmentKind,
+  MediaScopeType,
+  uploadPrivateMedia,
+  validateChatUploadFile,
+} from '../../services/chatMediaService';
+import { subscribeCustomStickers } from '../../services/stickerService';
+import { loadCommSettings } from '../../services/commSettingsService';
+import { ringtoneService } from '../../services/ringtoneService';
+import { EmojiStickerPicker, PickerTab } from './EmojiStickerPicker';
+import { ComposerMediaMode, MediaComposerModal } from './MediaComposerModal';
+import { RecordedVoicePayload, VoiceRecorderControl } from './VoiceRecorderBar';
+
+interface ChatComposerProps {
+  currentUid: string;
+  scopeType: MediaScopeType;
+  scopeId: string;
+  placeholder: string;
+  disabled?: boolean;
+  onTypingChange?: (isTyping: boolean) => void;
+  onSendText: (text: string) => Promise<void>;
+  onSendVoice: (voiceMeta: VoiceMessageMeta) => Promise<void>;
+  onSendSticker: (stickerMeta: StickerMessageMeta) => Promise<void>;
+  onSendMedia: (params: {
+    messageType: 'media' | 'file';
+    attachments: ChatAttachment[];
+    caption: string;
+  }) => Promise<void>;
+  onNotice?: (message: string) => void;
+}
+
+export const ChatComposer: React.FC<ChatComposerProps> = ({
+  currentUid,
+  scopeType,
+  scopeId,
+  placeholder,
+  disabled,
+  onTypingChange,
+  onSendText,
+  onSendVoice,
+  onSendSticker,
+  onSendMedia,
+  onNotice,
+}) => {
+  const [text, setText] = useState('');
+  const [sendingText, setSendingText] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [pickerTab, setPickerTab] = useState<PickerTab | null>(null);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const [customStickers, setCustomStickers] = useState<CustomSticker[]>([]);
+
+  // Media preview modal state
+  const [pendingMode, setPendingMode] = useState<ComposerMediaMode | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStatusText, setUploadStatusText] = useState('');
+  const [voiceUploading, setVoiceUploading] = useState(false);
+  const [voiceUploadProgress, setVoiceUploadProgress] = useState(0);
+
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!currentUid) return;
+    return subscribeCustomStickers(currentUid, setCustomStickers);
+  }, [currentUid]);
+
+  // Close attachment menu when clicking outside
+  useEffect(() => {
+    if (!attachMenuOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
+        setAttachMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [attachMenuOpen]);
+
+  const handleTextChange = (value: string) => {
+    setText(value);
+    onTypingChange?.(value.trim().length > 0);
+  };
+
+  const handleInsertEmoji = (token: string) => {
+    const next = text.length > 0 && !text.endsWith(' ') ? `${text} ${token} ` : `${text}${token} `;
+    handleTextChange(next.slice(0, 1980));
+    inputRef.current?.focus();
+  };
+
+  const handleSubmitText = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = text.trim();
+    if (!trimmed || sendingText || disabled) return;
+    setSendingText(true);
+    setText('');
+    onTypingChange?.(false);
+    setPickerTab(null);
+    try {
+      await onSendText(trimmed);
+      ringtoneService.playChatSendPop();
+    } catch (err) {
+      setText(trimmed);
+      onNotice?.((err as Error)?.message || 'Could not send message.');
+    } finally {
+      setSendingText(false);
+    }
+  };
+
+  const handleSendVoice = async (payload: RecordedVoicePayload) => {
+    setVoiceUploading(true);
+    setVoiceUploadProgress(10);
+    try {
+      const ext = payload.mimeType.includes('mp4')
+        ? '.m4a'
+        : payload.mimeType.includes('ogg')
+          ? '.ogg'
+          : '.webm';
+      const uploaded = await uploadPrivateMedia({
+        blob: payload.blob,
+        fileName: `zapp-voice-${Date.now()}${ext}`,
+        mimeType: payload.mimeType,
+        scopeType,
+        scopeId,
+        ownerUid: currentUid,
+        onProgress: setVoiceUploadProgress,
+      });
+      await onSendVoice({
+        mediaId: uploaded.mediaId,
+        mimeType: uploaded.mimeType,
+        size: uploaded.size,
+        durationSec: Math.max(1, Math.min(3600, Math.round(payload.durationSec))),
+        waveform: payload.waveform,
+      });
+      ringtoneService.playChatSendPop();
+    } catch (err) {
+      onNotice?.((err as Error)?.message || 'Could not send voice message.');
+    } finally {
+      setVoiceUploading(false);
+      setVoiceUploadProgress(0);
+    }
+  };
+
+  const handleFilesSelected = (mode: ComposerMediaMode, fileList: FileList | null) => {
+    setAttachMenuOpen(false);
+    if (!fileList || fileList.length === 0) return;
+    const rawFiles = Array.from(fileList);
+    const valid: File[] = [];
+    for (const f of rawFiles) {
+      const check = validateChatUploadFile(f);
+      if (!check.valid) {
+        onNotice?.(check.error || 'Unsupported file selected.');
+        continue;
+      }
+      valid.push(f);
+    }
+    if (valid.length === 0) return;
+    const limit = mode === 'video' ? 1 : mode === 'photos' ? 6 : 4;
+    setPendingMode(mode);
+    setPendingFiles(valid.slice(0, limit));
+  };
+
+  const handleSendPendingMedia = async (caption: string) => {
+    if (!pendingMode || pendingFiles.length === 0 || uploading) return;
+    setUploading(true);
+    setUploadProgress(2);
+
+    try {
+      const uploadedAttachments: ChatAttachment[] = [];
+      const total = pendingFiles.length;
+
+      for (let i = 0; i < total; i += 1) {
+        const file = pendingFiles[i];
+        const kind = inferAttachmentKind(file.type, file.name);
+        const basePct = Math.round((i / total) * 100);
+        const slicePct = Math.round(100 / total);
+
+        let uploadBlob: Blob = file;
+        let uploadName = file.name;
+        let uploadMime = file.type || 'application/octet-stream';
+        let width: number | undefined;
+        let height: number | undefined;
+        let durationSec: number | undefined;
+        let thumbnailDataUrl: string | undefined;
+
+        if (kind === 'image') {
+          const comm = loadCommSettings();
+          setUploadStatusText(total > 1 ? `Preparing photo ${i + 1} of ${total}...` : 'Preparing photo...');
+          try {
+            const compressed = await compressImageSmart(file);
+            if (comm.autoCompressPhotos) {
+              uploadBlob = compressed.blob;
+              uploadName = compressed.fileName;
+              uploadMime = compressed.mimeType;
+            }
+            width = compressed.width;
+            height = compressed.height;
+            thumbnailDataUrl = compressed.thumbnailDataUrl;
+          } catch {
+            // Fall back to uploading the original file unchanged if browser cannot decode to canvas
+          }
+        } else if (kind === 'video') {
+          setUploadStatusText('Preparing video preview...');
+          const meta = await extractVideoMetadata(file);
+          width = meta.width;
+          height = meta.height;
+          durationSec = meta.durationSec;
+          thumbnailDataUrl = meta.thumbnailDataUrl || undefined;
+        }
+
+        setUploadStatusText(
+          total > 1 ? `Uploading ${i + 1} of ${total}...` : `Uploading ${uploadName}...`,
+        );
+
+        const uploaded = await uploadPrivateMedia({
+          blob: uploadBlob,
+          fileName: uploadName,
+          mimeType: uploadMime,
+          scopeType,
+          scopeId,
+          ownerUid: currentUid,
+          onProgress: (pct) => {
+            setUploadProgress(Math.min(99, basePct + Math.round((pct / 100) * slicePct)));
+          },
+        });
+
+        const att: ChatAttachment = {
+          mediaId: uploaded.mediaId,
+          kind,
+          fileName: uploaded.fileName,
+          mimeType: uploaded.mimeType,
+          size: uploaded.size,
+          ...(width ? { width } : {}),
+          ...(height ? { height } : {}),
+          ...(durationSec !== undefined && durationSec > 0 ? { durationSec } : {}),
+          ...(thumbnailDataUrl ? { thumbnailDataUrl } : {}),
+        };
+        uploadedAttachments.push(att);
+      }
+
+      setUploadProgress(100);
+      const isMedia = uploadedAttachments.every((a) => a.kind === 'image' || a.kind === 'video');
+      await onSendMedia({
+        messageType: isMedia ? 'media' : 'file',
+        attachments: uploadedAttachments,
+        caption,
+      });
+      ringtoneService.playChatSendPop();
+
+      setPendingFiles([]);
+      setPendingMode(null);
+    } catch (err) {
+      onNotice?.((err as Error)?.message || 'Failed to upload media.');
+    } finally {
+      setUploading(false);
+      setUploadProgress(0);
+      setUploadStatusText('');
+    }
+  };
+
+  const hasText = text.trim().length > 0;
+
+  return (
+    <div className="px-3 sm:px-4 py-2.5 border-t border-[var(--zapp-border)] zapp-card-surface">
+      {/* Hidden native file inputs */}
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+        multiple
+        onChange={(e) => {
+          handleFilesSelected('photos', e.target.files);
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
+      <input
+        ref={videoInputRef}
+        type="file"
+        accept="video/mp4,video/webm,video/quicktime,video/ogg"
+        onChange={(e) => {
+          handleFilesSelected('video', e.target.files);
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.md,.rtf,.json,.zip,.rar,.7z,.mp3,.wav,.m4a,.ogg,.aac,.flac,application/pdf,application/json,audio/*"
+        onChange={(e) => {
+          handleFilesSelected('file', e.target.files);
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
+
+      {/* Compact voice upload progress pill */}
+      {voiceUploading && (
+        <div className="mb-2 px-3 py-1.5 rounded-xl bg-[var(--zapp-surface-2)] border border-[var(--zapp-border)] flex items-center gap-2 text-xs">
+          <Loader2 className="w-3.5 h-3.5 animate-spin zapp-accent-text shrink-0" />
+          <span className="font-medium">Sending voice message...</span>
+          <div className="flex-1 h-1.5 rounded-full bg-[var(--zapp-border)] overflow-hidden">
+            <div
+              className="h-full zapp-accent-bg transition-all duration-150"
+              style={{ width: `${Math.max(10, voiceUploadProgress)}%` }}
+            />
+          </div>
+          <span className="tabular-nums font-semibold zapp-accent-text">{voiceUploadProgress}%</span>
+        </div>
+      )}
+
+      {/* Zapp Emoji & Sticker Picker Panel */}
+      {pickerTab && (
+        <EmojiStickerPicker
+          currentUid={currentUid}
+          initialTab={pickerTab}
+          customStickers={customStickers}
+          onSelectEmoji={handleInsertEmoji}
+          onSelectSticker={(meta) => {
+            void onSendSticker(meta)
+              .then(() => {
+                ringtoneService.playChatSendPop();
+              })
+              .catch((err) => {
+                onNotice?.((err as Error)?.message || 'Could not send sticker.');
+              });
+          }}
+          onClose={() => setPickerTab(null)}
+        />
+      )}
+
+      {/* Main Composer Row */}
+      <form onSubmit={handleSubmitText} className="flex items-center gap-2 relative">
+        {!isRecording && (
+          <>
+            {/* Compact Attachment Menu Trigger */}
+            <div ref={menuContainerRef} className="relative">
+              <button
+                type="button"
+                disabled={disabled || voiceUploading}
+                onClick={() => {
+                  setAttachMenuOpen((v) => !v);
+                  setPickerTab(null);
+                }}
+                aria-label="Attach photos, video, or files"
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center border transition shrink-0 ${
+                  attachMenuOpen
+                    ? 'zapp-accent-bg text-white border-transparent rotate-45 shadow-sm'
+                    : 'bg-[var(--zapp-surface-2)] border-[var(--zapp-border)] text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
+                }`}
+              >
+                <Plus className="w-5 h-5 transition-transform" />
+              </button>
+
+              {attachMenuOpen && (
+                <div className="absolute bottom-13 left-0 z-30 w-48 rounded-2xl zapp-card-surface border border-[var(--zapp-border)] shadow-xl p-1.5 space-y-0.5 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-surface-2)] transition text-left"
+                  >
+                    <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+                      <ImageIcon className="w-4 h-4" />
+                    </span>
+                    Photos (Multi)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-surface-2)] transition text-left"
+                  >
+                    <span className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-500 flex items-center justify-center">
+                      <Film className="w-4 h-4" />
+                    </span>
+                    Video
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-surface-2)] transition text-left"
+                  >
+                    <span className="w-7 h-7 rounded-lg bg-violet-500/15 text-violet-500 flex items-center justify-center">
+                      <Paperclip className="w-4 h-4" />
+                    </span>
+                    Document / Audio
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAttachMenuOpen(false);
+                      setPickerTab('sticker');
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-surface-2)] transition text-left"
+                  >
+                    <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-500 flex items-center justify-center">
+                      <Sparkles className="w-4 h-4" />
+                    </span>
+                    Zapp Stickers
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Text Input + Inline Emoji Toggle */}
+            <div className="flex-1 flex items-center bg-[var(--zapp-surface-2)] border border-[var(--zapp-border)] rounded-2xl px-2 focus-within:ring-2 focus-within:ring-[var(--zapp-accent)] transition">
+              <button
+                type="button"
+                disabled={disabled || voiceUploading}
+                onClick={() => {
+                  setAttachMenuOpen(false);
+                  setPickerTab((prev) => (prev ? null : 'emoji'));
+                }}
+                aria-label="Open Zapp Emojis and Stickers"
+                className={`w-9 h-9 rounded-xl flex items-center justify-center transition shrink-0 ${
+                  pickerTab
+                    ? 'zapp-accent-text bg-[var(--zapp-accent-soft)]'
+                    : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
+                }`}
+              >
+                <Smile className="w-5 h-5" />
+              </button>
+
+              <input
+                ref={inputRef}
+                type="text"
+                value={text}
+                disabled={disabled || voiceUploading}
+                onChange={(e) => handleTextChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !loadCommSettings().enterToSend) {
+                    e.preventDefault();
+                  }
+                }}
+                placeholder={placeholder}
+                maxLength={2000}
+                className="flex-1 bg-transparent px-2 py-2.5 text-sm outline-none min-w-0"
+              />
+            </div>
+          </>
+        )}
+
+        {/* Right Action: Send when typing, Hold-to-Record Mic when empty */}
+        {hasText && !isRecording ? (
+          <button
+            type="submit"
+            disabled={sendingText || disabled}
+            aria-label="Send message"
+            className="w-11 h-11 rounded-2xl zapp-accent-bg text-white flex items-center justify-center shrink-0 shadow-sm hover:opacity-95 active:scale-95 disabled:opacity-40 transition"
+          >
+            <Send className="w-4 h-4" />
+          </button>
+        ) : (
+          <VoiceRecorderControl
+            disabled={disabled || voiceUploading}
+            onRecordingStateChange={(rec) => {
+              setIsRecording(rec);
+              if (rec) {
+                setPickerTab(null);
+                setAttachMenuOpen(false);
+              }
+            }}
+            onSendVoice={handleSendVoice}
+            onError={onNotice}
+          />
+        )}
+      </form>
+
+      {/* Media Preview Modal */}
+      {pendingMode && pendingFiles.length > 0 && (
+        <MediaComposerModal
+          mode={pendingMode}
+          files={pendingFiles}
+          uploading={uploading}
+          uploadProgress={uploadProgress}
+          uploadStatusText={uploadStatusText}
+          onAddMorePhotos={
+            pendingMode === 'photos'
+              ? (more) => setPendingFiles((prev) => [...prev, ...more].slice(0, 6))
+              : undefined
+          }
+          onRemoveFile={(idx) => {
+            setPendingFiles((prev) => {
+              const next = prev.filter((_, i) => i !== idx);
+              if (next.length === 0) setPendingMode(null);
+              return next;
+            });
+          }}
+          onSend={(caption) => void handleSendPendingMedia(caption)}
+          onCancel={() => {
+            if (!uploading) {
+              setPendingFiles([]);
+              setPendingMode(null);
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+};

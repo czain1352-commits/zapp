@@ -2,7 +2,9 @@ import {
   collection,
   doc,
   getDocs,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -270,7 +272,7 @@ export function subscribeJigsawProgress(
   onData: (entries: JigsawPlayerProgressDoc[]) => void,
 ): () => void {
   return onSnapshot(
-    progressCollectionRef(roomId),
+    query(progressCollectionRef(roomId), limit(16)),
     (snap) => {
       const list = snap.docs.map((d) => d.data() as JigsawPlayerProgressDoc);
       onData(list);
@@ -284,7 +286,7 @@ export function subscribeJigsawCoopBoard(
   onData: (pieces: JigsawCoopPieceDoc[]) => void,
 ): () => void {
   return onSnapshot(
-    coopBoardCollectionRef(roomId),
+    query(coopBoardCollectionRef(roomId), limit(160)),
     (snap) => {
       const list = snap.docs.map((d) => d.data() as JigsawCoopPieceDoc);
       onData(list);

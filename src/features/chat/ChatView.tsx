@@ -1,41 +1,79 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Ban,
   Check,
   CheckCheck,
+  Flag,
+  Loader2,
   MessageCircle,
+  MessageSquareText,
+  MoreVertical,
   Palette,
   Phone,
   PhoneIncoming,
   PhoneMissed,
   PhoneOutgoing,
-  Send,
-  ShieldAlert,
+  Search,
   Smile,
   Trash2,
+  User as UserIcon,
   Video,
+  X,
 } from 'lucide-react';
 import { WallpaperCanvas } from '../../components/AmbientBackdrop';
-import { BlockReportModal } from '../../components/BlockReportModal';
+import { BlockReportModal, ReportTargetOption } from '../../components/BlockReportModal';
 import { UserAvatar } from '../../components/UserAvatar';
 import { REACTION_EMOJIS } from '../../core/constants';
 import { formatMessageTime, formatRelativeTime } from '../../core/utils';
-import { AppUser, CallKind, ChatMessage, ChatThread } from '../../models/types';
 import {
+  AbuseReport,
+  AppUser,
+  CallKind,
+  ChatAttachment,
+  ChatMessage,
+  ChatThread,
+  StickerMessageMeta,
+  VoiceMessageMeta,
+} from '../../models/types';
+import { MediaScopeType } from '../../services/chatMediaService';
+import {
+  clearAllDirectChatsForMe,
   deleteDirectMessage,
   deleteDirectMessageForMe,
+  getOrCreateDirectChat,
+  isChatPreviewClearedForUser,
+  loadClearedChatsMap,
   markDirectMessagesSeen,
   sendDirectMessage,
+  sendDirectRichMessage,
   setTypingStatus,
   subscribeChatMessages,
   subscribeTypingStatus,
   toggleDirectReaction,
 } from '../../services/chatService';
+import {
+  fetchRecentMessagesForSearch,
+  invalidateChatSearchCache,
+  MessageSearchResult,
+  searchContactsAndConversations,
+  searchMessagesInCollection,
+} from '../../services/chatSearchService';
+import { dispatchCrossDeviceNotification } from '../../services/notificationService';
+import { loadCommSettings } from '../../services/commSettingsService';
 import { unblockUser } from '../../services/safetyService';
 import { subscribeUserPresence } from '../../services/userService';
 import { useZappTheme } from '../../theme/ThemeProvider';
+import { ChatComposer } from './ChatComposer';
+import { ChatThemeQuickModal } from './ChatThemeQuickModal';
 import { ChatWallpaperModal } from './ChatWallpaperModal';
+import { ClearAllChatsModal } from './ClearAllChatsModal';
+import { MediaMessageContent } from './MediaMessageContent';
+import { QuickCallModal } from './QuickCallModal';
+import { VoiceMessagePlayer } from './VoiceMessagePlayer';
+import { ZappMessageText } from './ZappEmojiRenderer';
+import { formatZappTextPreview } from './zappEmojis';
+import { ZappStickerArt } from './zappStickers';
 
 export const MessageBubble: React.FC<{
   message: ChatMessage;
@@ -43,6 +81,8 @@ export const MessageBubble: React.FC<{
   sender?: AppUser;
   showSenderName?: boolean;
   myUid: string;
+  scopeType?: MediaScopeType;
+  scopeId?: string;
   onReact: (emoji: string) => void;
   onDelete: () => void;
   onDeleteForMe?: () => void;
@@ -53,6 +93,8 @@ export const MessageBubble: React.FC<{
   sender,
   showSenderName,
   myUid,
+  scopeType = 'chat',
+  scopeId = '',
   onReact,
   onDelete,
   onDeleteForMe,
@@ -240,21 +282,27 @@ export const MessageBubble: React.FC<{
   const incomingBg = chatCfg.useCustomBubbleColors ? chatCfg.incomingColor : palette.receivedBubble;
   const incomingText = chatCfg.useCustomBubbleColors ? chatCfg.incomingTextColor : palette.receivedText;
 
-  const bubbleStyle: React.CSSProperties | undefined = message.deleted
-    ? undefined
-    : isMine
-      ? {
-          background: chatCfg.useBubbleGradient
-            ? `linear-gradient(135deg, ${outgoingStart}, ${outgoingEnd})`
-            : outgoingStart,
-          color: palette.buttonText,
-          boxShadow: '0 8px 22px -8px rgba(var(--zapp-glow-rgb), 0.5)',
-        }
-      : {
-          backgroundColor: incomingBg,
-          color: incomingText,
-          borderColor: palette.border,
-        };
+  const isStickerMsg = !message.deleted && message.messageType === 'sticker' && Boolean(message.stickerMeta);
+  const isVoiceMsg = !message.deleted && message.messageType === 'voice' && Boolean(message.voiceMeta);
+  const hasAttachments =
+    !message.deleted && Array.isArray(message.attachments) && message.attachments.length > 0;
+
+  const bubbleStyle: React.CSSProperties | undefined =
+    message.deleted || isStickerMsg
+      ? undefined
+      : isMine
+        ? {
+            background: chatCfg.useBubbleGradient
+              ? `linear-gradient(135deg, ${outgoingStart}, ${outgoingEnd})`
+              : outgoingStart,
+            color: palette.buttonText,
+            boxShadow: '0 8px 22px -8px rgba(var(--zapp-glow-rgb), 0.5)',
+          }
+        : {
+            backgroundColor: incomingBg,
+            color: incomingText,
+            borderColor: palette.border,
+          };
 
   const canDeleteForEveryone = isMine && !message.deleted;
   const canDeleteAny = canDeleteForEveryone || Boolean(onDeleteForMe);
@@ -288,15 +336,60 @@ export const MessageBubble: React.FC<{
               }
             }}
             style={bubbleStyle}
-            className={`px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words cursor-pointer select-text ${
+            className={`${
+              isStickerMsg
+                ? 'p-1 bg-transparent cursor-pointer select-none'
+                : hasAttachments
+                  ? 'p-2.5 rounded-2xl text-sm leading-relaxed break-words cursor-pointer'
+                  : 'px-4 py-2.5 rounded-2xl text-sm leading-relaxed break-words cursor-pointer select-text'
+            } ${
               message.deleted
                 ? 'zapp-surface italic border opacity-70'
-                : isMine
-                  ? 'zapp-bubble-out rounded-br-md'
-                  : 'zapp-bubble-in border rounded-bl-md shadow-xs'
+                : isStickerMsg
+                  ? ''
+                  : isMine
+                    ? 'zapp-bubble-out rounded-br-md'
+                    : 'zapp-bubble-in border rounded-bl-md shadow-xs'
             }`}
           >
-            {message.deleted ? 'Message deleted' : message.text}
+            {message.deleted ? (
+              'Message deleted'
+            ) : isStickerMsg && message.stickerMeta ? (
+              <ZappStickerArt
+                stickerId={message.stickerMeta.stickerId}
+                customImageUrl={message.stickerMeta.imageDataUrl}
+                label={message.stickerMeta.label}
+                size={128}
+                className="transition-transform hover:scale-105"
+              />
+            ) : isVoiceMsg && message.voiceMeta ? (
+              <div onClick={(e) => e.stopPropagation()}>
+                <VoiceMessagePlayer
+                  meta={message.voiceMeta}
+                  scopeType={scopeType}
+                  scopeId={scopeId}
+                  isMine={isMine}
+                />
+              </div>
+            ) : hasAttachments && message.attachments ? (
+              <div className="space-y-2" onClick={(e) => e.stopPropagation()}>
+                <MediaMessageContent
+                  attachments={message.attachments}
+                  scopeType={scopeType}
+                  scopeId={scopeId}
+                  isMine={isMine}
+                />
+                {message.text && (
+                  <div className="px-1 pt-0.5 zapp-chat-text">
+                    <ZappMessageText text={message.text} />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="zapp-chat-text">
+                <ZappMessageText text={message.text} />
+              </div>
+            )}
           </div>
 
           {(!message.deleted || canDeleteAny) && (
@@ -440,9 +533,12 @@ export const ChatView: React.FC<{
   usersMap: Record<string, AppUser>;
   friends: AppUser[];
   blockedUids?: Set<string>;
+  myReports?: AbuseReport[];
   onSelectChat: (chatId: string | null) => void;
   onStartFriendChat: (friendUid: string) => void;
   onStartDirectCall?: (chatId: string, friendUid: string, callType: CallKind) => void;
+  onOpenThemeSettings?: () => void;
+  onNotify?: (message: string) => void;
 }> = ({
   currentUser,
   chats,
@@ -450,19 +546,41 @@ export const ChatView: React.FC<{
   usersMap,
   friends,
   blockedUids,
+  myReports,
   onSelectChat,
   onStartFriendChat,
   onStartDirectCall,
+  onOpenThemeSettings,
+  onNotify,
 }) => {
   const { state } = useZappTheme();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [text, setText] = useState('');
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherOnline, setOtherOnline] = useState(false);
   const [showWallpaperModal, setShowWallpaperModal] = useState(false);
+  const [showThemeModal, setShowThemeModal] = useState(false);
   const [showSafetyModal, setShowSafetyModal] = useState(false);
+  const [showClearChatsModal, setShowClearChatsModal] = useState(false);
+  const [quickCallMode, setQuickCallMode] = useState<CallKind | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [composerNotice, setComposerNotice] = useState('');
+  const [clearedMap, setClearedMap] = useState<Record<string, number>>(() =>
+    loadClearedChatsMap(currentUser.uid),
+  );
+
+  // Dashboard Search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchExpanded, setMobileSearchExpanded] = useState(false);
+  const [searchingMessages, setSearchingMessages] = useState(false);
+  const [messageResults, setMessageResults] = useState<MessageSearchResult[]>([]);
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+
   const bottomRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activeChat = chats.find((c) => c.id === activeChatId) || null;
   const otherUid = activeChat?.members.find((uid) => uid !== currentUser.uid) || '';
@@ -471,13 +589,54 @@ export const ChatView: React.FC<{
   const visibleMessages = messages.filter((m) => !m.deletedFor?.includes(currentUser.uid));
 
   useEffect(() => {
+    setClearedMap(loadClearedChatsMap(currentUser.uid));
+  }, [currentUser.uid]);
+
+  useEffect(() => {
+    if (!composerNotice) return;
+    const t = setTimeout(() => setComposerNotice(''), 4000);
+    return () => clearTimeout(t);
+  }, [composerNotice]);
+
+  // Close dropdown menu & search popover on outside click or Escape
+  useEffect(() => {
+    if (!menuOpen && !searchOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (menuOpen && menuContainerRef.current && !menuContainerRef.current.contains(target)) {
+        setMenuOpen(false);
+      }
+      if (searchOpen && searchContainerRef.current && !searchContainerRef.current.contains(target)) {
+        setSearchOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setSearchOpen(false);
+        if (mobileSearchExpanded) {
+          setMobileSearchExpanded(false);
+        }
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen, searchOpen, mobileSearchExpanded]);
+
+  useEffect(() => {
     if (!activeChatId) {
       setMessages([]);
       return;
     }
     const unsub = subscribeChatMessages(activeChatId, (msgs) => {
       setMessages(msgs);
-      void markDirectMessagesSeen(activeChatId, currentUser.uid, msgs);
+      if (loadCommSettings().readReceiptsEnabled) {
+        void markDirectMessagesSeen(activeChatId, currentUser.uid, msgs);
+      }
     });
     return unsub;
   }, [activeChatId, currentUser.uid]);
@@ -498,310 +657,970 @@ export const ChatView: React.FC<{
     return subscribeUserPresence(otherUid, setOtherOnline);
   }, [otherUid]);
 
+  // Scroll to bottom on new messages unless user just jumped to a search match
   useEffect(() => {
+    if (highlightedMessageId) return;
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [visibleMessages.length, otherTyping]);
+  }, [visibleMessages.length, otherTyping, highlightedMessageId]);
 
-  const handleInputChange = (val: string) => {
-    setText(val);
-    if (!activeChatId) return;
-    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-    void setTypingStatus(activeChatId, currentUser.uid, val.trim().length > 0);
-    typingTimeoutRef.current = setTimeout(() => {
-      void setTypingStatus(activeChatId, currentUser.uid, false);
-    }, 3000);
+  // Scroll smoothly to a jumped message search result and highlight it briefly
+  useEffect(() => {
+    if (!highlightedMessageId) return;
+    const existsInThread = visibleMessages.some((m) => m.id === highlightedMessageId);
+    if (!existsInThread) return;
+    const raf = requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-message-id="${highlightedMessageId}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+    const clearTimer = setTimeout(() => {
+      setHighlightedMessageId(null);
+    }, 2600);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(clearTimer);
+    };
+  }, [highlightedMessageId, visibleMessages]);
+
+  // Instant contacts & conversations search
+  const { contacts: matchedContacts, conversations: matchedConversations } = useMemo(
+    () =>
+      searchContactsAndConversations({
+        query: searchQuery,
+        currentUid: currentUser.uid,
+        chats,
+        friends,
+        usersMap,
+        clearedMap,
+      }),
+    [searchQuery, currentUser.uid, chats, friends, usersMap, clearedMap],
+  );
+
+  // Debounced, cached message-text search across real Firestore conversations
+  const chatIdsKey = useMemo(() => chats.map((c) => c.id).join(','), [chats]);
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setMessageResults([]);
+      setSearchingMessages(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchingMessages(true);
+    const timer = setTimeout(() => {
+      const ids = chatIdsKey ? chatIdsKey.split(',') : [];
+      void fetchRecentMessagesForSearch({
+        chatIds: ids,
+        liveChatId: activeChatId,
+        liveMessages: messages,
+      })
+        .then((messagesByChat) => {
+          if (cancelled) return;
+          const matches = searchMessagesInCollection({
+            query: trimmed,
+            currentUid: currentUser.uid,
+            chats,
+            messagesByChat,
+            usersMap,
+          });
+          setMessageResults(matches);
+        })
+        .catch(() => {
+          if (!cancelled) setMessageResults([]);
+        })
+        .finally(() => {
+          if (!cancelled) setSearchingMessages(false);
+        });
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery, chatIdsKey, activeChatId, messages, currentUser.uid, chats, usersMap]);
+
+  const clearSearch = useCallback(() => {
+    setSearchQuery('');
+    setMessageResults([]);
+    setSearchOpen(false);
+    setMobileSearchExpanded(false);
+  }, []);
+
+  const handleHeaderCallClick = (callType: CallKind) => {
+    if (!onStartDirectCall) return;
+    if (activeChat && otherUid) {
+      if (isOtherBlocked) {
+        onNotify?.('Unblock this user before placing a call.');
+        return;
+      }
+      onStartDirectCall(activeChat.id, otherUid, callType);
+      return;
+    }
+    setQuickCallMode(callType);
   };
 
-  const handleSend = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeChatId || !text.trim()) return;
-    const toSend = text;
-    setText('');
+  const handleQuickCallTarget = async (
+    friendUid: string,
+    existingChatId: string | null,
+    callType: CallKind,
+  ) => {
+    if (!onStartDirectCall) return;
+    const chatId = existingChatId || (await getOrCreateDirectChat(currentUser.uid, friendUid));
+    onSelectChat(chatId);
+    onStartDirectCall(chatId, friendUid, callType);
+  };
+
+  const handleClearAllChatsConfirmed = async () => {
+    const chatIds = chats.map((c) => c.id);
+    const res = await clearAllDirectChatsForMe(currentUser.uid, chatIds);
+    invalidateChatSearchCache();
+    setClearedMap(loadClearedChatsMap(currentUser.uid));
+    onNotify?.(
+      res.clearedMessages > 0
+        ? `Cleared ${res.clearedMessages} ${res.clearedMessages === 1 ? 'message' : 'messages'} from your view.`
+        : 'All chats cleared from your view.',
+    );
+  };
+
+  const reportSelectableTargets = useMemo<ReportTargetOption[]>(() => {
+    if (activeChat && otherUid) return [];
+    const seen = new Set<string>();
+    const options: ReportTargetOption[] = [];
+    for (const chat of chats) {
+      const uid = chat.members.find((m) => m !== currentUser.uid);
+      if (!uid || seen.has(uid)) continue;
+      seen.add(uid);
+      options.push({
+        uid,
+        user: usersMap[uid],
+        contextId: chat.id,
+      });
+    }
+    for (const friend of friends) {
+      if (!friend.uid || friend.uid === currentUser.uid || seen.has(friend.uid)) continue;
+      seen.add(friend.uid);
+      options.push({
+        uid: friend.uid,
+        user: friend,
+        contextId: `profile_${friend.uid}`,
+      });
+    }
+    return options;
+  }, [activeChat, otherUid, chats, friends, currentUser.uid, usersMap]);
+
+  const notifyDirectRecipient = (previewBody: string) => {
+    if (!activeChatId || !otherUid) return;
+    void dispatchCrossDeviceNotification({
+      recipientUids: [otherUid],
+      senderUid: currentUser.uid,
+      senderName: currentUser.displayName,
+      kind: 'message',
+      title: currentUser.displayName,
+      body: previewBody.trim().slice(0, 160),
+      targetType: 'chat',
+      targetId: activeChatId,
+      tag: `zapp-msg-${activeChatId}-${Date.now().toString(36)}`,
+    });
+  };
+
+  const handleTypingChange = (isTyping: boolean) => {
+    if (!activeChatId) return;
+    if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+    if (!loadCommSettings().typingIndicatorsEnabled) {
+      if (!isTyping) {
+        void setTypingStatus(activeChatId, currentUser.uid, false);
+      }
+      return;
+    }
+    void setTypingStatus(activeChatId, currentUser.uid, isTyping);
+    if (isTyping) {
+      typingTimeoutRef.current = setTimeout(() => {
+        void setTypingStatus(activeChatId, currentUser.uid, false);
+      }, 3000);
+    }
+  };
+
+  const handleSendText = async (toSend: string) => {
+    if (!activeChatId || !toSend.trim()) return;
     if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
     await Promise.all([
       sendDirectMessage(activeChatId, currentUser.uid, toSend),
       setTypingStatus(activeChatId, currentUser.uid, false),
     ]);
+    notifyDirectRecipient(formatZappTextPreview(toSend));
+  };
+
+  const handleSendVoice = async (voiceMeta: VoiceMessageMeta) => {
+    if (!activeChatId) return;
+    const preview = await sendDirectRichMessage(activeChatId, currentUser.uid, {
+      messageType: 'voice',
+      voiceMeta,
+    });
+    notifyDirectRecipient(preview);
+  };
+
+  const handleSendSticker = async (stickerMeta: StickerMessageMeta) => {
+    if (!activeChatId) return;
+    const preview = await sendDirectRichMessage(activeChatId, currentUser.uid, {
+      messageType: 'sticker',
+      stickerMeta,
+    });
+    notifyDirectRecipient(preview);
+  };
+
+  const handleSendMedia = async (params: {
+    messageType: 'media' | 'file';
+    attachments: ChatAttachment[];
+    caption: string;
+  }) => {
+    if (!activeChatId) return;
+    const preview = await sendDirectRichMessage(activeChatId, currentUser.uid, {
+      messageType: params.messageType,
+      attachments: params.attachments,
+      caption: params.caption,
+    });
+    notifyDirectRecipient(preview);
   };
 
   const activeWallpaper = activeChat
     ? state.chatAppearance.perChatWallpapers[activeChat.id] || state.chatAppearance.defaultWallpaper
     : state.chatAppearance.defaultWallpaper;
 
+  const trimmedQuery = searchQuery.trim();
+  const hasAnySearchResults =
+    matchedConversations.length > 0 || matchedContacts.length > 0 || messageResults.length > 0;
+  const showSearchDropdown = searchOpen && trimmedQuery.length > 0;
+
   return (
-    <div className="h-[calc(100vh-4rem)] flex zapp-enter">
-      {/* Chat List Sidebar */}
-      <aside
-        className={`${
-          activeChatId ? 'hidden md:flex' : 'flex'
-        } zapp-surface w-full md:w-80 lg:w-96 flex-col border-r`}
-      >
-        <div className="p-4 border-b border-[var(--zapp-border)]">
-          <h1 className="text-lg font-bold tracking-tight">Messages</h1>
-          <p className="text-xs text-[var(--zapp-muted)]">
-            Real-time 1-to-1 chats with friends
-          </p>
-        </div>
-
-        <div className="flex-1 overflow-y-auto divide-y divide-[var(--zapp-border)]">
-          {chats.length === 0 && friends.length === 0 ? (
-            <div className="p-8 text-center space-y-3">
-              <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
-                <MessageCircle className="w-5 h-5 zapp-icon-accent" />
-              </div>
-              <p className="text-sm font-semibold">No chats yet</p>
-              <p className="text-xs text-[var(--zapp-muted)]">
-                Add a friend from the Friends tab to start messaging.
+    <div className="h-[calc(100vh-4rem)] flex flex-col zapp-enter">
+      {/* Unified Premium Chat Dashboard Header */}
+      <header className="zapp-nav h-14 sm:h-15 px-3 sm:px-5 border-b border-[var(--zapp-border)] backdrop-blur-xl flex items-center justify-between gap-2 sm:gap-4 relative z-30 shrink-0">
+        {/* Left Zone: Mobile Active Chat Identity OR Full Search Bar */}
+        {activeChat && !mobileSearchExpanded && (
+          <div className="flex md:hidden items-center gap-2 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => onSelectChat(null)}
+              aria-label="Back to chats"
+              className="min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center rounded-xl hover:bg-[var(--zapp-surface)] transition-colors shrink-0"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <UserAvatar
+              photoUrl={otherUser?.photoUrl}
+              name={otherUser?.displayName || 'Friend'}
+              size="sm"
+            />
+            <div className="min-w-0">
+              <p className="font-semibold text-sm truncate leading-tight">
+                {otherUser?.displayName || 'Friend'}
               </p>
+              {otherTyping ? (
+                <p className="text-[11px] font-medium text-[var(--zapp-accent)] truncate">
+                  Typing...
+                </p>
+              ) : otherOnline ? (
+                <p className="text-[11px] font-medium text-emerald-500 dark:text-emerald-400 truncate">
+                  Online
+                </p>
+              ) : null}
             </div>
-          ) : (
-            <>
-              {chats.map((chat) => {
-                const partnerUid = chat.members.find((m) => m !== currentUser.uid) || '';
-                const partner = usersMap[partnerUid];
-                const isSelected = chat.id === activeChatId;
-                return (
-                  <button
-                    key={chat.id}
-                    type="button"
-                    onClick={() => onSelectChat(chat.id)}
-                    style={
-                      isSelected
-                        ? {
-                            backgroundColor: 'var(--zapp-card)',
-                            borderRight: '3px solid var(--zapp-primary)',
-                          }
-                        : undefined
-                    }
-                    className="w-full p-4 flex items-center gap-3 text-left transition-colors hover:bg-[var(--zapp-card)]/60"
-                  >
-                    <UserAvatar photoUrl={partner?.photoUrl} name={partner?.displayName || 'User'} size="md" />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm truncate">
-                          {partner?.displayName || 'Friend'}
-                        </span>
-                        <span className="text-[11px] text-[var(--zapp-muted)] shrink-0">
-                          {formatRelativeTime(chat.lastTime)}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5">
-                        {chat.lastMessage || 'Start a conversation'}
-                      </p>
-                    </div>
-                  </button>
-                );
-              })}
+          </div>
+        )}
 
-              {friends
-                .filter((f) => !chats.some((c) => c.members.includes(f.uid)))
-                .map((friend) => (
-                  <button
-                    key={friend.uid}
-                    type="button"
-                    onClick={() => onStartFriendChat(friend.uid)}
-                    className="w-full p-4 flex items-center gap-3 text-left hover:bg-[var(--zapp-card)]/60 transition-colors"
-                  >
-                    <UserAvatar photoUrl={friend.photoUrl} name={friend.displayName} size="md" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-sm truncate">{friend.displayName}</p>
-                      <p className="text-xs text-[var(--zapp-accent)] truncate mt-0.5">
-                        Tap to start chatting
+        {/* Premium Search Bar (always visible on md+, and on mobile chat list or when search icon tapped) */}
+        <div
+          ref={searchContainerRef}
+          className={`${
+            activeChat && !mobileSearchExpanded ? 'hidden md:flex' : 'flex'
+          } items-center gap-2.5 flex-1 min-w-0 max-w-xl relative`}
+        >
+          {activeChat && mobileSearchExpanded && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSearchExpanded(false);
+                setSearchOpen(false);
+              }}
+              aria-label="Close search"
+              className="md:hidden min-h-[40px] min-w-[40px] rounded-xl hover:bg-[var(--zapp-surface)] flex items-center justify-center shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
+
+          <span className="hidden lg:inline text-base font-bold tracking-tight whitespace-nowrap shrink-0">
+            Chats
+          </span>
+
+          <div className="relative flex-1 min-w-0 flex items-center">
+            <Search className="w-4 h-4 text-[var(--zapp-muted)] absolute left-3.5 pointer-events-none" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onFocus={() => setSearchOpen(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setSearchOpen(true);
+              }}
+              placeholder="Search users, chats, or messages..."
+              aria-label="Search users, conversations, and messages"
+              className="zapp-input w-full h-10 pl-10 pr-9 rounded-2xl text-sm transition-shadow focus:ring-2 focus:ring-[var(--zapp-primary)]/40"
+            />
+            {searchingMessages && trimmedQuery.length >= 2 && (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--zapp-muted)] absolute right-9 pointer-events-none" />
+            )}
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={clearSearch}
+                aria-label="Clear search"
+                className="absolute right-1.5 w-7 h-7 rounded-lg flex items-center justify-center text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-surface)] transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Live Search Results Popover */}
+          {showSearchDropdown && (
+            <div
+              role="region"
+              aria-label="Search results"
+              className="zapp-card absolute top-full left-0 right-0 mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-[var(--zapp-border)] shadow-2xl backdrop-blur-xl z-50 zapp-enter"
+            >
+              {!hasAnySearchResults && !searchingMessages ? (
+                <div className="p-6 text-center space-y-2">
+                  <div className="w-10 h-10 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
+                    <Search className="w-4 h-4 text-[var(--zapp-muted)]" />
+                  </div>
+                  <p className="text-sm font-semibold">
+                    No results for &ldquo;{trimmedQuery}&rdquo;
+                  </p>
+                  <p className="text-xs text-[var(--zapp-muted)]">
+                    Try searching a friend&apos;s name, username, or a word from your messages.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--zapp-border)]">
+                  {/* Conversations */}
+                  {matchedConversations.length > 0 && (
+                    <div className="p-2">
+                      <p className="px-2.5 py-1 text-[11px] font-semibold text-[var(--zapp-muted)]">
+                        Conversations · {matchedConversations.length}
                       </p>
+                      <div className="space-y-0.5">
+                        {matchedConversations.map((item) => (
+                          <button
+                            key={item.chat.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectChat(item.chat.id);
+                              clearSearch();
+                            }}
+                            className="w-full px-2.5 py-2 rounded-xl flex items-center gap-3 text-left hover:bg-[var(--zapp-surface)] transition-colors"
+                          >
+                            <UserAvatar
+                              photoUrl={item.partner?.photoUrl}
+                              name={item.partner?.displayName || 'Friend'}
+                              size="sm"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold truncate">
+                                  {item.partner?.displayName || 'Friend'}
+                                </span>
+                                <span className="text-[11px] text-[var(--zapp-muted)] tabular-nums shrink-0">
+                                  {formatRelativeTime(item.chat.lastTime)}
+                                </span>
+                              </div>
+                              <p className="text-xs text-[var(--zapp-muted)] truncate">
+                                {item.previewText}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </button>
-                ))}
-            </>
+                  )}
+
+                  {/* Messages */}
+                  {(messageResults.length > 0 || (searchingMessages && trimmedQuery.length >= 2)) && (
+                    <div className="p-2">
+                      <div className="px-2.5 py-1 flex items-center justify-between text-[11px] font-semibold text-[var(--zapp-muted)]">
+                        <span>
+                          Messages{messageResults.length > 0 ? ` · ${messageResults.length}` : ''}
+                        </span>
+                        {searchingMessages && (
+                          <span className="inline-flex items-center gap-1">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            Searching
+                          </span>
+                        )}
+                      </div>
+                      {messageResults.length > 0 && (
+                        <div className="space-y-0.5">
+                          {messageResults.map((hit) => (
+                            <button
+                              key={`${hit.chatId}_${hit.messageId}`}
+                              type="button"
+                              onClick={() => {
+                                onSelectChat(hit.chatId);
+                                setHighlightedMessageId(hit.messageId);
+                                clearSearch();
+                              }}
+                              className="w-full px-2.5 py-2 rounded-xl flex items-start gap-2.5 text-left hover:bg-[var(--zapp-surface)] transition-colors"
+                            >
+                              <div className="w-8 h-8 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0 mt-0.5">
+                                <MessageSquareText className="w-3.5 h-3.5 zapp-icon-accent" />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-semibold truncate">
+                                    {hit.partner?.displayName || 'Friend'}
+                                  </span>
+                                  {hit.timeMs > 0 && (
+                                    <span className="text-[11px] text-[var(--zapp-muted)] tabular-nums shrink-0">
+                                      {new Date(hit.timeMs).toLocaleDateString(undefined, {
+                                        month: 'short',
+                                        day: 'numeric',
+                                      })}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5">
+                                  {hit.senderUid === currentUser.uid ? 'You: ' : ''}
+                                  {hit.snippet.before}
+                                  {hit.snippet.match && (
+                                    <mark className="bg-[var(--zapp-primary)]/20 text-[var(--zapp-text)] font-semibold rounded px-0.5">
+                                      {hit.snippet.match}
+                                    </mark>
+                                  )}
+                                  {hit.snippet.after}
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Contacts & Friends */}
+                  {matchedContacts.length > 0 && (
+                    <div className="p-2">
+                      <p className="px-2.5 py-1 text-[11px] font-semibold text-[var(--zapp-muted)]">
+                        People · {matchedContacts.length}
+                      </p>
+                      <div className="space-y-0.5">
+                        {matchedContacts.map(({ user, existingChatId }) => (
+                          <button
+                            key={user.uid}
+                            type="button"
+                            onClick={() => {
+                              if (existingChatId) {
+                                onSelectChat(existingChatId);
+                              } else {
+                                onStartFriendChat(user.uid);
+                              }
+                              clearSearch();
+                            }}
+                            className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-3 text-left hover:bg-[var(--zapp-surface)] transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <UserAvatar
+                                photoUrl={user.photoUrl}
+                                name={user.displayName}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold truncate">{user.displayName}</p>
+                                <p className="text-[11px] text-[var(--zapp-muted)] truncate">
+                                  @{user.username}
+                                </p>
+                              </div>
+                            </div>
+                            <span className="text-[11px] font-semibold text-[var(--zapp-accent)] inline-flex items-center gap-1 shrink-0">
+                              <UserIcon className="w-3 h-3" />
+                              Chat
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
-      </aside>
 
-      {/* Active Chat Thread */}
-      <section className={`${activeChatId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0 relative`}>
-        {activeChat ? (
-          <>
-            <header className="zapp-nav h-16 px-4 sm:px-6 border-b backdrop-blur-md flex items-center justify-between gap-3 relative z-10">
-              <div className="flex items-center gap-3 min-w-0">
+        {/* Right Zone: Search Trigger (mobile thread only) + Voice Call + Video Call + Three-Dot Menu */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {activeChat && !mobileSearchExpanded && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSearchExpanded(true);
+                setSearchOpen(true);
+                setTimeout(() => searchInputRef.current?.focus(), 40);
+              }}
+              aria-label="Search chats and messages"
+              className="md:hidden zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center shrink-0"
+            >
+              <Search className="w-4 h-4 zapp-icon-accent" />
+            </button>
+          )}
+
+          {onStartDirectCall && (
+            <>
+              <button
+                type="button"
+                disabled={Boolean(activeChat && isOtherBlocked)}
+                onClick={() => handleHeaderCallClick('voice')}
+                aria-label="Voice call"
+                title={activeChat ? `Voice call ${otherUser?.displayName || 'friend'}` : 'New voice call'}
+                className="zapp-btn-secondary min-h-[40px] min-w-[40px] lg:px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40 transition-transform active:scale-95"
+              >
+                <Phone className="w-4 h-4 zapp-icon-accent" />
+                <span className="hidden lg:inline">Voice Call</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(activeChat && isOtherBlocked)}
+                onClick={() => handleHeaderCallClick('video')}
+                aria-label="Video call"
+                title={activeChat ? `Video call ${otherUser?.displayName || 'friend'}` : 'New video call'}
+                className="zapp-btn-primary min-h-[40px] min-w-[40px] lg:px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40 transition-transform active:scale-95"
+              >
+                <Video className="w-4 h-4" />
+                <span className="hidden lg:inline">Video Call</span>
+              </button>
+            </>
+          )}
+
+          {/* Three-Dot Menu (⋮) */}
+          <div ref={menuContainerRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setMenuOpen((v) => !v);
+                setSearchOpen(false);
+              }}
+              aria-label="Chat options menu"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              className={`zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                menuOpen ? 'ring-2 ring-[var(--zapp-primary)]/40' : ''
+              }`}
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                aria-label="Chat dashboard options"
+                className="zapp-card absolute right-0 top-full mt-2 w-60 p-1.5 rounded-2xl border border-[var(--zapp-border)] shadow-2xl backdrop-blur-xl z-50 zapp-enter"
+              >
                 <button
                   type="button"
-                  onClick={() => onSelectChat(null)}
-                  aria-label="Back to chats"
-                  className="md:hidden min-h-[44px] min-w-[44px] -ml-2 flex items-center justify-center rounded-xl hover:bg-[var(--zapp-surface)] transition-colors"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setShowThemeModal(true);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left hover:bg-[var(--zapp-surface)] transition-colors"
                 >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-                <UserAvatar photoUrl={otherUser?.photoUrl} name={otherUser?.displayName || 'Friend'} size="sm" />
-                <div className="min-w-0">
-                  <p className="font-semibold text-sm truncate">{otherUser?.displayName || 'Friend'}</p>
-                  {otherTyping ? (
-                    <p className="text-xs font-medium text-[var(--zapp-accent)] truncate">Typing...</p>
-                  ) : otherOnline ? (
-                    <p className="text-xs font-medium text-emerald-500 dark:text-emerald-400 inline-flex items-center gap-1.5 truncate">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 shrink-0" />
-                      Online
+                  <span className="w-8 h-8 rounded-lg bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+                    <Palette className="w-4 h-4 zapp-icon-accent" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold truncate">Change Theme</p>
+                    <p className="text-[11px] text-[var(--zapp-muted)] truncate">
+                      Themes, bubbles &amp; wallpaper
                     </p>
-                  ) : null}
-                </div>
-              </div>
+                  </div>
+                </button>
 
-              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-                {onStartDirectCall && otherUid && (
-                  <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setShowSafetyModal(true);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left hover:bg-[var(--zapp-surface)] transition-colors"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-amber-500/12 text-amber-500 flex items-center justify-center shrink-0">
+                    <Flag className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold truncate">Report</p>
+                    <p className="text-[11px] text-[var(--zapp-muted)] truncate">
+                      Report a conversation or user
+                    </p>
+                  </div>
+                </button>
+
+                <div className="my-1.5 border-t border-[var(--zapp-border)]" />
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setShowClearChatsModal(true);
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left hover:bg-rose-500/10 transition-colors"
+                >
+                  <span className="w-8 h-8 rounded-lg bg-rose-500/12 text-rose-500 flex items-center justify-center shrink-0">
+                    <Trash2 className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-rose-500 truncate">Clear All Chats</p>
+                    <p className="text-[11px] text-[var(--zapp-muted)] truncate">
+                      Hide history on your account
+                    </p>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Split Workspace: Sidebar + Conversation */}
+      <div className="flex-1 min-h-0 flex">
+        {/* Chat List Sidebar */}
+        <aside
+          className={`${
+            activeChatId ? 'hidden md:flex' : 'flex'
+          } zapp-surface w-full md:w-80 lg:w-96 flex-col border-r border-[var(--zapp-border)]`}
+        >
+          <div className="px-4 py-3 border-b border-[var(--zapp-border)] flex items-center justify-between gap-2">
+            <h1 className="text-sm font-bold tracking-tight">Conversations</h1>
+            <span className="text-xs text-[var(--zapp-muted)] tabular-nums">
+              {chats.length} {chats.length === 1 ? 'chat' : 'chats'}
+            </span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-2 space-y-0.5 pb-20 md:pb-3">
+            {chats.length === 0 && friends.length === 0 ? (
+              <div className="p-8 text-center space-y-3">
+                <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
+                  <MessageCircle className="w-5 h-5 zapp-icon-accent" />
+                </div>
+                <p className="text-sm font-semibold">No chats yet</p>
+                <p className="text-xs text-[var(--zapp-muted)]">
+                  Add a friend from the Friends tab to start messaging.
+                </p>
+              </div>
+            ) : (
+              <>
+                {chats.map((chat) => {
+                  const partnerUid = chat.members.find((m) => m !== currentUser.uid) || '';
+                  const partner = usersMap[partnerUid];
+                  const isSelected = chat.id === activeChatId;
+                  const previewCleared = isChatPreviewClearedForUser(chat, clearedMap);
+                  return (
                     <button
+                      key={chat.id}
                       type="button"
-                      disabled={isOtherBlocked}
-                      onClick={() => onStartDirectCall(activeChat.id, otherUid, 'voice')}
-                      aria-label="Start voice call"
-                      className="zapp-btn-secondary h-9 w-9 sm:w-auto sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-40"
+                      onClick={() => onSelectChat(chat.id)}
+                      className={`w-full px-3 py-3 rounded-2xl flex items-center gap-3 text-left transition-all ${
+                        isSelected
+                          ? 'bg-[var(--zapp-card)] ring-1 ring-[var(--zapp-primary)]/40 shadow-xs'
+                          : 'hover:bg-[var(--zapp-card)]/60'
+                      }`}
                     >
-                      <Phone className="w-4 h-4 zapp-icon-accent" />
-                      <span className="hidden lg:inline">Voice</span>
+                      <UserAvatar
+                        photoUrl={partner?.photoUrl}
+                        name={partner?.displayName || 'User'}
+                        size="md"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-sm truncate">
+                            {partner?.displayName || 'Friend'}
+                          </span>
+                          <span className="text-[11px] text-[var(--zapp-muted)] tabular-nums shrink-0">
+                            {formatRelativeTime(chat.lastTime)}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-xs truncate mt-0.5 ${
+                            previewCleared
+                              ? 'italic text-[var(--zapp-muted)]/75'
+                              : 'text-[var(--zapp-muted)]'
+                          }`}
+                        >
+                          {previewCleared
+                            ? 'Chat cleared'
+                            : chat.lastMessage || 'Start a conversation'}
+                        </p>
+                      </div>
                     </button>
+                  );
+                })}
+
+                {friends
+                  .filter((f) => !chats.some((c) => c.members.includes(f.uid)))
+                  .map((friend) => (
                     <button
+                      key={friend.uid}
                       type="button"
-                      disabled={isOtherBlocked}
-                      onClick={() => onStartDirectCall(activeChat.id, otherUid, 'video')}
-                      aria-label="Start video call"
-                      className="zapp-btn-primary h-9 w-9 sm:w-auto sm:px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 disabled:opacity-40"
+                      onClick={() => onStartFriendChat(friend.uid)}
+                      className="w-full px-3 py-3 rounded-2xl flex items-center gap-3 text-left hover:bg-[var(--zapp-card)]/60 transition-colors"
                     >
-                      <Video className="w-4 h-4" />
-                      <span className="hidden lg:inline">Video</span>
+                      <UserAvatar
+                        photoUrl={friend.photoUrl}
+                        name={friend.displayName}
+                        size="md"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-sm truncate">{friend.displayName}</p>
+                        <p className="text-xs text-[var(--zapp-accent)] truncate mt-0.5">
+                          Tap to start chatting
+                        </p>
+                      </div>
                     </button>
-                  </>
-                )}
+                  ))}
+              </>
+            )}
+          </div>
+        </aside>
+
+        {/* Active Chat Thread */}
+        <section
+          className={`${activeChatId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0 relative`}
+        >
+          {activeChat ? (
+            <>
+              {/* Desktop / Tablet Thread Identity Sub-Header */}
+              <div className="hidden md:flex zapp-surface h-14 px-5 border-b border-[var(--zapp-border)] items-center justify-between gap-3 relative z-10 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <UserAvatar
+                    photoUrl={otherUser?.photoUrl}
+                    name={otherUser?.displayName || 'Friend'}
+                    size="sm"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm truncate">
+                      {otherUser?.displayName || 'Friend'}
+                    </p>
+                    {otherTyping ? (
+                      <p className="text-xs font-medium text-[var(--zapp-accent)] truncate">
+                        Typing...
+                      </p>
+                    ) : otherOnline ? (
+                      <p className="text-xs font-medium text-emerald-500 dark:text-emerald-400 truncate">
+                        Online
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
 
                 <button
                   type="button"
                   onClick={() => setShowWallpaperModal(true)}
                   aria-label="Customize chat wallpaper"
-                  className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                  className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Palette className="w-3.5 h-3.5 zapp-icon-accent" />
-                  <span className="hidden sm:inline">Wallpaper</span>
+                  Wallpaper
                 </button>
+              </div>
 
-                {otherUid && (
+              <div className="relative flex-1 min-h-0 flex flex-col">
+                <WallpaperCanvas
+                  config={activeWallpaper}
+                  pattern={state.chatAppearance.pattern}
+                  scope="absolute"
+                />
+                <div className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                  {visibleMessages.length === 0 ? (
+                    <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center space-y-2 opacity-80">
+                      <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-card)]/90 border border-[var(--zapp-border)] flex items-center justify-center">
+                        <MessageCircle className="w-5 h-5 zapp-icon-accent" />
+                      </div>
+                      <p className="text-sm font-semibold">
+                        Say hello to {otherUser?.displayName || 'your friend'}
+                      </p>
+                      <p className="text-xs text-[var(--zapp-muted)] max-w-xs">
+                        Send a message, voice note, photo, or sticker to get started.
+                      </p>
+                    </div>
+                  ) : (
+                    visibleMessages.map((msg) => {
+                      const isLatest = msg.id === messages[messages.length - 1]?.id;
+                      const isHighlighted = highlightedMessageId === msg.id;
+                      return (
+                        <div
+                          key={msg.id}
+                          data-message-id={msg.id}
+                          className={`transition-all duration-300 rounded-2xl ${
+                            isHighlighted
+                              ? 'ring-2 ring-[var(--zapp-primary)] bg-[var(--zapp-primary)]/10 p-1.5 -m-1.5'
+                              : ''
+                          }`}
+                        >
+                          <MessageBubble
+                            message={msg}
+                            isMine={msg.senderUid === currentUser.uid}
+                            myUid={currentUser.uid}
+                            scopeType="chat"
+                            scopeId={activeChat.id}
+                            onReact={(emoji) =>
+                              void toggleDirectReaction(activeChat.id, msg, currentUser.uid, emoji)
+                            }
+                            onDelete={() => {
+                              invalidateChatSearchCache(activeChat.id);
+                              void deleteDirectMessage(activeChat.id, msg, isLatest);
+                            }}
+                            onDeleteForMe={() => {
+                              invalidateChatSearchCache(activeChat.id);
+                              void deleteDirectMessageForMe(activeChat.id, msg, currentUser.uid);
+                            }}
+                            onCallBack={
+                              onStartDirectCall && otherUid
+                                ? (kind) => onStartDirectCall(activeChat.id, otherUid, kind)
+                                : undefined
+                            }
+                          />
+                        </div>
+                      );
+                    })
+                  )}
+                  {otherTyping && (
+                    <div className="text-xs text-[var(--zapp-muted)] italic px-1">
+                      {otherUser?.displayName || 'Friend'} is typing...
+                    </div>
+                  )}
+                  <div ref={bottomRef} />
+                </div>
+              </div>
+
+              {composerNotice && (
+                <div className="relative z-10 px-4 py-2 bg-rose-500/12 border-t border-rose-500/30 text-rose-500 text-xs font-medium">
+                  {composerNotice}
+                </div>
+              )}
+
+              {isOtherBlocked ? (
+                <div className="zapp-nav relative z-10 p-3 sm:p-4 border-t backdrop-blur-md flex items-center justify-between gap-3 pb-20 md:pb-4">
+                  <div className="flex items-center gap-2 text-xs text-rose-400 font-medium min-w-0">
+                    <Ban className="w-4 h-4 shrink-0" />
+                    <span className="truncate">
+                      You blocked {otherUser?.displayName || 'this user'}. Calls &amp; messages are
+                      disabled.
+                    </span>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setShowSafetyModal(true)}
-                    aria-label="Block or report user"
-                    title="Block or report user"
-                    className="zapp-btn-secondary h-9 w-9 rounded-xl text-rose-400 inline-flex items-center justify-center shrink-0"
+                    onClick={() => void unblockUser(currentUser.uid, otherUid)}
+                    className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold shrink-0"
                   >
-                    <ShieldAlert className="w-4 h-4" />
+                    Unblock
                   </button>
-                )}
-              </div>
-            </header>
-
-            <div className="relative flex-1 min-h-0 flex flex-col">
-              <WallpaperCanvas
-                config={activeWallpaper}
-                pattern={state.chatAppearance.pattern}
-                scope="absolute"
-              />
-              <div className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                {visibleMessages.map((msg) => {
-                  const isLatest = msg.id === messages[messages.length - 1]?.id;
-                  return (
-                    <MessageBubble
-                      key={msg.id}
-                      message={msg}
-                      isMine={msg.senderUid === currentUser.uid}
-                      myUid={currentUser.uid}
-                      onReact={(emoji) => void toggleDirectReaction(activeChat.id, msg, currentUser.uid, emoji)}
-                      onDelete={() => void deleteDirectMessage(activeChat.id, msg.id, isLatest)}
-                      onDeleteForMe={() => void deleteDirectMessageForMe(activeChat.id, msg, currentUser.uid)}
-                      onCallBack={
-                        onStartDirectCall && otherUid
-                          ? (kind) => onStartDirectCall(activeChat.id, otherUid, kind)
-                          : undefined
-                      }
-                    />
-                  );
-                })}
-                {otherTyping && (
-                  <div className="text-xs text-[var(--zapp-muted)] italic px-1">
-                    {otherUser?.displayName || 'Friend'} is typing...
-                  </div>
-                )}
-                <div ref={bottomRef} />
-              </div>
-            </div>
-
-            {isOtherBlocked ? (
-              <div className="zapp-nav relative z-10 p-3 sm:p-4 border-t backdrop-blur-md flex items-center justify-between gap-3 pb-20 md:pb-4">
-                <div className="flex items-center gap-2 text-xs text-rose-400 font-medium min-w-0">
-                  <Ban className="w-4 h-4 shrink-0" />
-                  <span className="truncate">
-                    You blocked {otherUser?.displayName || 'this user'}. Calls &amp; messages are disabled.
-                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void unblockUser(currentUser.uid, otherUid)}
-                  className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold shrink-0"
-                >
-                  Unblock
-                </button>
+              ) : (
+                <div className="relative z-10 pb-16 md:pb-0">
+                  <ChatComposer
+                    currentUid={currentUser.uid}
+                    scopeType="chat"
+                    scopeId={activeChat.id}
+                    placeholder={`Message ${otherUser?.displayName || 'friend'}...`}
+                    onTypingChange={handleTypingChange}
+                    onSendText={handleSendText}
+                    onSendVoice={handleSendVoice}
+                    onSendSticker={handleSendSticker}
+                    onSendMedia={handleSendMedia}
+                    onNotice={setComposerNotice}
+                  />
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
+              <div className="w-14 h-14 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center shadow-sm">
+                <MessageCircle className="w-7 h-7 zapp-icon-accent" />
               </div>
-            ) : (
-              <form
-                onSubmit={handleSend}
-                className="zapp-nav relative z-10 p-3 sm:p-4 border-t backdrop-blur-md flex items-center gap-2.5 pb-20 md:pb-4"
-              >
-                <input
-                  type="text"
-                  maxLength={2000}
-                  value={text}
-                  onChange={(e) => handleInputChange(e.target.value)}
-                  placeholder={`Message ${otherUser?.displayName || 'friend'}...`}
-                  className="zapp-input flex-1 h-11 px-4 rounded-xl text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={!text.trim()}
-                  aria-label="Send message"
-                  className="zapp-btn-primary min-h-[44px] min-w-[44px] px-4 rounded-xl disabled:opacity-40 flex items-center justify-center gap-1.5 text-sm font-semibold"
-                >
-                  <Send className="w-4 h-4" />
-                  <span className="hidden sm:inline">Send</span>
-                </button>
-              </form>
-            )}
-
-            {showWallpaperModal && (
-              <ChatWallpaperModal
-                chatId={activeChat.id}
-                chatTitle={otherUser?.displayName || 'Direct Chat'}
-                onClose={() => setShowWallpaperModal(false)}
-              />
-            )}
-
-            {showSafetyModal && otherUid && (
-              <BlockReportModal
-                myUid={currentUser.uid}
-                targetUid={otherUid}
-                targetUser={otherUser}
-                contextType="chat"
-                contextId={activeChat.id}
-                isAlreadyBlocked={isOtherBlocked}
-                onClose={() => setShowSafetyModal(false)}
-              />
-            )}
-          </>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center shadow-sm">
-              <MessageCircle className="w-7 h-7 zapp-icon-accent" />
+              <h2 className="text-lg font-bold">Select a conversation</h2>
+              <p className="text-sm text-[var(--zapp-muted)] max-w-xs">
+                Choose a friend from the list or use Search above to jump straight to any message.
+              </p>
             </div>
-            <h2 className="text-lg font-bold">Select a conversation</h2>
-            <p className="text-sm text-[var(--zapp-muted)] max-w-xs">
-              Pick a friend on the left to send real-time messages, reactions, and seen receipts.
-            </p>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      </div>
+
+      {/* Modals */}
+      {showWallpaperModal && activeChat && (
+        <ChatWallpaperModal
+          chatId={activeChat.id}
+          chatTitle={otherUser?.displayName || 'Direct Chat'}
+          onClose={() => setShowWallpaperModal(false)}
+        />
+      )}
+
+      {showThemeModal && (
+        <ChatThemeQuickModal
+          hasActiveChat={Boolean(activeChat)}
+          onOpenChatWallpaper={activeChat ? () => setShowWallpaperModal(true) : undefined}
+          onOpenFullThemeSettings={onOpenThemeSettings}
+          onClose={() => setShowThemeModal(false)}
+        />
+      )}
+
+      {quickCallMode && onStartDirectCall && (
+        <QuickCallModal
+          callType={quickCallMode}
+          currentUid={currentUser.uid}
+          chats={chats}
+          friends={friends}
+          usersMap={usersMap}
+          blockedUids={blockedUids}
+          onCallTarget={handleQuickCallTarget}
+          onClose={() => setQuickCallMode(null)}
+        />
+      )}
+
+      {showSafetyModal && (
+        <BlockReportModal
+          myUid={currentUser.uid}
+          targetUid={otherUid}
+          targetUser={otherUser}
+          contextType="chat"
+          contextId={activeChat?.id || ''}
+          isAlreadyBlocked={isOtherBlocked}
+          existingReports={myReports}
+          selectableTargets={activeChat && otherUid ? undefined : reportSelectableTargets}
+          onClose={() => setShowSafetyModal(false)}
+          onCompleted={(res) => {
+            if (res.reported && res.blocked) {
+              onNotify?.('Report submitted and user blocked.');
+            } else if (res.reported) {
+              onNotify?.('Report submitted securely.');
+            } else if (res.blocked) {
+              onNotify?.('User blocked.');
+            }
+          }}
+        />
+      )}
+
+      {showClearChatsModal && (
+        <ClearAllChatsModal
+          chatsCount={chats.length}
+          onConfirmClear={handleClearAllChatsConfirmed}
+          onClose={() => setShowClearChatsModal(false)}
+        />
+      )}
     </div>
   );
 };
+
