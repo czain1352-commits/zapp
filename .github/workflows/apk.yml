@@ -1,0 +1,67 @@
+name: Build Zapp APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Create the Android wrapper
+        run: |
+          mkdir zapp-android
+          cd zapp-android
+          npm init -y
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets
+          npx cap init Zapp com.zain.zapp --web-dir=www
+          mkdir www
+          echo '<html><body>Loading Zapp</body></html>' > www/index.html
+          npx cap add android
+
+      - name: Point the app at the live Zapp link
+        working-directory: zapp-android
+        run: |
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.zain.zapp",
+            "appName": "Zapp",
+            "webDir": "www",
+            "server": {
+              "url": "https://czain1352-commits.github.io/zapp/",
+              "cleartext": false
+            }
+          }
+          EOF
+
+      - name: Add your icon and launch screen
+        working-directory: zapp-android
+        run: |
+          mkdir resources
+          cp ../resources/icon.png resources/icon.png
+          cp ../resources/splash.png resources/splash.png
+          npx capacitor-assets generate --android
+          npx cap sync android
+
+      - name: Build the APK
+        working-directory: zapp-android/android
+        run: ./gradlew assembleDebug
+
+      - name: Save the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zapp-apk
+          path: zapp-android/android/app/build/outputs/apk/debug/app-debug.apk
