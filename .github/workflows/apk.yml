@@ -29,7 +29,7 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets
           npx cap init Zapp com.zain.zapp --web-dir=www
           mkdir www
-          echo '<html><body>Loading Zapp</body></html>' > www/index.html
+          echo '<html><body style="background:#1a1f6b"></body></html>' > www/index.html
           npx cap add android
 
       - name: Point the app at the live Zapp link
@@ -40,9 +40,13 @@ jobs:
             "appId": "com.zain.zapp",
             "appName": "Zapp",
             "webDir": "www",
+            "backgroundColor": "#1a1f6b",
             "server": {
               "url": "https://czain1352-commits.github.io/zapp/",
               "cleartext": false
+            },
+            "android": {
+              "backgroundColor": "#1a1f6b"
             }
           }
           EOF
@@ -53,8 +57,18 @@ jobs:
           mkdir resources
           cp ../resources/icon.png resources/icon.png
           cp ../resources/splash.png resources/splash.png
-          npx capacitor-assets generate --android
+          npx capacitor-assets generate --android --splashBackgroundColor '#1a1f6b' --splashBackgroundColorDark '#1a1f6b' --iconBackgroundColor '#1a1f6b' --iconBackgroundColorDark '#1a1f6b'
           npx cap sync android
+
+      - name: Make the window background dark blue, not white
+        working-directory: zapp-android
+        run: |
+          STYLES=android/app/src/main/res/values/styles.xml
+          sed -i 's#<item name="android:background">@drawable/splash</item>#<item name="android:background">@drawable/splash</item>\n        <item name="android:windowBackground">@drawable/splash</item>#' $STYLES
+          COLORS=android/app/src/main/res/values/colors.xml
+          if [ -f "$COLORS" ]; then
+            sed -i 's#<color name="colorPrimaryDark">[^<]*</color>#<color name="colorPrimaryDark">\#1a1f6b</color>#' $COLORS
+          fi
 
       - name: Build the APK
         working-directory: zapp-android/android
