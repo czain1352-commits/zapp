@@ -28,6 +28,7 @@ import {
   VoiceMessageMeta,
 } from '../models/types';
 import { deletePrivateMedia, formatMediaDuration } from './chatMediaService';
+import { trackAnalyticsEvent } from './analyticsService';
 
 export async function getOrCreateDirectChat(myUid: string, friendUid: string): Promise<string> {
   const chatId = sortedPairId(myUid, friendUid);
@@ -127,6 +128,7 @@ export async function sendDirectMessage(chatId: string, senderUid: string, rawTe
 
   try {
     await batch.commit();
+    void trackAnalyticsEvent('message_sent', 'direct');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -204,6 +206,7 @@ export async function sendDirectRichMessage(
 
   try {
     await batch.commit();
+    void trackAnalyticsEvent('message_sent', `direct_${payload.messageType}`);
     return preview;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);

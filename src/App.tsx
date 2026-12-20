@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   Gamepad2,
   MessageSquare,
   Moon,
+  Settings,
   ShieldCheck,
   ShoppingBag,
   Sun,
@@ -12,35 +13,55 @@ import {
   Zap,
 } from 'lucide-react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
-import { BlockReportModal } from './components/BlockReportModal';
 import {
   NotificationBanner,
   NotificationBellButton,
   NotificationPermissionPrompt,
 } from './components/NotificationCenter';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
-import { SplashScreen } from './components/SplashScreen';
 import { UserAvatar } from './components/UserAvatar';
 import { CALL_LIMITS } from './core/constants';
-import { auth, testConnection } from './core/firebase';
+import { auth } from './core/firebase';
 import { AuthScreens } from './features/auth/AuthScreens';
-import { ZappAdminStudio } from './features/admin/ZappAdminStudio';
-import { ChatView } from './features/chat/ChatView';
-import { ZappStoreRewardsHub } from './features/ecosystem/ZappStoreRewardsHub';
-import { FriendsView } from './features/friends/FriendsView';
-import { GamingWorldView } from './features/gaming/GamingWorldView';
-import { ActiveDirectCallModal } from './features/hangout/ActiveDirectCallModal';
 import { ActiveCallStrip } from './features/hangout/CallPanel';
 import { IncomingCallOverlay } from './features/hangout/IncomingCallOverlay';
 import { SharedWorldControllerProps } from './features/hangout/SharedWorldControls';
-import { StudioSection } from './features/personalization/PersonalizationHub';
-import { ProfileView } from './features/profile/ProfileView';
+import type { StudioSection } from './features/personalization/PersonalizationHub';
 import {
   DEFAULT_REALITY_SETTINGS,
   RealityRuntimeStats,
   RealitySettings,
 } from './features/reality/realityTypes';
-import { RoomsView } from './features/rooms/RoomsView';
+
+const RoomsView = lazy(() =>
+  import('./features/rooms/RoomsView').then((m) => ({ default: m.RoomsView })),
+);
+const ChatView = lazy(() =>
+  import('./features/chat/ChatView').then((m) => ({ default: m.ChatView })),
+);
+const FriendsView = lazy(() =>
+  import('./features/friends/FriendsView').then((m) => ({ default: m.FriendsView })),
+);
+const ActiveDirectCallModal = lazy(() =>
+  import('./features/hangout/ActiveDirectCallModal').then((m) => ({
+    default: m.ActiveDirectCallModal,
+  })),
+);
+const BlockReportModal = lazy(() =>
+  import('./components/BlockReportModal').then((m) => ({ default: m.BlockReportModal })),
+);
+const GamingWorldView = lazy(() =>
+  import('./features/gaming/GamingWorldView').then((m) => ({ default: m.GamingWorldView })),
+);
+const ZappStoreRewardsHub = lazy(() =>
+  import('./features/ecosystem/ZappStoreRewardsHub').then((m) => ({ default: m.ZappStoreRewardsHub })),
+);
+const ZappAdminStudio = lazy(() =>
+  import('./features/admin/ZappAdminStudio').then((m) => ({ default: m.ZappAdminStudio })),
+);
+const ProfileView = lazy(() =>
+  import('./features/profile/ProfileView').then((m) => ({ default: m.ProfileView })),
+);
 import {
   AbuseReport,
   AbuseReportContext,
@@ -106,7 +127,7 @@ import {
   unregisterWebPushSubscription,
   wasNotificationTagHandled,
 } from './services/notificationService';
-import { RealityStreamProcessor } from './services/realityStreamProcessor';
+import type { RealityStreamProcessor } from './services/realityStreamProcessor';
 import { applyChatFontScaleToDom, loadCommSettings } from './services/commSettingsService';
 import { ringtoneService } from './services/ringtoneService';
 import { subscribeUserRooms } from './services/roomService';
@@ -139,8 +160,18 @@ import {
 } from './services/sharedWorldService';
 import { AdminVerifyResult, verifySuperAdminStatus } from './services/adminAuthService';
 import { trackAnalyticsEvent } from './services/analyticsService';
+import {
+  buildOfflineFallbackProfile,
+  clearCachedUserProfile,
+  loadCachedUserProfile,
+  saveCachedUserProfile,
+} from './services/authService';
 import { capturePendingReferralFromUrl } from './services/referralService';
-import { fetchUsersMap, setUserPresence, subscribeUserProfile } from './services/userService';
+import {
+  fetchUsersMap,
+  setUserPresence,
+  subscribeUserProfileWithMeta,
+} from './services/userService';
 import { DEFAULT_VR_REALITY_CONFIG, subscribeVrRealityConfig } from './services/vrConfigService';
 import { useZappTheme } from './theme/ThemeProvider';
 
@@ -153,10 +184,8 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
-
-  const [splashMinElapsed, setSplashMinElapsed] = useState(false);
-  const [splashExiting, setSplashExiting] = useState(false);
-  const [splashDone, setSplashDone] = useState(false);
+  const currentUserUid = currentUser?.uid ?? '';
+  const trackedSessionUidRef = useRef<string>('');
 
   const [nav, setNav] = useState<MainNav>('rooms');
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -259,8 +288,11 @@ export default function App() {
     expiresAt: number;
   } | null>(null);
 
-  // Zapp Reality Call (Phase 1-5) processor & live state
+  // Zapp Reality Call (Phase 1-5) processor & live state (lazy-loaded on demand)
   const realityProcessorRef = useRef<RealityStreamProcessor | null>(null);
+  const realityProcessorPromiseRef = useRef<Promise<RealityStreamProcessor | null> | null>(null);
+  const latestRawTrackRef = useRef<MediaStreamTrack | null>(null);
+  const realityMountedRef = useRef(true);
   const [realitySettings, setRealitySettings] = useState<RealitySettings>(DEFAULT_REALITY_SETTINGS);
   const [realityStats, setRealityStats] = useState<RealityRuntimeStats>({
     status: 'idle',
@@ -279,26 +311,48 @@ export default function App() {
   const sharedWorldSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wasJoinedSharedWorldRef = useRef(false);
 
-  const getRealityProcessor = useCallback(() => {
-    if (!realityProcessorRef.current) {
-      realityProcessorRef.current = new RealityStreamProcessor({
-        onOutgoingTrack: (track) => {
-          if (directControllerRef.current) {
-            void directControllerRef.current.setOutgoingVideoTrack(track);
-          } else if (callManagerRef.current) {
-            void callManagerRef.current.setOutgoingVideoTrack(track);
-          }
-        },
-        onStats: setRealityStats,
-      });
+  const ensureRealityProcessor = useCallback((): Promise<RealityStreamProcessor | null> => {
+    if (realityProcessorRef.current) {
+      return Promise.resolve(realityProcessorRef.current);
     }
-    return realityProcessorRef.current;
+    if (!realityProcessorPromiseRef.current) {
+      realityProcessorPromiseRef.current = import('./services/realityStreamProcessor')
+        .then(({ RealityStreamProcessor: ProcessorCtor }) => {
+          if (!realityMountedRef.current) {
+            return null;
+          }
+          const inst = new ProcessorCtor({
+            onOutgoingTrack: (track) => {
+              if (directControllerRef.current) {
+                void directControllerRef.current.setOutgoingVideoTrack(track);
+              } else if (callManagerRef.current) {
+                void callManagerRef.current.setOutgoingVideoTrack(track);
+              }
+            },
+            onStats: setRealityStats,
+          });
+          realityProcessorRef.current = inst;
+          if (latestRawTrackRef.current) {
+            inst.setRawTrack(latestRawTrackRef.current);
+          }
+          return inst;
+        })
+        .catch(() => {
+          realityProcessorPromiseRef.current = null;
+          return null;
+        });
+    }
+    return realityProcessorPromiseRef.current;
   }, []);
 
   const handleApplyRealitySettings = useCallback(
     (next: RealitySettings) => {
       setRealitySettings(next);
-      void getRealityProcessor().setAppliedSettings(next);
+      if (realityProcessorRef.current) {
+        void realityProcessorRef.current.setAppliedSettings(next);
+      } else if (next.mode !== 'normal') {
+        void ensureRealityProcessor().then((proc) => proc?.setAppliedSettings(next));
+      }
 
       const session = sharedWorldSessionRef.current;
       const target = sharedWorldTargetRef.current;
@@ -338,29 +392,42 @@ export default function App() {
         }, 220);
       }
     },
-    [getRealityProcessor, currentUser],
+    [ensureRealityProcessor, currentUser],
   );
 
   const handleBindRealityPreview = useCallback(
     (canvas: HTMLCanvasElement | null, settings: RealitySettings | null) => {
-      getRealityProcessor().setPreviewTarget(canvas, settings);
+      if (realityProcessorRef.current) {
+        realityProcessorRef.current.setPreviewTarget(canvas, settings);
+        return;
+      }
+      if (!canvas) return;
+      void ensureRealityProcessor().then((proc) => {
+        proc?.setPreviewTarget(canvas, settings);
+      });
     },
-    [getRealityProcessor],
+    [ensureRealityProcessor],
   );
 
-  const handleRequestVlogPermission = useCallback(() => {
-    return getRealityProcessor().requestVlogSensorPermission();
-  }, [getRealityProcessor]);
+  const handleRequestVlogPermission = useCallback(async (): Promise<'granted' | 'denied'> => {
+    const proc = await ensureRealityProcessor();
+    if (!proc) return 'denied';
+    return proc.requestVlogSensorPermission();
+  }, [ensureRealityProcessor]);
 
   const handleResetVlogView = useCallback(() => {
-    getRealityProcessor().resetVlogView();
-  }, [getRealityProcessor]);
+    realityProcessorRef.current?.resetVlogView();
+  }, []);
 
   useEffect(() => {
+    realityMountedRef.current = true;
     return () => {
+      realityMountedRef.current = false;
       if (sharedWorldSyncTimerRef.current) {
         clearTimeout(sharedWorldSyncTimerRef.current);
       }
+      latestRawTrackRef.current = null;
+      realityProcessorPromiseRef.current = null;
       realityProcessorRef.current?.dispose();
       realityProcessorRef.current = null;
     };
@@ -377,28 +444,38 @@ export default function App() {
   }, [callToast]);
 
   useEffect(() => {
-    void testConnection();
     capturePendingReferralFromUrl();
   }, []);
 
   useEffect(() => {
-    const minTimer = setTimeout(() => setSplashMinElapsed(true), 1500);
-    return () => clearTimeout(minTimer);
-  }, []);
-
-  useEffect(() => {
-    if (!splashMinElapsed || !authReady || profileLoading || splashDone) return;
-    setSplashExiting(true);
-    const fadeTimer = setTimeout(() => setSplashDone(true), 320);
-    return () => clearTimeout(fadeTimer);
-  }, [splashMinElapsed, authReady, profileLoading, splashDone]);
+    if (!authReady || profileLoading) return;
+    const w = window as Window & { __ZAPP_SPLASH_READY__?: () => void };
+    if (typeof w.__ZAPP_SPLASH_READY__ === 'function') {
+      w.__ZAPP_SPLASH_READY__();
+    }
+  }, [authReady, profileLoading]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
       setAuthReady(true);
       if (!user) {
+        trackedSessionUidRef.current = '';
+        clearCachedUserProfile();
         setCurrentUser(null);
+        setProfileLoading(false);
+        return;
+      }
+      const cached = loadCachedUserProfile(user.uid);
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (cached) {
+        setCurrentUser(cached);
+        setUsersMap((prev) => ({ ...prev, [cached.uid]: cached }));
+        setProfileLoading(false);
+      } else if (isOffline) {
+        const fallback = buildOfflineFallbackProfile(user);
+        setCurrentUser(fallback);
+        setUsersMap((prev) => ({ ...prev, [fallback.uid]: fallback }));
         setProfileLoading(false);
       } else {
         setProfileLoading(true);
@@ -415,23 +492,79 @@ export default function App() {
       return;
     }
     let cancelled = false;
-    void verifySuperAdminStatus(firebaseUser).then((res) => {
-      if (!cancelled) {
-        setAdminStatus(res);
-        if (!res.isAdmin) {
-          setNav((prev) => (prev === 'admin' ? 'rooms' : prev));
+    void verifySuperAdminStatus(firebaseUser)
+      .then((res) => {
+        if (!cancelled) {
+          setAdminStatus(res);
+          if (!res.isAdmin) {
+            setNav((prev) => (prev === 'admin' ? 'rooms' : prev));
+          }
         }
-      }
-    });
+      })
+      .catch(() => {
+        // Non-fatal while offline
+      });
     const unsubVr = subscribeVrRealityConfig(setVrConfig);
-    const unsub = subscribeUserProfile(firebaseUser.uid, (profile) => {
-      setCurrentUser(profile);
-      setProfileLoading(false);
-      if (profile) {
-        setUsersMap((prev) => ({ ...prev, [profile.uid]: profile }));
-        void trackAnalyticsEvent('session_start', 'web_app');
-      }
-    });
+    const unsub = subscribeUserProfileWithMeta(
+      firebaseUser.uid,
+      (profile, meta) => {
+        if (profile) {
+          saveCachedUserProfile(profile);
+          setCurrentUser((prev) => {
+            if (
+              prev &&
+              prev.uid === profile.uid &&
+              prev.displayName === profile.displayName &&
+              prev.username === profile.username &&
+              prev.photoUrl === profile.photoUrl &&
+              prev.bio === profile.bio
+            ) {
+              return prev;
+            }
+            return profile;
+          });
+          setUsersMap((prev) => {
+            const existing = prev[profile.uid];
+            if (
+              existing &&
+              existing.displayName === profile.displayName &&
+              existing.username === profile.username &&
+              existing.photoUrl === profile.photoUrl &&
+              existing.bio === profile.bio
+            ) {
+              return prev;
+            }
+            return { ...prev, [profile.uid]: profile };
+          });
+          setProfileLoading(false);
+          if (!meta.fromCache && trackedSessionUidRef.current !== profile.uid) {
+            trackedSessionUidRef.current = profile.uid;
+            void trackAnalyticsEvent('session_start', 'web_app');
+          }
+          return;
+        }
+        const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        if (meta.fromCache || isOffline) {
+          const cached =
+            loadCachedUserProfile(firebaseUser.uid) || buildOfflineFallbackProfile(firebaseUser);
+          setCurrentUser((prev) => prev || cached);
+          setUsersMap((prev) => (prev[cached.uid] ? prev : { ...prev, [cached.uid]: cached }));
+          setProfileLoading(false);
+          return;
+        }
+        // Server explicitly confirmed the user has not completed profile onboarding yet
+        clearCachedUserProfile();
+        setCurrentUser(null);
+        setProfileLoading(false);
+      },
+      () => {
+        const cached =
+          loadCachedUserProfile(firebaseUser.uid) || buildOfflineFallbackProfile(firebaseUser);
+        setCurrentUser((prev) => prev || cached);
+        setUsersMap((prev) => (prev[cached.uid] ? prev : { ...prev, [cached.uid]: cached }));
+        setProfileLoading(false);
+      },
+    );
     return () => {
       cancelled = true;
       unsubVr();
@@ -477,10 +610,10 @@ export default function App() {
     };
   }, [authReady, firebaseUser?.uid]);
 
-  // Core authenticated real-time subscriptions
+  // Core authenticated real-time subscriptions (keyed strictly by uid so profile refreshes never tear down listeners)
   useEffect(() => {
-    if (!authReady || !currentUser) return;
-    const uid = currentUser.uid;
+    if (!authReady || !currentUserUid) return;
+    const uid = currentUserUid;
     notifInitializedRef.current = false;
     seenNotifIdsRef.current.clear();
 
@@ -526,7 +659,7 @@ export default function App() {
       unsubNotifications();
       document.removeEventListener('visibilitychange', onVisibilitySync);
     };
-  }, [authReady, currentUser]);
+  }, [authReady, currentUserUid]);
 
   // Trigger sound, vibration, in-app banner, or OS alert for newly arrived cross-device notifications
   useEffect(() => {
@@ -683,7 +816,7 @@ export default function App() {
   const attemptedUserFetchUidsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!currentUser || !referencedUidsKey) return;
+    if (!currentUserUid || !referencedUidsKey) return;
     const needed = referencedUidsKey
       .split(',')
       .filter((uid) => uid && !usersMapRef.current[uid] && !attemptedUserFetchUidsRef.current.has(uid));
@@ -698,7 +831,7 @@ export default function App() {
       .catch(() => {
         needed.forEach((uid) => attemptedUserFetchUidsRef.current.delete(uid));
       });
-  }, [referencedUidsKey, currentUser]);
+  }, [referencedUidsKey, currentUserUid]);
 
   const blockedUidSet = useMemo(
     () => new Set(blockedUsers.map((b) => b.blockedUid)),
@@ -803,7 +936,7 @@ export default function App() {
 
   // Subscribe directly to the active call document so collection query limits never orphan an active call
   useEffect(() => {
-    if (!authReady || !currentUser || !activeDirectCallId) {
+    if (!authReady || !currentUserUid || !activeDirectCallId) {
       setActiveDirectCallDoc(null);
       return;
     }
@@ -815,7 +948,7 @@ export default function App() {
         setActiveDirectCallId((prev) => (prev === activeDirectCallId ? null : prev));
       }
     });
-  }, [authReady, currentUser, activeDirectCallId]);
+  }, [authReady, currentUserUid, activeDirectCallId]);
 
   const activeDirectCallRaw = useMemo(() => {
     if (!activeDirectCallId) return null;
@@ -940,13 +1073,13 @@ export default function App() {
 
   // Real-time Firestore listener for the active 1-to-1 or Group Call Shared World
   useEffect(() => {
-    if (!authReady || !currentUser || !activeSharedTarget) {
+    if (!authReady || !currentUserUid || !activeSharedTarget) {
       setSharedWorldSession(null);
       wasJoinedSharedWorldRef.current = false;
       return;
     }
     return subscribeSharedWorldSession(activeSharedTarget, setSharedWorldSession);
-  }, [authReady, currentUser, activeSharedTarget]);
+  }, [authReady, currentUserUid, activeSharedTarget]);
 
   // Auto-sync joined participant's RealityStreamProcessor with Shared World updates
   useEffect(() => {
@@ -958,21 +1091,21 @@ export default function App() {
       if (shouldAutoSyncSharedWorld(sharedWorldSession, currentUser.uid, realitySettings)) {
         const synced = applySharedWorldToRealitySettings(sharedWorldSession, realitySettings);
         setRealitySettings(synced);
-        void getRealityProcessor().setAppliedSettings(synced);
+        void ensureRealityProcessor().then((proc) => proc?.setAppliedSettings(synced));
       }
     } else if (wasJoinedSharedWorldRef.current) {
       wasJoinedSharedWorldRef.current = false;
       setRealitySettings((prev) => {
         if (prev.mode === 'normal') return prev;
         const reverted = restoreNormalRealitySettings(prev);
-        void getRealityProcessor().setAppliedSettings(reverted);
+        void realityProcessorRef.current?.setAppliedSettings(reverted);
         return reverted;
       });
       if (sharedWorldSession?.status === 'ended') {
         showToast('Shared world ended · returned to normal call.');
       }
     }
-  }, [sharedWorldSession, currentUser, realitySettings, getRealityProcessor, showToast]);
+  }, [sharedWorldSession, currentUser, realitySettings, ensureRealityProcessor, showToast]);
 
   // Incoming call detector, unknown caller protection & accurate busy guard
   useEffect(() => {
@@ -1256,7 +1389,8 @@ export default function App() {
           onLocalStream: setDirectLocalStream,
           onRemoteStream: setDirectRemoteStream,
           onRawVideoTrackChange: (track) => {
-            getRealityProcessor().setRawTrack(track);
+            latestRawTrackRef.current = track;
+            realityProcessorRef.current?.setRawTrack(track);
           },
           onConnectionState: (st) => {
             setDirectConnState(st);
@@ -1306,7 +1440,7 @@ export default function App() {
         );
       }
     },
-    [currentUser, teardownDirectController, callPrivacy.relayOnlyIce, getRealityProcessor],
+    [currentUser, teardownDirectController, callPrivacy.relayOnlyIce],
   );
 
   const handleStartDirectCall = useCallback(
@@ -1656,7 +1790,8 @@ export default function App() {
           onLocalStream: setLocalCallStream,
           onRemoteStreams: setRemoteCallStreams,
           onRawVideoTrackChange: (track) => {
-            getRealityProcessor().setRawTrack(track);
+            latestRawTrackRef.current = track;
+            realityProcessorRef.current?.setRawTrack(track);
           },
           onUnauthorized: (reason) => {
             showToast(reason);
@@ -1722,8 +1857,8 @@ export default function App() {
   const handleToggleCallMute = async () => {
     if (!callManagerRef.current) return;
     const nextMuted = !isCallMuted;
-    setIsCallMuted(nextMuted);
-    await callManagerRef.current.setMuted(nextMuted);
+    const actualMuted = await callManagerRef.current.setMuted(nextMuted);
+    setIsCallMuted(actualMuted);
   };
 
   const handleToggleCallVideo = async () => {
@@ -1898,7 +2033,7 @@ export default function App() {
               wasJoinedSharedWorldRef.current = false;
               const reverted = restoreNormalRealitySettings(realitySettings);
               setRealitySettings(reverted);
-              void getRealityProcessor().setAppliedSettings(reverted);
+              void realityProcessorRef.current?.setAppliedSettings(reverted);
               await leaveSharedWorldSession({
                 target,
                 myUid: uid,
@@ -1920,7 +2055,7 @@ export default function App() {
               wasJoinedSharedWorldRef.current = false;
               const reverted = restoreNormalRealitySettings(realitySettings);
               setRealitySettings(reverted);
-              void getRealityProcessor().setAppliedSettings(reverted);
+              void realityProcessorRef.current?.setAppliedSettings(reverted);
               await returnCallToNormalMode({
                 target,
                 myUid: uid,
@@ -1962,27 +2097,23 @@ export default function App() {
       usersMap,
       sharedWorldBusy,
       realitySettings,
-      getRealityProcessor,
       showToast,
     ],
   );
 
   if (!authReady || profileLoading) {
-    return <SplashScreen exiting={false} />;
+    return <div className="min-h-screen bg-[var(--zapp-bg)]" aria-hidden="true" />;
   }
 
   if (!firebaseUser || !currentUser) {
     return (
-      <>
-        <AuthScreens
-          firebaseUser={firebaseUser}
-          needsOnboarding={Boolean(firebaseUser && !currentUser)}
-          darkMode={isDark}
-          onToggleTheme={toggleDarkLight}
-          onProfileCreated={() => {}}
-        />
-        {!splashDone && <SplashScreen exiting={splashExiting} />}
-      </>
+      <AuthScreens
+        firebaseUser={firebaseUser}
+        needsOnboarding={Boolean(firebaseUser && !currentUser)}
+        darkMode={isDark}
+        onToggleTheme={toggleDarkLight}
+        onProfileCreated={() => {}}
+      />
     );
   }
 
@@ -2046,7 +2177,6 @@ export default function App() {
 
   return (
     <div className="min-h-screen relative flex flex-col bg-[var(--zapp-bg)] text-[var(--zapp-text)]">
-      {!splashDone && <SplashScreen exiting={splashExiting} />}
       <AmbientBackdrop variant="app" />
 
       {/* Live In-App Cross-Device Notification Banner */}
@@ -2077,96 +2207,103 @@ export default function App() {
 
       {/* Active 1-to-1 Voice / HD Video Call Interface */}
       {activeDirectCall && (
-        <ActiveDirectCallModal
-          call={activeDirectCall}
-          peer={usersMap[directPeerUid]}
-          myUid={currentUser.uid}
-          localStream={directLocalStream}
-          remoteStream={directRemoteStream}
-          connectionState={directConnState}
-          qualityTier={directQualityTier}
-          encryptionInfo={directEncryptionInfo}
-          facingMode={directFacingMode}
-          isMuted={directMuted}
-          isVideoOn={directVideoOn}
-          isSpeakerOn={directSpeakerOn}
-          durationSec={directDurationSec}
-          statusBanner={directStatusBanner}
-          onToggleMute={() => {
-            const next = !directMuted;
-            setDirectMuted(next);
-            directControllerRef.current?.setMuted(next);
-            const isCaller = activeDirectCall.callerUid === currentUser.uid;
-            void updateDirectCallStatus(
-              activeDirectCall.id,
-              isCaller ? { callerMuted: next } : { calleeMuted: next },
-            );
-          }}
-          onToggleVideo={() => {
-            void (async () => {
-              if (!directControllerRef.current) return;
-              const next = !directVideoOn;
-              const enabled = await directControllerRef.current.setVideoEnabled(next);
-              setDirectVideoOn(enabled);
-              const isCaller = activeDirectCall.callerUid === currentUser.uid;
-              void updateDirectCallStatus(
-                activeDirectCall.id,
-                isCaller ? { callerVideo: enabled } : { calleeVideo: enabled },
-              );
-            })();
-          }}
-          onSwitchCamera={() => {
-            void (async () => {
-              if (!directControllerRef.current) return;
-              const facing = await directControllerRef.current.switchCamera();
-              setDirectFacingMode(facing);
-            })();
-          }}
-          onToggleSpeaker={() => setDirectSpeakerOn((s) => !s)}
-          onBlockAndReport={() =>
-            setCallBlockReportTarget({
-              uid: directPeerUid,
-              contextType: 'direct_call',
-              contextId: activeDirectCall.id,
-            })
-          }
-          onEndCall={() => void handleEndDirectCall()}
-          reality={{
-            appliedSettings: realitySettings,
-            stats: realityStats,
-            onApplySettings: handleApplyRealitySettings,
-            onBindPreview: handleBindRealityPreview,
-            onRequestVlogPermission: handleRequestVlogPermission,
-            onResetVlogView: handleResetVlogView,
-          }}
-          sharedWorld={directSharedWorldController}
-        />
+        <Suspense fallback={null}>
+          <ActiveDirectCallModal
+            call={activeDirectCall}
+            peer={usersMap[directPeerUid]}
+            myUid={currentUser.uid}
+            localStream={directLocalStream}
+            remoteStream={directRemoteStream}
+            connectionState={directConnState}
+            qualityTier={directQualityTier}
+            encryptionInfo={directEncryptionInfo}
+            facingMode={directFacingMode}
+            isMuted={directMuted}
+            isVideoOn={directVideoOn}
+            isSpeakerOn={directSpeakerOn}
+            durationSec={directDurationSec}
+            statusBanner={directStatusBanner}
+            onToggleMute={() => {
+              void (async () => {
+                const ctrl = directControllerRef.current;
+                const next = !directMuted;
+                const actualMuted = ctrl ? await ctrl.setMuted(next) : next;
+                setDirectMuted(actualMuted);
+                const isCaller = activeDirectCall.callerUid === currentUser.uid;
+                void updateDirectCallStatus(
+                  activeDirectCall.id,
+                  isCaller ? { callerMuted: actualMuted } : { calleeMuted: actualMuted },
+                );
+              })();
+            }}
+            onToggleVideo={() => {
+              void (async () => {
+                if (!directControllerRef.current) return;
+                const next = !directVideoOn;
+                const enabled = await directControllerRef.current.setVideoEnabled(next);
+                setDirectVideoOn(enabled);
+                const isCaller = activeDirectCall.callerUid === currentUser.uid;
+                void updateDirectCallStatus(
+                  activeDirectCall.id,
+                  isCaller ? { callerVideo: enabled } : { calleeVideo: enabled },
+                );
+              })();
+            }}
+            onSwitchCamera={() => {
+              void (async () => {
+                if (!directControllerRef.current) return;
+                const facing = await directControllerRef.current.switchCamera();
+                setDirectFacingMode(facing);
+              })();
+            }}
+            onToggleSpeaker={() => setDirectSpeakerOn((s) => !s)}
+            onBlockAndReport={() =>
+              setCallBlockReportTarget({
+                uid: directPeerUid,
+                contextType: 'direct_call',
+                contextId: activeDirectCall.id,
+              })
+            }
+            onEndCall={() => void handleEndDirectCall()}
+            reality={{
+              appliedSettings: realitySettings,
+              stats: realityStats,
+              onApplySettings: handleApplyRealitySettings,
+              onBindPreview: handleBindRealityPreview,
+              onRequestVlogPermission: handleRequestVlogPermission,
+              onResetVlogView: handleResetVlogView,
+            }}
+            sharedWorld={directSharedWorldController}
+          />
+        </Suspense>
       )}
 
       {callBlockReportTarget && (
-        <BlockReportModal
-          myUid={currentUser.uid}
-          targetUid={callBlockReportTarget.uid}
-          targetUser={usersMap[callBlockReportTarget.uid]}
-          contextType={callBlockReportTarget.contextType}
-          contextId={callBlockReportTarget.contextId}
-          isAlreadyBlocked={blockedUidSet.has(callBlockReportTarget.uid)}
-          existingReports={myReports}
-          onClose={() => setCallBlockReportTarget(null)}
-          onCompleted={(res) => {
-            if (res.blocked) {
-              showToast('User blocked.');
-              if (incomingCall && incomingCall.callerUid === callBlockReportTarget.uid) {
-                void handleDeclineIncomingCall(incomingCall);
+        <Suspense fallback={null}>
+          <BlockReportModal
+            myUid={currentUser.uid}
+            targetUid={callBlockReportTarget.uid}
+            targetUser={usersMap[callBlockReportTarget.uid]}
+            contextType={callBlockReportTarget.contextType}
+            contextId={callBlockReportTarget.contextId}
+            isAlreadyBlocked={blockedUidSet.has(callBlockReportTarget.uid)}
+            existingReports={myReports}
+            onClose={() => setCallBlockReportTarget(null)}
+            onCompleted={(res) => {
+              if (res.blocked) {
+                showToast('User blocked.');
+                if (incomingCall && incomingCall.callerUid === callBlockReportTarget.uid) {
+                  void handleDeclineIncomingCall(incomingCall);
+                }
+                if (activeDirectCall && directPeerUid === callBlockReportTarget.uid) {
+                  void handleEndDirectCall();
+                }
+              } else if (res.reported) {
+                showToast('Safety report submitted.');
               }
-              if (activeDirectCall && directPeerUid === callBlockReportTarget.uid) {
-                void handleEndDirectCall();
-              }
-            } else if (res.reported) {
-              showToast('Safety report submitted.');
-            }
-          }}
-        />
+            }}
+          />
+        </Suspense>
       )}
 
       {/* Call Status Toast */}
@@ -2176,317 +2313,444 @@ export default function App() {
         </div>
       )}
 
-      {/* 3-Zone Top Navigation Bar */}
-      <header className="zapp-nav h-16 px-4 sm:px-6 border-b backdrop-blur-xl flex items-center justify-between gap-8 sticky top-0 z-30">
-        {/* Zone 1: Brand wordmark */}
-        <button
-          type="button"
-          onClick={() => setNav('rooms')}
-          className="flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-transform active:scale-95"
-        >
-          <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center"
-            style={{
-              background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-              boxShadow: '0 6px 16px -4px rgba(var(--zapp-glow-rgb), 0.6)',
-            }}
-          >
-            <Zap className="w-4 h-4 text-white fill-white" />
-          </div>
-          <span className="text-lg font-extrabold tracking-tight font-display">Zapp</span>
-        </button>
-
-        {/* Zone 2: Primary Desktop Nav Links */}
-        <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
-          {(
-            [
-              { id: 'rooms', label: 'Rooms' },
-              { id: 'chats', label: 'Chats' },
-              {
-                id: 'gaming',
-                label: `Gaming World${incomingGamingInvites.length > 0 ? ` (${incomingGamingInvites.length})` : ''}`,
-              },
-              { id: 'store', label: 'Store & Rewards' },
-              {
-                id: 'friends',
-                label: `Friends${incomingRequests.length > 0 ? ` (${incomingRequests.length})` : ''}`,
-              },
-              { id: 'profile', label: 'Settings' },
-              ...(adminStatus.isAdmin ? [{ id: 'admin' as MainNav, label: 'Admin Studio' }] : []),
-            ] as { id: MainNav; label: string }[]
-          ).map((item) => {
-            const active = nav === item.id;
-            const isGaming = item.id === 'gaming';
-            const isStore = item.id === 'store';
-            const isAdminItem = item.id === 'admin';
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setNav(item.id)}
-                style={active ? { borderColor: 'var(--zapp-primary)', color: 'var(--zapp-text)' } : undefined}
-                className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors inline-flex items-center gap-1.5 ${
-                  active
-                    ? 'font-semibold'
-                    : 'border-transparent text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                }`}
-              >
-                {isGaming && <Gamepad2 className="w-4 h-4 zapp-icon-accent" />}
-                {isStore && <ShoppingBag className="w-4 h-4 zapp-icon-accent" />}
-                {isAdminItem && <ShieldCheck className="w-4 h-4 text-emerald-500" />}
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        {/* Zone 3: Install + Alerts + Admin (Super Admin Only) + Theme + Profile Trigger */}
-        <div className="flex items-center gap-2 shrink-0">
-          {adminStatus.isAdmin && (
+      <div className="relative z-10 flex flex-1 min-h-screen">
+        {/* Desktop Sidebar Navigation */}
+        <aside className="zapp-nav hidden lg:flex w-60 shrink-0 border-r border-[var(--zapp-border)] flex-col sticky top-0 h-screen select-none">
+          <div className="h-16 px-5 border-b border-[var(--zapp-border)] flex items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setNav('admin')}
-              aria-label="Open Super Admin Studio"
-              title="Super Admin Studio"
-              className={`md:hidden min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors ${
-                nav === 'admin'
-                  ? 'zapp-btn-primary'
-                  : 'zapp-btn-secondary text-emerald-500'
+              onClick={() => setNav('rooms')}
+              className="flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-transform active:scale-95"
+            >
+              <div
+                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+                style={{
+                  background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+                }}
+              >
+                <Zap className="w-4 h-4 text-white fill-white" />
+              </div>
+              <span className="text-lg font-extrabold tracking-tight font-display">Zapp</span>
+            </button>
+          </div>
+
+          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Primary navigation">
+            <div className="space-y-1">
+              <p className="px-3 pb-1 text-[11px] font-semibold text-[var(--zapp-muted)] tracking-wide">
+                Workspace
+              </p>
+              {(
+                [
+                  { id: 'rooms', label: 'Rooms Studio', icon: UsersRound, count: 0 },
+                  { id: 'chats', label: 'Chats', icon: MessageSquare, count: 0 },
+                  { id: 'friends', label: 'Friends', icon: Users, count: incomingRequests.length },
+                ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[]
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = nav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setNav(item.id)}
+                    className={`w-full min-h-[42px] px-3 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors ${
+                      active
+                        ? 'bg-[var(--zapp-card)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-border)]'
+                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-card)]/50 font-medium border border-transparent'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[var(--zapp-accent)]' : ''}`} />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.count > 0 && (
+                      <span className="font-mono text-[11px] font-semibold text-[var(--zapp-accent)] tabular-nums">
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1">
+              <p className="px-3 pb-1 text-[11px] font-semibold text-[var(--zapp-muted)] tracking-wide">
+                Explore
+              </p>
+              {(
+                [
+                  { id: 'gaming', label: 'Gaming World', icon: Gamepad2, count: incomingGamingInvites.length },
+                  { id: 'store', label: 'Store & Rewards', icon: ShoppingBag, count: 0 },
+                  ...(adminStatus.isAdmin
+                    ? [{ id: 'admin' as MainNav, label: 'Admin Studio', icon: ShieldCheck, count: 0 }]
+                    : []),
+                ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[]
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = nav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setNav(item.id)}
+                    className={`w-full min-h-[42px] px-3 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors ${
+                      active
+                        ? 'bg-[var(--zapp-card)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-border)]'
+                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-card)]/50 font-medium border border-transparent'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          item.id === 'admin'
+                            ? 'text-emerald-400'
+                            : active
+                              ? 'text-[var(--zapp-accent)]'
+                              : ''
+                        }`}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.count > 0 && (
+                      <span className="font-mono text-[11px] font-semibold text-[var(--zapp-accent)] tabular-nums">
+                        {item.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+
+          {/* Single Unified Settings & Account Footer */}
+          <div className="p-3 border-t border-[var(--zapp-border)] space-y-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsInitialSection(undefined);
+                setNav('profile');
+              }}
+              className={`w-full min-h-[42px] px-3 rounded-xl text-sm flex items-center gap-2.5 transition-colors ${
+                nav === 'profile'
+                  ? 'bg-[var(--zapp-card)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-border)]'
+                  : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-card)]/50 font-medium border border-transparent'
               }`}
             >
-              <ShieldCheck className="w-4 h-4" />
+              <Settings className={`w-4 h-4 shrink-0 ${nav === 'profile' ? 'text-[var(--zapp-accent)]' : ''}`} />
+              <span>Settings</span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsInitialSection('profile');
+                setNav('profile');
+              }}
+              className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2.5 hover:bg-[var(--zapp-card)]/60 transition-colors text-left"
+            >
+              <UserAvatar photoUrl={currentUser.photoUrl} name={currentUser.displayName} size="xs" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold truncate">{currentUser.displayName}</p>
+                <p className="text-[11px] text-[var(--zapp-muted)] truncate">@{currentUser.username}</p>
+              </div>
+            </button>
+          </div>
+        </aside>
+
+        {/* Right Workspace Column */}
+        <div className="flex-1 min-w-0 flex flex-col">
+          {/* Compact Single-Row Top Bar */}
+          <header className="zapp-nav h-14 sm:h-16 px-4 sm:px-6 border-b border-[var(--zapp-border)] flex items-center justify-between gap-4 sticky top-0 z-30">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setNav('rooms')}
+                className="lg:hidden flex items-center gap-2 whitespace-nowrap shrink-0 transition-transform active:scale-95"
+              >
+                <div
+                  className="w-7 h-7 rounded-lg flex items-center justify-center"
+                  style={{
+                    background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+                  }}
+                >
+                  <Zap className="w-3.5 h-3.5 text-white fill-white" />
+                </div>
+                <span className="text-base font-extrabold tracking-tight font-display">Zapp</span>
+              </button>
+              <h1 className="hidden lg:block text-sm font-semibold tracking-tight truncate">
+                {nav === 'rooms' && 'Rooms Studio'}
+                {nav === 'chats' && 'Direct Chats'}
+                {nav === 'friends' && 'Friends & Requests'}
+                {nav === 'gaming' && 'Gaming World'}
+                {nav === 'store' && 'Store & Rewards'}
+                {nav === 'profile' && 'Settings'}
+                {nav === 'admin' && 'Admin Studio'}
+              </h1>
+            </div>
+
+            {/* Compact Utility Zone */}
+            <div className="flex items-center gap-2 shrink-0">
+              {adminStatus.isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setNav('admin')}
+                  aria-label="Open Super Admin Studio"
+                  title="Super Admin Studio"
+                  className={`lg:hidden min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors ${
+                    nav === 'admin'
+                      ? 'zapp-btn-primary'
+                      : 'zapp-btn-secondary text-emerald-500'
+                  }`}
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                </button>
+              )}
+              <PWAInstallButton variant="compact" />
+              <NotificationBellButton
+                notifications={notifications}
+                usersMap={usersMap}
+                onSelectNotification={handleOpenNotificationItem}
+                onMarkAllRead={() => void markAllNotificationsRead(currentUser.uid, notifications)}
+                onDeleteNotification={(id) => void deleteUserNotification(currentUser.uid, id)}
+                onOpenSettings={() => {
+                  setSettingsInitialSection('display');
+                  setNav('profile');
+                }}
+              />
+              <button
+                type="button"
+                onClick={toggleDarkLight}
+                aria-label="Toggle light and dark theme"
+                title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+                className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
+              >
+                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsInitialSection(undefined);
+                  setNav('profile');
+                }}
+                aria-label="Open Settings"
+                className="lg:hidden min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-[var(--zapp-surface)] transition-colors"
+              >
+                <UserAvatar photoUrl={currentUser.photoUrl} name={currentUser.displayName} size="xs" />
+              </button>
+            </div>
+          </header>
+
+          {/* One-tap prompt to enable mobile background alerts with sound */}
+          {notifPermission === 'default' && !notifPromptDismissed && (
+            <NotificationPermissionPrompt
+              onEnable={() => void handleEnableNotificationsQuick()}
+              onDismiss={() => {
+                setNotifPromptDismissed(true);
+                try {
+                  sessionStorage.setItem('zapp_notif_prompt_dismissed', '1');
+                } catch {
+                  // Ignore
+                }
+              }}
+            />
           )}
-          <PWAInstallButton variant="compact" />
-          <NotificationBellButton
-            notifications={notifications}
-            usersMap={usersMap}
-            onSelectNotification={handleOpenNotificationItem}
-            onMarkAllRead={() => void markAllNotificationsRead(currentUser.uid, notifications)}
-            onDeleteNotification={(id) => void deleteUserNotification(currentUser.uid, id)}
-            onOpenSettings={() => {
-              setSettingsInitialSection('display');
-              setNav('profile');
-            }}
-          />
-          <button
-            type="button"
-            onClick={toggleDarkLight}
-            aria-label="Toggle theme"
-            className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
-          >
-            {isDark ? <Sun className="w-4 h-4 zapp-icon-accent" /> : <Moon className="w-4 h-4 zapp-icon-accent" />}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSettingsInitialSection(undefined);
-              setNav('profile');
-            }}
-            className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-xl hover:bg-[var(--zapp-surface)] transition-colors"
-          >
-            <UserAvatar photoUrl={currentUser.photoUrl} name={currentUser.displayName} size="xs" />
-            <span className="hidden sm:inline text-xs font-semibold max-w-[110px] truncate">
-              {currentUser.displayName}
-            </span>
-          </button>
+
+          {/* Show persistent call strip outside Rooms view if user navigates while on a room call */}
+          {activeCallRoomId && activeCallRoom && nav !== 'rooms' && (
+            <ActiveCallStrip
+              roomName={activeCallRoom.name}
+              participants={callParticipants}
+              isMuted={isCallMuted}
+              isVideoOn={isCallVideoOn}
+              onToggleMute={() => void handleToggleCallMute()}
+              onToggleVideo={() => void handleToggleCallVideo()}
+              onLeave={() => void handleLeaveCall()}
+            />
+          )}
+
+          {/* Main Content */}
+          <main className="relative z-10 flex-1 min-w-0">
+            <Suspense
+              fallback={
+                <div className="p-8 max-w-4xl mx-auto space-y-4">
+                  <div className="h-7 w-48 rounded-lg bg-[var(--zapp-surface)]" />
+                  <div className="h-44 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]" />
+                </div>
+              }
+            >
+              {nav === 'rooms' && (
+                <RoomsView
+                  currentUser={currentUser}
+                  rooms={rooms}
+                  activeRoomId={activeRoomId}
+                  friends={friendsList}
+                  usersMap={usersMap}
+                  activeCallRoomId={activeCallRoomId}
+                  callParticipants={callParticipants}
+                  isJoiningCall={isJoiningCall}
+                  isCallMuted={isCallMuted}
+                  isCallVideoOn={isCallVideoOn}
+                  isCallSpeakerOn={isCallSpeakerOn}
+                  callFacingMode={callFacingMode}
+                  localCallStream={localCallStream}
+                  remoteCallStreams={remoteCallStreams}
+                  micNotice={micNotice}
+                  onSelectRoom={setActiveRoomId}
+                  onJoinCall={(roomId, options) => void handleJoinCall(roomId, options)}
+                  onLeaveCall={() => void handleLeaveCall()}
+                  onToggleCallMute={() => void handleToggleCallMute()}
+                  onToggleCallVideo={() => void handleToggleCallVideo()}
+                  onSwitchCallCamera={() => void handleSwitchCallCamera()}
+                  onToggleCallSpeaker={handleToggleCallSpeaker}
+                  reality={{
+                    appliedSettings: realitySettings,
+                    stats: realityStats,
+                    onApplySettings: handleApplyRealitySettings,
+                    onBindPreview: handleBindRealityPreview,
+                    onRequestVlogPermission: handleRequestVlogPermission,
+                    onResetVlogView: handleResetVlogView,
+                  }}
+                  sharedWorld={groupSharedWorldController}
+                />
+              )}
+
+              {nav === 'chats' && (
+                <ChatView
+                  currentUser={currentUser}
+                  chats={chats}
+                  activeChatId={activeChatId}
+                  usersMap={usersMap}
+                  friends={friendsList}
+                  blockedUids={blockedUidSet}
+                  myReports={myReports}
+                  onSelectChat={setActiveChatId}
+                  onStartFriendChat={(uid) => void handleOpenFriendChat(uid)}
+                  onStartDirectCall={(chatId, uid, callType) =>
+                    void handleStartDirectCall(chatId, uid, callType)
+                  }
+                  onOpenThemeSettings={() => {
+                    setSettingsInitialSection('chat');
+                    setNav('profile');
+                  }}
+                  onNotify={showToast}
+                />
+              )}
+
+              {nav === 'gaming' && (
+                <GamingWorldView
+                  currentUser={currentUser}
+                  friends={friendsList}
+                  usersMap={usersMap}
+                  blockedUids={blockedUidSet}
+                  incomingInvites={incomingGamingInvites}
+                  relayOnlyIce={callPrivacy.relayOnlyIce}
+                  hasActiveZappCall={Boolean(activeDirectCall || activeCallRoomId)}
+                  onNotify={showToast}
+                />
+              )}
+
+              {nav === 'store' && (
+                <ZappStoreRewardsHub
+                  currentUser={currentUser}
+                  vrConfig={vrConfig}
+                  isSuperAdmin={adminStatus.isAdmin}
+                  onOpenAdminStudio={adminStatus.isAdmin ? () => setNav('admin') : undefined}
+                  onNotify={showToast}
+                />
+              )}
+
+              {nav === 'admin' && adminStatus.isAdmin && (
+                <ZappAdminStudio
+                  currentUser={currentUser}
+                  adminStatus={adminStatus}
+                  vrConfig={vrConfig}
+                  onNotify={showToast}
+                />
+              )}
+
+              {nav === 'friends' && (
+                <FriendsView
+                  currentUser={currentUser}
+                  friends={friendsList}
+                  incomingRequests={incomingRequests}
+                  outgoingRequests={outgoingRequests}
+                  usersMap={usersMap}
+                  blockedUids={blockedUidSet}
+                  onOpenChat={(uid) => void handleOpenFriendChat(uid)}
+                />
+              )}
+
+              {nav === 'profile' && (
+                <ProfileView
+                  key={settingsInitialSection || 'default'}
+                  currentUser={currentUser}
+                  darkMode={isDark}
+                  onToggleTheme={toggleDarkLight}
+                  initialSection={settingsInitialSection}
+                  onNotificationPermissionChanged={setNotifPermission}
+                  callSecurity={{
+                    privacy: callPrivacy,
+                    blockedUsers,
+                    myReports,
+                    usersMap,
+                    onUpdatePrivacy: (patch) => {
+                      const next: CallPrivacySettings = {
+                        ...callPrivacy,
+                        ...patch,
+                      };
+                      setCallPrivacy(next);
+                      void saveCallPrivacySettings(currentUser.uid, {
+                        callPrivacy: next.callPrivacy,
+                        silenceUnknownCallers: next.silenceUnknownCallers,
+                        relayOnlyIce: next.relayOnlyIce,
+                      });
+                    },
+                    onUnblockUser: (targetUid) => void unblockUser(currentUser.uid, targetUid),
+                  }}
+                  backupContext={{
+                    currentUser,
+                    friends: friendsList,
+                    chats,
+                    rooms,
+                    callPrivacy,
+                    blockedUsers,
+                    onPrivacySynced: (next) =>
+                      setCallPrivacy((prev) => ({
+                        ...prev,
+                        ...next,
+                      })),
+                  }}
+                />
+              )}
+            </Suspense>
+          </main>
         </div>
-      </header>
-
-      {/* One-tap prompt to enable mobile background alerts with sound */}
-      {notifPermission === 'default' && !notifPromptDismissed && (
-        <NotificationPermissionPrompt
-          onEnable={() => void handleEnableNotificationsQuick()}
-          onDismiss={() => {
-            setNotifPromptDismissed(true);
-            try {
-              sessionStorage.setItem('zapp_notif_prompt_dismissed', '1');
-            } catch {
-              // Ignore
-            }
-          }}
-        />
-      )}
-
-      {/* Show persistent call strip outside Rooms view if user navigates while on a room call */}
-      {activeCallRoomId && activeCallRoom && nav !== 'rooms' && (
-        <ActiveCallStrip
-          roomName={activeCallRoom.name}
-          participants={callParticipants}
-          isMuted={isCallMuted}
-          isVideoOn={isCallVideoOn}
-          onToggleMute={() => void handleToggleCallMute()}
-          onToggleVideo={() => void handleToggleCallVideo()}
-          onLeave={() => void handleLeaveCall()}
-        />
-      )}
-
-      {/* Main Content */}
-      <main className="relative z-10 flex-1">
-        {nav === 'rooms' && (
-          <RoomsView
-            currentUser={currentUser}
-            rooms={rooms}
-            activeRoomId={activeRoomId}
-            friends={friendsList}
-            usersMap={usersMap}
-            activeCallRoomId={activeCallRoomId}
-            callParticipants={callParticipants}
-            isJoiningCall={isJoiningCall}
-            isCallMuted={isCallMuted}
-            isCallVideoOn={isCallVideoOn}
-            isCallSpeakerOn={isCallSpeakerOn}
-            callFacingMode={callFacingMode}
-            localCallStream={localCallStream}
-            remoteCallStreams={remoteCallStreams}
-            micNotice={micNotice}
-            onSelectRoom={setActiveRoomId}
-            onJoinCall={(roomId, options) => void handleJoinCall(roomId, options)}
-            onLeaveCall={() => void handleLeaveCall()}
-            onToggleCallMute={() => void handleToggleCallMute()}
-            onToggleCallVideo={() => void handleToggleCallVideo()}
-            onSwitchCallCamera={() => void handleSwitchCallCamera()}
-            onToggleCallSpeaker={handleToggleCallSpeaker}
-            reality={{
-              appliedSettings: realitySettings,
-              stats: realityStats,
-              onApplySettings: handleApplyRealitySettings,
-              onBindPreview: handleBindRealityPreview,
-              onRequestVlogPermission: handleRequestVlogPermission,
-              onResetVlogView: handleResetVlogView,
-            }}
-            sharedWorld={groupSharedWorldController}
-          />
-        )}
-
-        {nav === 'chats' && (
-          <ChatView
-            currentUser={currentUser}
-            chats={chats}
-            activeChatId={activeChatId}
-            usersMap={usersMap}
-            friends={friendsList}
-            blockedUids={blockedUidSet}
-            myReports={myReports}
-            onSelectChat={setActiveChatId}
-            onStartFriendChat={(uid) => void handleOpenFriendChat(uid)}
-            onStartDirectCall={(chatId, uid, callType) =>
-              void handleStartDirectCall(chatId, uid, callType)
-            }
-            onOpenThemeSettings={() => {
-              setSettingsInitialSection('themes');
-              setNav('profile');
-            }}
-            onNotify={showToast}
-          />
-        )}
-
-        {nav === 'gaming' && (
-          <GamingWorldView
-            currentUser={currentUser}
-            friends={friendsList}
-            usersMap={usersMap}
-            blockedUids={blockedUidSet}
-            incomingInvites={incomingGamingInvites}
-            relayOnlyIce={callPrivacy.relayOnlyIce}
-            hasActiveZappCall={Boolean(activeDirectCall || activeCallRoomId)}
-            onNotify={showToast}
-          />
-        )}
-
-        {nav === 'store' && (
-          <ZappStoreRewardsHub
-            currentUser={currentUser}
-            vrConfig={vrConfig}
-            isSuperAdmin={adminStatus.isAdmin}
-            onOpenAdminStudio={adminStatus.isAdmin ? () => setNav('admin') : undefined}
-            onNotify={showToast}
-          />
-        )}
-
-        {nav === 'admin' && adminStatus.isAdmin && (
-          <ZappAdminStudio
-            currentUser={currentUser}
-            adminStatus={adminStatus}
-            vrConfig={vrConfig}
-            onNotify={showToast}
-          />
-        )}
-
-        {nav === 'friends' && (
-          <FriendsView
-            currentUser={currentUser}
-            friends={friendsList}
-            incomingRequests={incomingRequests}
-            outgoingRequests={outgoingRequests}
-            usersMap={usersMap}
-            blockedUids={blockedUidSet}
-            onOpenChat={(uid) => void handleOpenFriendChat(uid)}
-          />
-        )}
-
-        {nav === 'profile' && (
-          <ProfileView
-            key={settingsInitialSection || 'default'}
-            currentUser={currentUser}
-            darkMode={isDark}
-            onToggleTheme={toggleDarkLight}
-            initialSection={settingsInitialSection}
-            onNotificationPermissionChanged={setNotifPermission}
-            callSecurity={{
-              privacy: callPrivacy,
-              blockedUsers,
-              myReports,
-              usersMap,
-              onUpdatePrivacy: (patch) => {
-                const next: CallPrivacySettings = {
-                  ...callPrivacy,
-                  ...patch,
-                };
-                setCallPrivacy(next);
-                void saveCallPrivacySettings(currentUser.uid, {
-                  callPrivacy: next.callPrivacy,
-                  silenceUnknownCallers: next.silenceUnknownCallers,
-                  relayOnlyIce: next.relayOnlyIce,
-                });
-              },
-              onUnblockUser: (targetUid) => void unblockUser(currentUser.uid, targetUid),
-            }}
-            backupContext={{
-              currentUser,
-              friends: friendsList,
-              chats,
-              rooms,
-              callPrivacy,
-              blockedUsers,
-              onPrivacySynced: (next) =>
-                setCallPrivacy((prev) => ({
-                  ...prev,
-                  ...next,
-                })),
-            }}
-          />
-        )}
-      </main>
+      </div>
 
       {/* Mobile Bottom Tab Bar */}
-      <nav className="zapp-nav md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 backdrop-blur-xl border-t grid grid-cols-5 items-center px-1">
+      <nav
+        aria-label="Mobile navigation"
+        className="zapp-nav lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-[var(--zapp-border)] grid grid-cols-5 items-center px-1"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
         {(
           [
-            { id: 'rooms', label: 'Rooms', icon: UsersRound },
-            { id: 'chats', label: 'Chats', icon: MessageSquare },
+            { id: 'rooms', label: 'Rooms', icon: UsersRound, count: 0 },
+            { id: 'chats', label: 'Chats', icon: MessageSquare, count: 0 },
             {
               id: 'gaming',
-              label: incomingGamingInvites.length > 0 ? `Gaming (${incomingGamingInvites.length})` : 'Gaming',
+              label: 'Gaming',
               icon: Gamepad2,
+              count: incomingGamingInvites.length,
             },
-            { id: 'store', label: 'Store', icon: ShoppingBag },
+            { id: 'store', label: 'Store', icon: ShoppingBag, count: 0 },
             {
               id: 'friends',
-              label: `Friends${incomingRequests.length > 0 ? ` (${incomingRequests.length})` : ''}`,
+              label: 'Friends',
               icon: Users,
+              count: incomingRequests.length,
             },
-          ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }> }[]
+          ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[]
         ).map((tab) => {
           const Icon = tab.icon;
           const active = nav === tab.id;
@@ -2495,19 +2759,20 @@ export default function App() {
               key={tab.id}
               type="button"
               onClick={() => setNav(tab.id)}
-              className="flex flex-col items-center justify-center h-full transition-transform active:scale-95"
+              className={`relative flex flex-col items-center justify-center h-full min-h-[44px] transition-colors active:scale-95 ${
+                active ? 'text-[var(--zapp-accent)]' : 'text-[var(--zapp-muted)]'
+              }`}
             >
-              <span
-                className={`flex flex-col items-center justify-center px-2.5 py-1 rounded-xl transition-all ${
-                  active
-                    ? 'zapp-btn-primary'
-                    : 'text-[var(--zapp-muted)]'
-                }`}
-              >
-                <Icon className="w-5 h-5" />
-                <span className="text-[10px] font-semibold mt-0.5 whitespace-nowrap">
-                  {tab.label}
-                </span>
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 inset-x-4 h-0.5 rounded-full"
+                  style={{ backgroundColor: 'var(--zapp-primary)' }}
+                />
+              )}
+              <Icon className="w-5 h-5" />
+              <span className="text-[10px] font-semibold mt-1 whitespace-nowrap">
+                {tab.count > 0 ? `${tab.label} (${tab.count})` : tab.label}
               </span>
             </button>
           );

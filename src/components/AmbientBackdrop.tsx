@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { CHAT_PATTERNS, getBackgroundPresetById } from '../theme/backgroundPresets';
 import { useZappTheme } from '../theme/ThemeProvider';
 import { BackgroundConfig, ChatPatternType } from '../theme/themeTypes';
-import { VisualStudioBackdrop } from './VisualStudioBackdrop';
+
+const LazyVisualStudioBackdrop = React.lazy(() =>
+  import('./VisualStudioBackdrop').then((m) => ({ default: m.VisualStudioBackdrop })),
+);
 
 /**
  * Reusable wallpaper & pattern layer usable either full-screen (app background)
@@ -20,6 +23,13 @@ export const WallpaperCanvas: React.FC<{
   const hasImage = Boolean(config.customImageDataUrl);
   const hasGradient = config.gradientEnabled;
   const hasPreset = Boolean(preset && preset.cssBackground !== 'transparent');
+  const hasPattern = Boolean(patternEntry && patternEntry.id !== 'none');
+  const hasPresetPattern = Boolean(!hasImage && preset?.patternCss);
+
+  if (!hasImage && !hasGradient && !hasPreset && !hasPattern && !hasPresetPattern) {
+    return null;
+  }
+
   const isAnimated = Boolean(preset?.isAnimated && state.animationIntensity !== 'off');
 
   const baseBackground = hasGradient
@@ -38,10 +48,15 @@ export const WallpaperCanvas: React.FC<{
         <img
           src={config.customImageDataUrl}
           alt=""
+          loading="lazy"
+          decoding="async"
           className="w-full h-full object-cover"
           style={{
             opacity: config.opacity / 100,
-            filter: `brightness(${config.brightness}%) blur(${config.blur}px)`,
+            filter:
+              config.brightness !== 100 || config.blur > 0
+                ? `brightness(${config.brightness}%)${config.blur > 0 ? ` blur(${config.blur}px)` : ''}`
+                : undefined,
           }}
         />
       )}
@@ -53,13 +68,16 @@ export const WallpaperCanvas: React.FC<{
           style={{
             background: baseBackground,
             opacity: config.opacity / 100,
-            filter: `brightness(${config.brightness}%)${config.blur > 0 ? ` blur(${config.blur}px)` : ''}`,
+            filter:
+              config.brightness !== 100 || config.blur > 0
+                ? `brightness(${config.brightness}%)${config.blur > 0 ? ` blur(${config.blur}px)` : ''}`
+                : undefined,
           }}
         />
       )}
 
       {/* Optional Preset Pattern Overlay */}
-      {!hasImage && preset?.patternCss && (
+      {hasPresetPattern && preset?.patternCss && (
         <div
           className="absolute inset-0"
           style={{
@@ -71,11 +89,11 @@ export const WallpaperCanvas: React.FC<{
       )}
 
       {/* Optional Chat Pattern Overlay */}
-      {patternEntry && patternEntry.id !== 'none' && (
+      {hasPattern && patternEntry && (
         <div
           className="absolute inset-0"
           style={{
-            color: 'var(--zapp-accent)',
+            color: 'var(--zapp-chat-accent, var(--zapp-accent))',
             opacity: 0.14,
             backgroundImage: patternEntry.css,
             backgroundSize:
@@ -94,8 +112,8 @@ export const WallpaperCanvas: React.FC<{
 };
 
 /**
- * Lightweight, GPU-composited ambient lighting and subtle floating particles.
- * Respects user's Background Studio, Glow Studio, and Animation Intensity preferences.
+ * Zero-blur, pure CSS radial-gradient ambient lighting layer.
+ * Respects user's Background Studio and Glow Studio preferences without GPU stalls.
  */
 export const AmbientBackdrop: React.FC<{ variant?: 'app' | 'hero' }> = ({ variant = 'app' }) => {
   const { state, visualStudio, isDark } = useZappTheme();
@@ -103,70 +121,31 @@ export const AmbientBackdrop: React.FC<{ variant?: 'app' | 'hero' }> = ({ varian
     visualStudio.enabled && visualStudio.background.source !== 'none';
   const showAmbient =
     !useVisualStudioBg && state.glow.enabled && state.glow.ambientLighting;
-  const showParticles =
-    !useVisualStudioBg &&
-    !visualStudio.lowPerformanceMode &&
-    state.animationIntensity !== 'off';
+
+  const ambientBg = showAmbient
+    ? variant === 'hero'
+      ? `radial-gradient(640px circle at 88% 8%, rgba(var(--zapp-primary-rgb), ${isDark ? 0.16 : 0.08}), transparent 62%), radial-gradient(560px circle at 10% 92%, rgba(var(--zapp-glow-rgb), ${isDark ? 0.1 : 0.06}), transparent 60%)`
+      : `radial-gradient(560px circle at 92% 4%, rgba(var(--zapp-primary-rgb), ${isDark ? 0.1 : 0.05}), transparent 60%), radial-gradient(480px circle at 8% 96%, rgba(var(--zapp-glow-rgb), ${isDark ? 0.07 : 0.04}), transparent 58%)`
+    : undefined;
 
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 overflow-hidden z-0 select-none"
+      style={ambientBg ? { backgroundImage: ambientBg } : undefined}
     >
       {useVisualStudioBg ? (
-        <VisualStudioBackdrop
-          config={visualStudio.background}
-          isDark={isDark}
-          animationSpeed={visualStudio.animationSpeed}
-          lowPerformanceMode={visualStudio.lowPerformanceMode}
-          scope="fixed"
-        />
+        <Suspense fallback={null}>
+          <LazyVisualStudioBackdrop
+            config={visualStudio.background}
+            isDark={isDark}
+            animationSpeed={visualStudio.animationSpeed}
+            lowPerformanceMode={visualStudio.lowPerformanceMode}
+            scope="fixed"
+          />
+        </Suspense>
       ) : (
         <WallpaperCanvas config={state.appBackground} scope="fixed" />
-      )}
-
-      {showAmbient && (
-        <>
-          <div
-            className="zapp-glow-drift absolute -top-32 -right-24 rounded-full blur-3xl"
-            style={{
-              width: variant === 'hero' ? '440px' : '380px',
-              height: variant === 'hero' ? '440px' : '380px',
-              background: 'rgba(var(--zapp-glow-rgb), 0.22)',
-              opacity: Math.max(0.2, state.glow.intensity / 100),
-            }}
-          />
-          <div
-            className="absolute -bottom-36 -left-24 rounded-full blur-3xl"
-            style={{
-              width: variant === 'hero' ? '400px' : '350px',
-              height: variant === 'hero' ? '400px' : '350px',
-              background: 'rgba(var(--zapp-secondary-rgb), 0.16)',
-              opacity: Math.max(0.15, state.glow.intensity / 110),
-            }}
-          />
-        </>
-      )}
-
-      {showParticles && (
-        <>
-          <span
-            className="zapp-float absolute top-[18%] left-[12%] w-1.5 h-1.5 rounded-full"
-            style={{ background: 'var(--zapp-accent)', opacity: 0.35, animationDelay: '0s' }}
-          />
-          <span
-            className="zapp-float absolute top-[62%] left-[22%] w-1 h-1 rounded-full"
-            style={{ background: 'var(--zapp-secondary)', opacity: 0.4, animationDelay: '2.5s' }}
-          />
-          <span
-            className="zapp-float absolute top-[28%] right-[16%] w-2 h-2 rounded-full"
-            style={{ background: 'var(--zapp-glow)', opacity: 0.25, animationDelay: '4s' }}
-          />
-          <span
-            className="zapp-float absolute bottom-[22%] right-[24%] w-1.5 h-1.5 rounded-full"
-            style={{ background: 'var(--zapp-accent)', opacity: 0.3, animationDelay: '1.5s' }}
-          />
-        </>
       )}
     </div>
   );

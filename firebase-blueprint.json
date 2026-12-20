@@ -107,7 +107,7 @@
     },
     "ChatMediaBackup": {
       "title": "ChatMediaBackup",
-      "description": "Private member-only Firestore backup for small voice messages, compressed photos, and files.",
+      "description": "Private member-only metadata pointer for Firebase Storage media or legacy Firestore backup for small files.",
       "type": "object",
       "properties": {
         "mediaId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -116,9 +116,11 @@
         "mimeType": { "type": "string", "minLength": 3, "maxLength": 100 },
         "size": { "type": "number" },
         "dataUrl": { "type": "string", "minLength": 16, "maxLength": 780000 },
+        "storagePath": { "type": "string", "minLength": 10, "maxLength": 400 },
+        "storageBackend": { "type": "string", "enum": ["firebase_storage", "firestore_legacy"] },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["mediaId", "ownerUid", "fileName", "mimeType", "size", "dataUrl", "createdAt"]
+      "required": ["mediaId", "ownerUid", "fileName", "mimeType", "size", "createdAt"]
     },
     "TypingStatus": {
       "title": "TypingStatus",
@@ -257,6 +259,119 @@
       },
       "required": ["text", "createdByUid", "createdAt"]
     },
+    "RoomBrainSession": {
+      "title": "RoomBrainSession",
+      "description": "Synchronized Stage 0 Brain Games session state under /rooms/{roomId}/brainGames/{sessionId}. Excludes hidden answers.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameId": { "type": "string", "enum": ["wooden_puzzle", "memory_master", "word_builder", "math_battle", "hidden_object", "pattern_master", "shape_builder", "detective_challenge", "geography_challenge", "scientific_challenge", "tower_builder", "route_master", "chess_strategy", "build_the_machine", "observation_master", "emergency_decision_challenge"] },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerUids": { "type": "array" },
+        "invitedUids": { "type": "array" },
+        "teamAssignments": { "type": "object" },
+        "status": { "type": "string", "enum": ["lobby", "ready", "active", "paused", "completed", "cancelled"] },
+        "currentTurnUid": { "type": "string", "maxLength": 128 },
+        "turnOrder": { "type": "array" },
+        "turnIndex": { "type": "number" },
+        "turnEndsAtMs": { "type": "number" },
+        "roundIndex": { "type": "number" },
+        "revision": { "type": "number" },
+        "lastActionId": { "type": "string", "maxLength": 96 },
+        "pointsAwarded": { "type": "boolean" },
+        "config": { "type": "object" },
+        "finalResultRef": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "roomId", "gameId", "hostUid", "playerUids", "invitedUids", "teamAssignments", "status", "currentTurnUid", "turnOrder", "turnIndex", "turnEndsAtMs", "roundIndex", "revision", "lastActionId", "pointsAwarded", "config", "finalResultRef", "createdAt", "startedAt", "completedAt", "updatedAt"]
+    },
+    "RoomBrainPlayerState": {
+      "title": "RoomBrainPlayerState",
+      "description": "Owner-written per-player state document inside a Room Brain Games session.",
+      "type": "object",
+      "properties": {
+        "playerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["host", "player"] },
+        "team": { "type": "string", "enum": ["alpha", "beta", "solo"] },
+        "ready": { "type": "boolean" },
+        "connected": { "type": "boolean" },
+        "connectionState": { "type": "string", "enum": ["connected", "reconnecting", "disconnected"] },
+        "score": { "type": "number" },
+        "streak": { "type": "number" },
+        "progressPct": { "type": "number" },
+        "movesCount": { "type": "number" },
+        "lastActionId": { "type": "string", "maxLength": 96 },
+        "lastActionSeq": { "type": "number" },
+        "lastHeartbeatAtMs": { "type": "number" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["playerId", "sessionId", "roomId", "role", "team", "ready", "connected", "connectionState", "score", "streak", "progressPct", "movesCount", "lastActionId", "lastActionSeq", "lastHeartbeatAtMs", "joinedAt", "updatedAt"]
+    },
+    "RoomBrainEvent": {
+      "title": "RoomBrainEvent",
+      "description": "Append-only idempotent event record inside a Room Brain Games session.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actionId": { "type": "string", "minLength": 1, "maxLength": 96, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["session_created", "player_joined", "player_left", "player_ready", "teams_updated", "host_migrated", "match_started", "turn_advanced", "player_action", "player_reconnected", "match_paused", "match_resumed", "match_completed", "match_cancelled", "points_awarded"] },
+        "roundIndex": { "type": "number" },
+        "revision": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 160 },
+        "payloadJson": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "actionId", "sessionId", "roomId", "actorUid", "type", "roundIndex", "revision", "summary", "payloadJson", "createdAt"]
+    },
+    "WoodenPuzzleBoard": {
+      "title": "WoodenPuzzleBoard",
+      "description": "Shared Wooden Puzzle board state synchronized under /rooms/{roomId}/brainGames/{sessionId}/boards/main.",
+      "type": "object",
+      "properties": {
+        "boardId": { "type": "string", "enum": ["main"] },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "puzzleSize": { "type": "number", "enum": [16, 24, 30] },
+        "cols": { "type": "number" },
+        "rows": { "type": "number" },
+        "categoryId": { "type": "string", "enum": ["pictures", "numbers", "alphabet", "shapes", "diagrams"] },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playStyle": { "type": "string", "enum": ["speed_battle", "turn_based"] },
+        "status": { "type": "string", "enum": ["preview", "active", "solved", "expired"] },
+        "seed": { "type": "number" },
+        "slots": { "type": "array", "maxItems": 30 },
+        "lockedBySlot": { "type": "object" },
+        "placedCount": { "type": "number" },
+        "movesCount": { "type": "number" },
+        "lastMoveFromSlot": { "type": "number" },
+        "lastMoveToSlot": { "type": "number" },
+        "lastMoveByUid": { "type": "string", "maxLength": 128 },
+        "lastActionId": { "type": "string", "maxLength": 96 },
+        "activeTurnUid": { "type": "string", "maxLength": 128 },
+        "turnOrder": { "type": "array", "maxItems": 4 },
+        "turnIndex": { "type": "number" },
+        "previewEndsAtMs": { "type": "number" },
+        "matchEndsAtMs": { "type": "number" },
+        "startedAtMs": { "type": "number" },
+        "completedAtMs": { "type": "number" },
+        "winnerUid": { "type": "string", "maxLength": 128 },
+        "winnerTeam": { "type": "string", "enum": ["", "alpha", "beta", "solo"] },
+        "isDraw": { "type": "boolean" },
+        "revision": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["boardId", "sessionId", "roomId", "puzzleSize", "cols", "rows", "categoryId", "itemId", "playStyle", "status", "seed", "slots", "lockedBySlot", "placedCount", "movesCount", "lastMoveFromSlot", "lastMoveToSlot", "lastMoveByUid", "lastActionId", "activeTurnUid", "turnOrder", "turnIndex", "previewEndsAtMs", "matchEndsAtMs", "startedAtMs", "completedAtMs", "winnerUid", "winnerTeam", "isDraw", "revision", "updatedAt"]
+    },
     "CallPrivacySettings": {
       "title": "CallPrivacySettings",
       "description": "Owner-private call authorization and network privacy preferences.",
@@ -282,7 +397,7 @@
     },
     "AbuseReport": {
       "title": "AbuseReport",
-      "description": "Immutable abuse and call harassment report submitted by an authenticated user.",
+      "description": "Abuse and call harassment report submitted by an authenticated user; original submission fields are immutable, and only Super Admins may update status and resolution metadata.",
       "type": "object",
       "properties": {
         "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -292,8 +407,11 @@
         "reason": { "type": "string", "enum": ["harassment", "spam_calls", "inappropriate_media", "impersonation", "other"] },
         "details": { "type": "string", "maxLength": 500 },
         "blockRequested": { "type": "boolean" },
-        "status": { "type": "string", "enum": ["submitted"] },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "status": { "type": "string", "enum": ["submitted", "reviewing", "resolved", "dismissed"] },
+        "resolutionNote": { "type": "string", "maxLength": 500 },
+        "reviewedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["reporterUid", "reportedUid", "contextType", "contextId", "reason", "details", "blockRequested", "status", "createdAt"]
     },
@@ -580,7 +698,7 @@
         "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "adminEmail": { "type": "string", "maxLength": 254 },
         "action": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "targetType": { "type": "string", "enum": ["product", "affiliate", "points", "reward", "referral", "vr_config", "analytics", "admin"] },
+        "targetType": { "type": "string", "enum": ["product", "affiliate", "points", "reward", "referral", "vr_config", "analytics", "admin", "report"] },
         "targetId": { "type": "string", "maxLength": 128 },
         "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -649,6 +767,67 @@
       },
       "required": ["userUid", "productId", "productName", "retailerName", "affiliateNetwork", "subId", "expectedPoints", "orderReference", "purchaseAmount", "status", "adminNote", "createdAt", "updatedAt"]
     },
+    "AffiliatePostback": {
+      "title": "AffiliatePostback",
+      "description": "Persisted HMAC-verified affiliate conversion postback with separate purchase and settlement states.",
+      "type": "object",
+      "properties": {
+        "postbackId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transactionId": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "network": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "subId": { "type": "string", "minLength": 6, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderReference": { "type": "string", "maxLength": 100 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 8 },
+        "rawStatus": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "purchaseState": { "type": "string", "enum": ["pending", "approved", "rejected", "failed"] },
+        "settlementStatus": { "type": "string", "enum": ["pending_purchase", "settled", "rejected_no_reward", "duplicate", "needs_review", "failed", "ignored_test"] },
+        "clickId": { "type": "string", "maxLength": 128 },
+        "userUid": { "type": "string", "maxLength": 128 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "awardedPoints": { "type": "number" },
+        "isTest": { "type": "boolean" },
+        "failureReason": { "type": "string", "maxLength": 240 },
+        "source": { "type": "string", "enum": ["webhook_postback", "admin_manual"] },
+        "receivedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postbackId", "transactionId", "network", "subId", "orderReference", "amount", "currency", "rawStatus", "purchaseState", "settlementStatus", "clickId", "userUid", "productId", "awardedPoints", "isTest", "failureReason", "source", "receivedAt", "createdAt", "updatedAt"]
+    },
+    "AffiliateTransactionLock": {
+      "title": "AffiliateTransactionLock",
+      "description": "Write-once global uniqueness lock preventing duplicate affiliate transaction rewards.",
+      "type": "object",
+      "properties": {
+        "txLockId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postbackId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "transactionId": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "network": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "clickId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "outcome": { "type": "string", "enum": ["settled", "rejected_no_reward"] },
+        "awardedPoints": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["txLockId", "postbackId", "transactionId", "network", "clickId", "userUid", "outcome", "awardedPoints", "createdAt"]
+    },
+    "AffiliatePostbackLog": {
+      "title": "AffiliatePostbackLog",
+      "description": "Append-only audit and error log for affiliate conversion postbacks.",
+      "type": "object",
+      "properties": {
+        "postbackId": { "type": "string", "maxLength": 128 },
+        "transactionId": { "type": "string", "maxLength": 120 },
+        "network": { "type": "string", "maxLength": 60 },
+        "subId": { "type": "string", "maxLength": 80 },
+        "level": { "type": "string", "enum": ["info", "warn", "error"] },
+        "event": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "message": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postbackId", "transactionId", "network", "subId", "level", "event", "message", "createdAt"]
+    },
     "PointWallet": {
       "title": "PointWallet",
       "description": "Server- and admin-governed Zapp Points & Invite Points balance wallet.",
@@ -661,6 +840,7 @@
         "redeemedPoints": { "type": "number" },
         "invitePoints": { "type": "number" },
         "redeemedVrTrials": { "type": "number" },
+        "lastPendingClickId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "totalEarned", "pendingPoints", "approvedPoints", "redeemedPoints", "invitePoints", "redeemedVrTrials", "updatedAt"]
@@ -754,6 +934,10 @@
         "enabled": { "type": "boolean" },
         "showComingSoonPreview": { "type": "boolean" },
         "freeAccessEnabled": { "type": "boolean" },
+        "trialEnabled": { "type": "boolean" },
+        "rewardAccessEnabled": { "type": "boolean" },
+        "eligibilityMode": { "type": "string", "enum": ["none", "admins_only", "allowlist", "trial_or_paid", "all_users"] },
+        "allowedUids": { "type": "array" },
         "trialDurationDays": { "type": "number" },
         "invitePointsForTrial": { "type": "number" },
         "zappPointsForTrial": { "type": "number" },
@@ -765,6 +949,34 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["enabled", "showComingSoonPreview", "freeAccessEnabled", "trialDurationDays", "invitePointsForTrial", "zappPointsForTrial", "enabledTiers", "availableEnvironments", "packages", "paymentProviderReady", "updatedByUid", "updatedAt"]
+    },
+    "VrWorkspaceConfig": {
+      "title": "VrWorkspaceConfig",
+      "description": "Separate admin-controlled default-OFF feature flag, eligibility rules, future capability flags, and package previews for planned VR Workspace.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "showComingSoonPreview": { "type": "boolean" },
+        "freeAccessEnabled": { "type": "boolean" },
+        "trialEnabled": { "type": "boolean" },
+        "rewardAccessEnabled": { "type": "boolean" },
+        "eligibilityMode": { "type": "string", "enum": ["none", "admins_only", "allowlist", "trial_or_paid", "all_users"] },
+        "allowedUids": { "type": "array" },
+        "trialDurationDays": { "type": "number" },
+        "invitePointsForWorkspace": { "type": "number" },
+        "zappPointsForWorkspace": { "type": "number" },
+        "screenSharingEnabled": { "type": "boolean" },
+        "spatialAudioEnabled": { "type": "boolean" },
+        "webXrRequired": { "type": "boolean" },
+        "maxParticipants": { "type": "number" },
+        "enabledTiers": { "type": "array" },
+        "availableEnvironments": { "type": "array" },
+        "packages": { "type": "array" },
+        "paymentProviderReady": { "type": "boolean" },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "showComingSoonPreview", "freeAccessEnabled", "trialEnabled", "rewardAccessEnabled", "eligibilityMode", "allowedUids", "trialDurationDays", "invitePointsForWorkspace", "zappPointsForWorkspace", "screenSharingEnabled", "spatialAudioEnabled", "webXrRequired", "maxParticipants", "enabledTiers", "availableEnvironments", "packages", "paymentProviderReady", "updatedByUid", "updatedAt"]
     },
     "VrUserAccess": {
       "title": "VrUserAccess",
@@ -782,6 +994,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "trialStatus", "activePackageId", "activePackageName", "tier", "expiresAtMs", "renewalStatus", "purchaseHistoryCount", "updatedAt"]
+    },
+    "PushSubscription": {
+      "title": "PushSubscription",
+      "description": "Owner-only persistent Web Push subscription record keyed by deviceId.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceId": { "type": "string", "minLength": 4, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "endpoint": { "type": "string", "minLength": 16, "maxLength": 2048, "pattern": "^https://.+" },
+        "p256dh": { "type": "string", "minLength": 16, "maxLength": 256 },
+        "auth": { "type": "string", "minLength": 16, "maxLength": 256 },
+        "userAgent": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "deviceId", "endpoint", "p256dh", "auth", "userAgent", "updatedAt"]
     }
   },
   "firestore": {
@@ -792,6 +1019,10 @@
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "#/entities/UserPrivate" },
       "description": "Owner-only PII and FCM token."
+    },
+    "/users/{userId}/pushSubscriptions/{deviceId}": {
+      "schema": { "$ref": "#/entities/PushSubscription" },
+      "description": "Owner-only persistent Web Push device subscriptions."
     },
     "/users/{userId}/friends/{friendUid}": {
       "schema": { "$ref": "#/entities/FriendLink" },
@@ -849,6 +1080,22 @@
       "schema": { "$ref": "#/entities/LoserTask" },
       "description": "Custom loser tasks added by room members."
     },
+    "/rooms/{roomId}/brainGames/{sessionId}": {
+      "schema": { "$ref": "#/entities/RoomBrainSession" },
+      "description": "Stage 0 Brain Games multiplayer session metadata, turn state, teams, and locked result reference."
+    },
+    "/rooms/{roomId}/brainGames/{sessionId}/playerStates/{playerId}": {
+      "schema": { "$ref": "#/entities/RoomBrainPlayerState" },
+      "description": "Per-player state document inside a Brain Games session (owner-only updates)."
+    },
+    "/rooms/{roomId}/brainGames/{sessionId}/events/{eventId}": {
+      "schema": { "$ref": "#/entities/RoomBrainEvent" },
+      "description": "Append-only idempotent event records keyed by actionId."
+    },
+    "/rooms/{roomId}/brainGames/{sessionId}/boards/{boardId}": {
+      "schema": { "$ref": "#/entities/WoodenPuzzleBoard" },
+      "description": "Synchronized Wooden Puzzle shared board state under boardId 'main'."
+    },
     "/rooms/{roomId}/sharedWorld/{sessionId}": {
       "schema": { "$ref": "#/entities/SharedWorldSession" },
       "description": "Synchronized shared virtual environment state for group video calls."
@@ -879,7 +1126,7 @@
     },
     "/reports/{reportId}": {
       "schema": { "$ref": "#/entities/AbuseReport" },
-      "description": "Immutable abuse and safety reports filed by users."
+      "description": "Abuse and safety reports; original submission fields are immutable, reads restricted to reporter or Super Admin, status/resolution updates restricted to Super Admin, deletes disabled."
     },
     "/gamingRooms/{roomId}": {
       "schema": { "$ref": "#/entities/GamingRoom" },
@@ -957,6 +1204,18 @@
       "schema": { "$ref": "#/entities/AffiliateClick" },
       "description": "Outbound affiliate Sub-ID click tracking and purchase verification records."
     },
+    "/affiliatePostbacks/{postbackId}": {
+      "schema": { "$ref": "#/entities/AffiliatePostback" },
+      "description": "Persisted signed affiliate conversion postbacks with settlement status."
+    },
+    "/affiliateTransactions/{txLockId}": {
+      "schema": { "$ref": "#/entities/AffiliateTransactionLock" },
+      "description": "Immutable global uniqueness lock preventing duplicate affiliate transaction rewards."
+    },
+    "/affiliatePostbackLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AffiliatePostbackLog" },
+      "description": "Append-only affiliate tracking and settlement error audit log."
+    },
     "/pointWallets/{userId}": {
       "schema": { "$ref": "#/entities/PointWallet" },
       "description": "Per-user Zapp Points and Invite Points ledger balances."
@@ -987,7 +1246,7 @@
     },
     "/appConfig/{configId}": {
       "schema": { "$ref": "#/entities/VrRealityConfig" },
-      "description": "Admin-controlled feature configuration including locked future VR Reality Call settings."
+      "description": "Admin-controlled feature flags and governance configurations for locked future VR Reality Call (vrRealityCall) and VR Workspace (vrWorkspace)."
     },
     "/vrAccess/{userId}": {
       "schema": { "$ref": "#/entities/VrUserAccess" },

@@ -20,6 +20,7 @@ import { ChatMessage, HangoutRoom } from '../models/types';
 import { deletePrivateMedia } from './chatMediaService';
 import { buildRichMessagePreview, RichMessagePayload } from './chatService';
 import { adjustPlayerStat } from './leaderboardService';
+import { trackAnalyticsEvent } from './analyticsService';
 
 export function subscribeUserRooms(
   uid: string,
@@ -170,6 +171,7 @@ export async function sendRoomMessage(
       messageType: 'text',
     });
     await adjustPlayerStat(roomId, senderUid, { messagesSent: 1 });
+    void trackAnalyticsEvent('message_sent', 'room');
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -209,6 +211,7 @@ export async function sendRoomRichMessage(
   try {
     await setDoc(msgRef, docData);
     await adjustPlayerStat(roomId, senderUid, { messagesSent: 1 });
+    void trackAnalyticsEvent('message_sent', `room_${payload.messageType}`);
     return buildRichMessagePreview(payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);

@@ -27,6 +27,13 @@ import {
   stopStreamTracks,
   VideoQualityTier,
 } from './rtcConfig';
+import {
+  acquireAudioStreamWithFallback,
+  acquireCallMedia,
+  acquireCameraStreamWithFallback,
+  attachMediaStreamToAudio,
+  classifyMediaError,
+} from './mediaPermissions';
 
 export function subscribeCallParticipants(
   roomId: string,
@@ -153,51 +160,30 @@ export class VoiceCallManager {
     let micGranted = true;
     let camGranted = wantVideo;
 
-    try {
-      this.localStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: wantVideo
-          ? {
-              facingMode: this.facingMode,
-              width: { ideal: 960, max: 1280 },
-              height: { ideal: 540, max: 720 },
-              frameRate: { ideal: 24, max: 30 },
-            }
-          : false,
-      });
+    const mediaResult = await acquireCallMedia({
+      wantVideo,
+      facingMode: this.facingMode,
+      hdAudio: true,
+      lowData: false,
+    });
+
+    this.localStream = mediaResult.stream;
+    micGranted = mediaResult.micGranted;
+    camGranted = mediaResult.camGranted;
+
+    if (this.localStream) {
       this.rawVideoTrack = this.localStream.getVideoTracks()[0] || null;
       this.videoEnabled = wantVideo && Boolean(this.rawVideoTrack);
       this.attachTrackRevocationListeners(this.localStream);
       this.startSpeakingMonitor(this.localStream);
-    } catch {
-      if (wantVideo) {
-        camGranted = false;
-        this.videoEnabled = false;
-        this.rawVideoTrack = null;
-        try {
-          this.localStream = await navigator.mediaDevices.getUserMedia({
-            audio: {
-              echoCancellation: true,
-              noiseSuppression: true,
-              autoGainControl: true,
-            },
-            video: false,
-          });
-          this.attachTrackRevocationListeners(this.localStream);
-          this.startSpeakingMonitor(this.localStream);
-          this.callbacks.onError?.('Camera permission blocked — joined with voice only.');
-        } catch {
-          micGranted = false;
-          this.isMuted = true;
-        }
-      } else {
-        micGranted = false;
-        this.isMuted = true;
-      }
+    } else {
+      this.rawVideoTrack = null;
+      this.videoEnabled = false;
+      this.isMuted = true;
+    }
+
+    if (mediaResult.error) {
+      this.callbacks.onError?.(mediaResult.error.message);
     }
 
     this.callbacks.onLocalStream?.(this.localStream);
@@ -372,6 +358,9 @@ export class VoiceCallManager {
   private startSpeakingMonitor(stream: MediaStream): void {
     try {
       this.audioCtx = new AudioContext();
+      if (this.audioCtx.state === 'suspended') {
+        void this.audioCtx.resume().catch(() => {});
+      }
       const source = this.audioCtx.createMediaStreamSource(stream);
       const analyser = this.audioCtx.createAnalyser();
       analyser.fftSize = 256;
@@ -454,9 +443,9 @@ export class VoiceCallManager {
         audioEl.autoplay = true;
         this.audioElements.set(peerUid, audioEl);
       }
-      audioEl.srcObject = freshStream;
-      audioEl.volume = this.speakerOn ? 1.0 : 0.72;
-      void audioEl.play().catch(() => {});
+      attachMediaStreamToAudio(audioEl, freshStream, {
+        volume: this.speakerOn ? 1.0 : 0.72,
+      });
     };
 
     if (shouldOffer) {
@@ -575,17 +564,101 @@ export class VoiceCallManager {
     this.pendingCandidates.delete(peerUid);
   }
 
-  async setMuted(muted: boolean): Promise<void> {
-    this.isMuted = muted;
-    if (this.localStream) {
-      this.localStream.getAudioTracks().forEach((t) => {
-        t.enabled = !muted;
-      });
+  async setMuted(muted: boolean): Promise<boolean> {
+    if (muted) {
+      this.isMuted = true;
+      if (this.localStream) {
+        this.localStream.getAudioTracks().forEach((t) => {
+          t.enabled = false;
+        });
+      }
+      try {
+        await updateDoc(doc(db, COLLECTIONS.ROOMS, this.roomId, COLLECTIONS.CALL, this.myUid), {
+          muted: true,
+          speaking: false,
+        });
+      } catch (error) {
+        handleFirestoreError(
+          error,
+          OperationType.UPDATE,
+          `${COLLECTIONS.ROOMS}/${this.roomId}/${COLLECTIONS.CALL}/${this.myUid}`,
+        );
+      }
+      return true;
     }
+
+    const liveAudioTracks = this.localStream
+      ? this.localStream.getAudioTracks().filter((t) => t.readyState === 'live')
+      : [];
+    if (liveAudioTracks.length > 0) {
+      this.isMuted = false;
+      liveAudioTracks.forEach((t) => {
+        t.enabled = true;
+      });
+    } else {
+      try {
+        const audioStream = await acquireAudioStreamWithFallback(true);
+        const newTrack = audioStream.getAudioTracks()[0];
+        if (!newTrack) {
+          this.callbacks.onError?.('No usable microphone was found on this device.');
+          return true;
+        }
+        if (!this.localStream) {
+          this.localStream = new MediaStream();
+        }
+        this.localStream.getAudioTracks().forEach((t) => {
+          this.localStream?.removeTrack(t);
+          t.stop();
+        });
+        this.localStream.addTrack(newTrack);
+        this.attachTrackRevocationListeners(this.localStream);
+        this.startSpeakingMonitor(this.localStream);
+
+        for (const [peerUid, pc] of this.peers) {
+          const audioTransceiver = pc.getTransceivers?.().find(
+            (t) => t.sender?.track?.kind === 'audio' || t.receiver?.track?.kind === 'audio',
+          );
+          if (audioTransceiver) {
+            await audioTransceiver.sender.replaceTrack(newTrack).catch(() => {});
+            if (audioTransceiver.direction === 'recvonly' || audioTransceiver.direction === 'inactive') {
+              audioTransceiver.direction = 'sendrecv';
+              const offer = await pc.createOffer({
+                offerToReceiveAudio: true,
+                offerToReceiveVideo: true,
+              });
+              await pc.setLocalDescription(offer);
+              await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
+            }
+          } else {
+            const sender = findRtcSenderByKind(pc, 'audio');
+            if (sender) {
+              await sender.replaceTrack(newTrack).catch(() => {});
+            } else {
+              pc.addTrack(newTrack, this.localStream);
+              const offer = await pc.createOffer({
+                offerToReceiveAudio: true,
+                offerToReceiveVideo: true,
+              });
+              await pc.setLocalDescription(offer);
+              await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
+            }
+          }
+        }
+        this.isMuted = false;
+        this.callbacks.onError?.('');
+        this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
+      } catch (err) {
+        const classified = classifyMediaError(err, 'microphone');
+        this.callbacks.onError?.(classified.message);
+        this.isMuted = true;
+        return true;
+      }
+    }
+
     try {
       await updateDoc(doc(db, COLLECTIONS.ROOMS, this.roomId, COLLECTIONS.CALL, this.myUid), {
-        muted,
-        speaking: muted ? false : this.lastSpeaking,
+        muted: this.isMuted,
+        speaking: this.isMuted ? false : this.lastSpeaking,
       });
     } catch (error) {
       handleFirestoreError(
@@ -594,6 +667,7 @@ export class VoiceCallManager {
         `${COLLECTIONS.ROOMS}/${this.roomId}/${COLLECTIONS.CALL}/${this.myUid}`,
       );
     }
+    return this.isMuted;
   }
 
   async setVideoEnabled(enabled: boolean): Promise<boolean> {
@@ -639,16 +713,17 @@ export class VoiceCallManager {
     }
 
     try {
-      const camStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: this.facingMode,
-          width: { ideal: 960, max: 1280 },
-          height: { ideal: 540, max: 720 },
-          frameRate: { ideal: 24, max: 30 },
-        },
+      const camStream = await acquireCameraStreamWithFallback({
+        facingMode: this.facingMode,
+        maxWidth: 960,
+        maxHeight: 540,
+        maxFps: 24,
       });
       const newTrack = camStream.getVideoTracks()[0];
-      if (!newTrack) return false;
+      if (!newTrack) {
+        this.callbacks.onError?.('No usable camera was found on this device.');
+        return false;
+      }
 
       if (existingTrack && existingTrack !== this.rawVideoTrack) {
         this.localStream.removeTrack(existingTrack);
@@ -665,27 +740,45 @@ export class VoiceCallManager {
       this.callMode = 'video';
 
       for (const [peerUid, pc] of this.peers) {
-        const videoSender = findRtcSenderByKind(pc, 'video');
-        if (videoSender) {
-          await videoSender.replaceTrack(newTrack);
+        const videoTransceiver = pc.getTransceivers?.().find(
+          (t) => t.sender?.track?.kind === 'video' || t.receiver?.track?.kind === 'video',
+        );
+        if (videoTransceiver) {
+          await videoTransceiver.sender.replaceTrack(newTrack);
+          if (videoTransceiver.direction === 'recvonly' || videoTransceiver.direction === 'inactive') {
+            videoTransceiver.direction = 'sendrecv';
+            try {
+              const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+              await pc.setLocalDescription(offer);
+              await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
+            } catch {
+              // Peer closed transiently
+            }
+          }
         } else {
-          pc.addTrack(newTrack, this.localStream);
-          try {
-            const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
-            await pc.setLocalDescription(offer);
-            await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
-          } catch {
-            // Peer closed transiently
+          const videoSender = findRtcSenderByKind(pc, 'video');
+          if (videoSender) {
+            await videoSender.replaceTrack(newTrack);
+          } else {
+            pc.addTrack(newTrack, this.localStream);
+            try {
+              const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
+              await pc.setLocalDescription(offer);
+              await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
+            } catch {
+              // Peer closed transiently
+            }
           }
         }
       }
 
+      this.callbacks.onError?.('');
       this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
       this.callbacks.onRawVideoTrackChange?.(newTrack);
       await this.syncParticipantMedia();
       return true;
-    } catch {
-      this.callbacks.onError?.('Camera permission blocked or unavailable.');
+    } catch (err) {
+      this.callbacks.onError?.(classifyMediaError(err, 'camera').message);
       return false;
     }
   }
@@ -720,44 +813,111 @@ export class VoiceCallManager {
   }
 
   async switchCamera(): Promise<'user' | 'environment'> {
-    this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
-    if (!this.localStream) return this.facingMode;
-    this.callbacks.onRawVideoTrackChange?.(null);
-    const oldTrack = this.localStream.getVideoTracks()[0];
-    if (oldTrack && oldTrack !== this.rawVideoTrack) {
-      this.localStream.removeTrack(oldTrack);
+    const prevFacing = this.facingMode;
+    const targetFacing: 'user' | 'environment' = prevFacing === 'user' ? 'environment' : 'user';
+    if (!this.localStream) {
+      this.facingMode = targetFacing;
+      return this.facingMode;
     }
-    if (this.rawVideoTrack) {
-      this.rawVideoTrack.stop();
-      this.localStream.removeTrack(this.rawVideoTrack);
-      this.rawVideoTrack = null;
-    }
-    try {
-      const nextStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: this.facingMode,
-          width: { ideal: 960, max: 1280 },
-          height: { ideal: 540, max: 720 },
-          frameRate: { ideal: 24, max: 30 },
-        },
-      });
-      const nextTrack = nextStream.getVideoTracks()[0];
-      if (nextTrack) {
-        this.rawVideoTrack = nextTrack;
-        this.localStream.addTrack(nextTrack);
-        this.attachTrackRevocationListeners(this.localStream);
-        for (const [, pc] of this.peers) {
-          const sender = findRtcSenderByKind(pc, 'video');
-          if (sender) await sender.replaceTrack(nextTrack);
-        }
-        this.callbacks.onRawVideoTrackChange?.(nextTrack);
+
+    const oldRawTrack = this.rawVideoTrack;
+    const oldVisibleTrack = this.localStream.getVideoTracks()[0] || null;
+    let releasedOldTrack = false;
+    let nextStream: MediaStream | null = null;
+
+    const releaseOldTrack = () => {
+      if (releasedOldTrack) return;
+      releasedOldTrack = true;
+      this.callbacks.onRawVideoTrackChange?.(null);
+      if (oldVisibleTrack && oldVisibleTrack !== oldRawTrack) {
+        this.localStream?.removeTrack(oldVisibleTrack);
       }
+      if (oldRawTrack) {
+        oldRawTrack.stop();
+        this.localStream?.removeTrack(oldRawTrack);
+      }
+      this.rawVideoTrack = null;
+    };
+
+    try {
+      try {
+        nextStream = await acquireCameraStreamWithFallback({
+          facingMode: targetFacing,
+          maxWidth: 960,
+          maxHeight: 540,
+          maxFps: 24,
+          skipGenericFallback: true,
+        });
+      } catch (firstErr) {
+        const firstClass = classifyMediaError(firstErr, 'camera');
+        if (firstClass.isBusy || firstClass.code === 'unknown') {
+          releaseOldTrack();
+          await new Promise((r) => setTimeout(r, 120));
+          nextStream = await acquireCameraStreamWithFallback({
+            facingMode: targetFacing,
+            maxWidth: 960,
+            maxHeight: 540,
+            maxFps: 24,
+            skipGenericFallback: true,
+          });
+        } else {
+          throw firstErr;
+        }
+      }
+
+      const nextTrack = nextStream.getVideoTracks()[0];
+      if (!nextTrack) {
+        throw new Error('Target camera returned no video track.');
+      }
+      releaseOldTrack();
+      this.facingMode = targetFacing;
+      this.rawVideoTrack = nextTrack;
+      this.localStream.addTrack(nextTrack);
+      this.attachTrackRevocationListeners(this.localStream);
+      for (const [, pc] of this.peers) {
+        const sender = findRtcSenderByKind(pc, 'video');
+        if (sender) await sender.replaceTrack(nextTrack);
+      }
+      this.callbacks.onRawVideoTrackChange?.(nextTrack);
       this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
-    } catch {
-      this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
-      this.callbacks.onError?.('Unable to switch camera on this device.');
+      return this.facingMode;
+    } catch (err) {
+      if (nextStream) stopStreamTracks(nextStream);
+      this.facingMode = prevFacing;
+      const classified = classifyMediaError(err, 'camera');
+
+      if (releasedOldTrack && this.active) {
+        try {
+          const restored = await acquireCameraStreamWithFallback({
+            facingMode: prevFacing,
+            maxWidth: 960,
+            maxHeight: 540,
+            maxFps: 24,
+          });
+          const restoredTrack = restored.getVideoTracks()[0];
+          if (restoredTrack) {
+            this.rawVideoTrack = restoredTrack;
+            this.localStream.addTrack(restoredTrack);
+            this.attachTrackRevocationListeners(this.localStream);
+            for (const [, pc] of this.peers) {
+              const sender = findRtcSenderByKind(pc, 'video');
+              if (sender) await sender.replaceTrack(restoredTrack);
+            }
+            this.callbacks.onRawVideoTrackChange?.(restoredTrack);
+            this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
+          }
+        } catch {
+          this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
+        }
+      }
+
+      this.callbacks.onError?.(
+        classified.isPermissionDenied || classified.isInsecure
+          ? classified.message
+          : 'Unable to switch camera on this device — kept current camera.',
+      );
+      return this.facingMode;
     }
-    return this.facingMode;
   }
 
   setSpeaker(speakerOn: boolean): void {

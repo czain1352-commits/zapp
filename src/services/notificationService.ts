@@ -13,6 +13,7 @@ import {
   Unsubscribe,
 } from 'firebase/firestore';
 import { getMessaging, getToken, isSupported } from 'firebase/messaging';
+import { resolveApiUrl } from '../core/apiOrigin';
 import { COLLECTIONS } from '../core/constants';
 import { app, auth, db, handleFirestoreError, OperationType } from '../core/firebase';
 import {
@@ -296,7 +297,16 @@ export async function registerWebPushSubscription(uid: string): Promise<{
       return { ok: false, registeredDevices: 0, reason: 'Auth session unavailable.' };
     }
 
-    const keyRes = await fetch('/api/push/vapid-public-key');
+    const vapidUrl = resolveApiUrl('/api/push/vapid-public-key');
+    if (!vapidUrl) {
+      return {
+        ok: false,
+        registeredDevices: 0,
+        reason: 'Background push requires a configured HTTPS backend origin (VITE_API_BASE_URL).',
+      };
+    }
+
+    const keyRes = await fetch(vapidUrl);
     if (!keyRes.ok) {
       return { ok: false, registeredDevices: 0, reason: 'Push server unreachable.' };
     }
@@ -335,8 +345,16 @@ export async function registerWebPushSubscription(uid: string): Promise<{
       return { ok: false, registeredDevices: 0, reason: 'Browser returned incomplete push subscription.' };
     }
 
+    const subscribeUrl = resolveApiUrl('/api/push/subscribe');
+    if (!subscribeUrl) {
+      return {
+        ok: false,
+        registeredDevices: 0,
+        reason: 'Background push requires a configured HTTPS backend origin (VITE_API_BASE_URL).',
+      };
+    }
     const deviceId = getOrCreatePushDeviceId();
-    const res = await fetch('/api/push/subscribe', {
+    const res = await fetch(subscribeUrl, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -373,8 +391,9 @@ export async function unregisterWebPushSubscription(): Promise<void> {
   try {
     const headers = await getFirebaseAuthHeader();
     const deviceId = getOrCreatePushDeviceId();
-    if (headers) {
-      await fetch('/api/push/unsubscribe', {
+    const unsubscribeUrl = resolveApiUrl('/api/push/unsubscribe');
+    if (headers && unsubscribeUrl) {
+      await fetch(unsubscribeUrl, {
         method: 'POST',
         headers,
         body: JSON.stringify({ deviceId }),
@@ -396,7 +415,11 @@ export async function fetchWebPushStatus(): Promise<{
       return { registeredDevices: 0, hasCurrentDevice: false, persistentVapid: false };
     }
     const deviceId = getOrCreatePushDeviceId();
-    const res = await fetch(`/api/push/status?deviceId=${encodeURIComponent(deviceId)}`, {
+    const statusUrl = resolveApiUrl(`/api/push/status?deviceId=${encodeURIComponent(deviceId)}`);
+    if (!statusUrl) {
+      return { registeredDevices: 0, hasCurrentDevice: false, persistentVapid: false };
+    }
+    const res = await fetch(statusUrl, {
       headers: { Authorization: headers.Authorization },
     });
     if (!res.ok) {
@@ -513,8 +536,9 @@ export async function dispatchCrossDeviceNotification(params: {
   const webPushTask = (async () => {
     try {
       const headers = await getFirebaseAuthHeader();
-      if (!headers) return;
-      await fetch('/api/push/send', {
+      const sendUrl = resolveApiUrl('/api/push/send');
+      if (!headers || !sendUrl) return;
+      await fetch(sendUrl, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -564,8 +588,9 @@ export async function sendTestPushToSelf(): Promise<{
 
   try {
     const headers = await getFirebaseAuthHeader();
-    if (headers) {
-      const res = await fetch('/api/push/test', {
+    const testUrl = resolveApiUrl('/api/push/test');
+    if (headers && testUrl) {
+      const res = await fetch(testUrl, {
         method: 'POST',
         headers,
       });

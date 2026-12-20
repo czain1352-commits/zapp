@@ -27,9 +27,9 @@ export const IncomingCallOverlay: React.FC<{
       <div className="relative z-10 flex flex-col items-center gap-2 text-center">
         <div className="zapp-card px-4 py-1.5 rounded-xl backdrop-blur-md inline-flex items-center gap-2 text-xs font-semibold shadow-lg">
           {isVideo ? (
-            <Video className="w-4 h-4 zapp-icon-accent animate-pulse" />
+            <Video className="w-4 h-4 zapp-icon-accent" />
           ) : (
-            <Phone className="w-4 h-4 zapp-icon-accent animate-pulse" />
+            <Phone className="w-4 h-4 zapp-icon-accent" />
           )}
           <span>{isVideo ? 'Incoming HD Video Call' : 'Incoming Voice Call'}</span>
         </div>

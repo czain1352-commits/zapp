@@ -17,6 +17,12 @@ import { COLLECTIONS } from '../core/constants';
 import { db } from '../core/firebase';
 import { GamingRoom, GamingRoomPlayer } from '../models/types';
 import {
+  acquireAudioStreamWithFallback,
+  attachMediaStreamToAudio,
+  classifyMediaError,
+} from './mediaPermissions';
+import {
+  findRtcSenderByKind,
   getRtcConfiguration,
   hasTurnConfigured,
   isRelayIceCandidate,
@@ -47,24 +53,7 @@ export interface GamingVoiceCallbacks {
 }
 
 export function formatMicrophoneError(err: unknown): string {
-  const name = (err as { name?: string })?.name || '';
-  switch (name) {
-    case 'NotAllowedError':
-    case 'PermissionDeniedError':
-      return 'Microphone permission was denied. Allow microphone access in your browser settings and try again.';
-    case 'NotFoundError':
-    case 'DevicesNotFoundError':
-      return 'No microphone was detected on this device.';
-    case 'NotReadableError':
-    case 'TrackStartError':
-      return 'Your microphone is currently in use by another app or call.';
-    case 'OverconstrainedError':
-      return 'Microphone audio settings are not supported on this device.';
-    default:
-      return err instanceof Error
-        ? err.message
-        : 'Unable to access microphone. Check device permissions and try again.';
-  }
+  return classifyMediaError(err, 'microphone').message;
 }
 
 export function aggregateGamingVoiceStatus(params: {
@@ -230,16 +219,9 @@ export class GamingVoiceManager {
       return { started: false, error: this.error };
     }
 
-    // 2. Acquire microphone stream cleanly
+    // 2. Acquire microphone stream cleanly with constraint fallback
     try {
-      this.localStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: false,
-      });
+      this.localStream = await acquireAudioStreamWithFallback(true);
       this.micEnabled = true;
       this.muted = false;
       this.attachLocalTrackListener(this.localStream);
@@ -405,7 +387,7 @@ export class GamingVoiceManager {
       this.speaking = false;
 
       for (const [, pc] of this.peers) {
-        const sender = pc.getSenders().find((s) => s.track?.kind === 'audio');
+        const sender = findRtcSenderByKind(pc, 'audio');
         if (sender) {
           await sender.replaceTrack(null).catch(() => {});
         }
@@ -417,14 +399,7 @@ export class GamingVoiceManager {
 
     // Re-enable hardware mic & replaceTrack across active peers
     try {
-      const nextStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: false,
-      });
+      const nextStream = await acquireAudioStreamWithFallback(true);
       this.localStream = nextStream;
       this.micEnabled = true;
       this.muted = false;
@@ -435,12 +410,23 @@ export class GamingVoiceManager {
       const newTrack = nextStream.getAudioTracks()[0];
       if (newTrack) {
         for (const [peerUid, pc] of this.peers) {
-          const sender = pc.getSenders().find((s) => s.track?.kind === 'audio' || s.track === null);
-          if (sender) {
-            await sender.replaceTrack(newTrack).catch(() => {});
+          const audioTransceiver = pc.getTransceivers?.().find(
+            (t) => t.sender?.track?.kind === 'audio' || t.receiver?.track?.kind === 'audio',
+          );
+          if (audioTransceiver) {
+            await audioTransceiver.sender.replaceTrack(newTrack).catch(() => {});
+            if (audioTransceiver.direction === 'recvonly' || audioTransceiver.direction === 'inactive') {
+              audioTransceiver.direction = 'sendrecv';
+              await this.renegotiatePeer(peerUid, pc);
+            }
           } else {
-            pc.addTrack(newTrack, nextStream);
-            await this.renegotiatePeer(peerUid, pc);
+            const sender = findRtcSenderByKind(pc, 'audio');
+            if (sender) {
+              await sender.replaceTrack(newTrack).catch(() => {});
+            } else {
+              pc.addTrack(newTrack, nextStream);
+              await this.renegotiatePeer(peerUid, pc);
+            }
           }
         }
       }
@@ -472,6 +458,9 @@ export class GamingVoiceManager {
     this.stopSpeakingMonitor();
     try {
       this.audioCtx = new AudioContext();
+      if (this.audioCtx.state === 'suspended') {
+        void this.audioCtx.resume().catch(() => {});
+      }
       const source = this.audioCtx.createMediaStreamSource(stream);
       const analyser = this.audioCtx.createAnalyser();
       analyser.fftSize = 256;
@@ -560,9 +549,7 @@ export class GamingVoiceManager {
         audioEl.autoplay = true;
         this.audioElements.set(peerUid, audioEl);
       }
-      audioEl.volume = this.outputVolume;
-      audioEl.srcObject = remoteStream;
-      void audioEl.play().catch(() => {});
+      attachMediaStreamToAudio(audioEl, remoteStream, { volume: this.outputVolume });
     };
 
     if (shouldOffer) {

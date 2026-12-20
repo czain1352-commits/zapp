@@ -11,13 +11,15 @@ import {
 import {
   AdminAnalyticsDataset,
   AnalyticsDatePreset,
-  buildAnalyticsExcelCsv,
-  buildPrintablePdfHtml,
   computeAnalyticsReport,
   resolveDateRange,
   toDayKey,
-  triggerDownloadFile,
 } from '../../services/analyticsService';
+import {
+  buildAnalyticsPdfBytes,
+  buildAnalyticsXlsxBytes,
+  triggerBinaryDownload,
+} from '../../services/analyticsExports';
 import { recordAdminAuditLog } from '../../services/adminAuthService';
 
 const DATE_PRESETS: Array<{ id: AnalyticsDatePreset; label: string }> = [
@@ -53,43 +55,59 @@ export const AdminAnalyticsPanel: React.FC<{
     [preset, customStart, customEnd],
   );
 
+  const [exporting, setExporting] = useState<'xlsx' | 'pdf' | null>(null);
+
   const report = useMemo(
     () => (dataset ? computeAnalyticsReport(dataset, range) : null),
     [dataset, range],
   );
 
-  const handleExportExcel = () => {
-    if (!report) return;
-    const csv = buildAnalyticsExcelCsv(report);
-    triggerDownloadFile(
-      csv,
-      `zapp-analytics-${report.range.preset}-${toDayKey()}.csv`,
-      'text/csv;charset=utf-8;',
-    );
-    void recordAdminAuditLog({
-      action: 'export_analytics_excel',
-      targetType: 'analytics',
-      targetId: report.range.preset,
-      summary: `Exported Excel/CSV analytics report (${report.range.label})`,
-    });
-    onNotify?.('Excel/CSV analytics report downloaded.');
+  const handleExportExcel = async () => {
+    if (!report || exporting) return;
+    setExporting('xlsx');
+    try {
+      const bytes = await buildAnalyticsXlsxBytes(report);
+      triggerBinaryDownload(
+        bytes,
+        `zapp-analytics-${report.range.preset}-${toDayKey()}.xlsx`,
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      void recordAdminAuditLog({
+        action: 'export_analytics_xlsx',
+        targetType: 'analytics',
+        targetId: report.range.preset,
+        summary: `Exported Excel (.xlsx) analytics report (${report.range.label})`,
+      });
+      onNotify?.('Excel (.xlsx) analytics workbook downloaded.');
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : 'Failed to generate Excel workbook.');
+    } finally {
+      setExporting(null);
+    }
   };
 
-  const handleExportPdf = () => {
-    if (!report) return;
-    const html = buildPrintablePdfHtml(report);
-    triggerDownloadFile(
-      html,
-      `zapp-analytics-report-${report.range.preset}-${toDayKey()}.html`,
-      'text/html;charset=utf-8;',
-    );
-    void recordAdminAuditLog({
-      action: 'export_analytics_pdf',
-      targetType: 'analytics',
-      targetId: report.range.preset,
-      summary: `Exported printable PDF analytics report (${report.range.label})`,
-    });
-    onNotify?.('Printable PDF report downloaded (open and Print -> Save as PDF).');
+  const handleExportPdf = async () => {
+    if (!report || exporting) return;
+    setExporting('pdf');
+    try {
+      const bytes = await buildAnalyticsPdfBytes(report);
+      triggerBinaryDownload(
+        bytes,
+        `zapp-analytics-report-${report.range.preset}-${toDayKey()}.pdf`,
+        'application/pdf',
+      );
+      void recordAdminAuditLog({
+        action: 'export_analytics_pdf',
+        targetType: 'analytics',
+        targetId: report.range.preset,
+        summary: `Exported PDF analytics report (${report.range.label})`,
+      });
+      onNotify?.('PDF analytics report downloaded.');
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : 'Failed to generate PDF report.');
+    } finally {
+      setExporting(null);
+    }
   };
 
   if (!report) {
@@ -121,10 +139,24 @@ export const AdminAnalyticsPanel: React.FC<{
       text: `${report.live.clientFirebaseErrors} client/Firebase error event(s) reported.`,
     });
   }
-  if ((dataset?.reports.length || 0) > 0) {
+  const openReportsCount = (dataset?.reports || []).filter(
+    (r) => r.status === 'submitted' || r.status === 'reviewing',
+  ).length;
+  if (openReportsCount > 0) {
     systemAlerts.push({
       level: 'info',
-      text: `${dataset?.reports.length} safety abuse report(s) available for review in Security tab.`,
+      text: `${openReportsCount} open abuse report(s) awaiting review in Security tab.`,
+    });
+  }
+  if (
+    report.dataCoverage &&
+    (report.dataCoverage.usersTruncated ||
+      report.dataCoverage.eventsTruncated ||
+      report.dataCoverage.reportsTruncated)
+  ) {
+    systemAlerts.push({
+      level: 'warn',
+      text: `Pagination safety cap reached: loaded ${report.dataCoverage.loadedUsers}/${report.dataCoverage.totalUsers} users and ${report.dataCoverage.loadedEvents}/${report.dataCoverage.totalEvents} events.`,
     });
   }
   if (systemAlerts.length === 0) {
@@ -175,19 +207,21 @@ export const AdminAnalyticsPanel: React.FC<{
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={handleExportExcel}
-            className="zapp-btn-secondary h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+            disabled={exporting !== null}
+            onClick={() => void handleExportExcel()}
+            className="zapp-btn-secondary h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
-            <span>Excel / CSV</span>
+            <span>{exporting === 'xlsx' ? 'Exporting...' : 'Excel (.xlsx)'}</span>
           </button>
           <button
             type="button"
-            onClick={handleExportPdf}
-            className="zapp-btn-secondary h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+            disabled={exporting !== null}
+            onClick={() => void handleExportPdf()}
+            className="zapp-btn-secondary h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
           >
             <FileText className="w-3.5 h-3.5" />
-            <span>PDF Report</span>
+            <span>{exporting === 'pdf' ? 'Generating...' : 'PDF (.pdf)'}</span>
           </button>
           <button
             type="button"
@@ -201,13 +235,21 @@ export const AdminAnalyticsPanel: React.FC<{
         </div>
       </div>
 
-      {/* Privacy Notice */}
-      <div className="flex items-center gap-2 text-xs text-[var(--zapp-muted)] px-3.5 py-2.5 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
-        <Shield className="w-4 h-4 shrink-0 zapp-icon-accent" />
-        <span>
-          Privacy-protected aggregate analytics: tracks usage counts and platform metadata only.
-          Private chat text and call media are never accessed or stored.
-        </span>
+      {/* Privacy & Coverage Notice */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--zapp-muted)] px-3.5 py-2.5 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
+        <div className="flex items-center gap-2">
+          <Shield className="w-4 h-4 shrink-0 zapp-icon-accent" />
+          <span>
+            Privacy-protected aggregate analytics: tracks usage counts and platform metadata only.
+            Private chat text and call media are never accessed or stored.
+          </span>
+        </div>
+        {report.dataCoverage && (
+          <span className="text-[11px] font-mono tabular-nums">
+            Coverage: {report.dataCoverage.loadedUsers}/{report.dataCoverage.totalUsers} users ·{' '}
+            {report.dataCoverage.loadedEvents}/{report.dataCoverage.totalEvents} events
+          </span>
+        )}
       </div>
 
       {/* A. User Analytics */}
@@ -331,18 +373,22 @@ export const AdminAnalyticsPanel: React.FC<{
 
       {/* F. Growth Graph, Funnel, Retention, Country & Device Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* 14-Day Growth & Activity Chart */}
+        {/* Dynamic Growth & Activity Chart */}
         <section className="zapp-card rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">14-Day Activity &amp; Growth Trend</h3>
+            <h3 className="text-sm font-semibold">
+              Activity &amp; Growth Trend ({report.breakdown.dailySeries.length}{' '}
+              {report.breakdown.dailySeries[0]?.dayKey.length === 7 ? 'months' : 'days'})
+            </h3>
             <span className="text-[11px] text-[var(--zapp-muted)]">Events vs Signups</span>
           </div>
-          <div className="w-full h-44 flex items-end gap-1.5 pt-4">
+          <div className="w-full h-44 flex items-end gap-1 pt-4 overflow-x-auto">
             {report.breakdown.dailySeries.map((day) => {
               const evPct = Math.max(4, Math.round((day.events / maxSeriesVal) * 100));
               const suPct = Math.max(day.signups > 0 ? 8 : 0, Math.round((day.signups / maxSeriesVal) * 100));
+              const label = day.dayKey.length === 7 ? day.dayKey.slice(5) : day.dayKey.slice(8);
               return (
-                <div key={day.dayKey} className="flex-1 flex flex-col items-center gap-1 h-full justify-end">
+                <div key={day.dayKey} className="flex-1 min-w-[10px] flex flex-col items-center gap-1 h-full justify-end">
                   <div className="w-full flex items-end justify-center gap-0.5 flex-1">
                     <div
                       title={`${day.dayKey}: ${day.events} events`}
@@ -357,9 +403,7 @@ export const AdminAnalyticsPanel: React.FC<{
                       />
                     )}
                   </div>
-                  <span className="text-[9px] text-[var(--zapp-muted)] tabular-nums">
-                    {day.dayKey.slice(8)}
-                  </span>
+                  <span className="text-[9px] text-[var(--zapp-muted)] tabular-nums">{label}</span>
                 </div>
               );
             })}
@@ -436,15 +480,16 @@ export const AdminAnalyticsPanel: React.FC<{
         </section>
       </div>
 
-      {/* Quick CSV Download Footnote */}
+      {/* Quick Excel Download Footnote */}
       <div className="flex items-center justify-end">
         <button
           type="button"
-          onClick={handleExportExcel}
-          className="text-xs font-semibold text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] inline-flex items-center gap-1.5"
+          disabled={exporting !== null}
+          onClick={() => void handleExportExcel()}
+          className="text-xs font-semibold text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] inline-flex items-center gap-1.5 disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5" />
-          <span>Download full period snapshot</span>
+          <span>Download Excel (.xlsx) period snapshot</span>
         </button>
       </div>
     </div>

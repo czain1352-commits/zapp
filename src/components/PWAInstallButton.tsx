@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Download, Share, Smartphone, WifiOff, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Download, RefreshCw, Share, Smartphone, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
 
 export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
@@ -102,12 +102,59 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
 
 export const OfflineIndicator: React.FC = () => {
   const isOnline = useOnlineStatus();
-  if (isOnline) return null;
+  const [updateReady, setUpdateReady] = useState(false);
+
+  useEffect(() => {
+    const handleUpdate = () => setUpdateReady(true);
+    window.addEventListener('zapp:sw-update', handleUpdate);
+    return () => window.removeEventListener('zapp:sw-update', handleUpdate);
+  }, []);
+
+  if (isOnline && !updateReady) return null;
 
   return (
-    <div className="zapp-enter zapp-card fixed bottom-20 md:bottom-4 left-4 z-50 flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold shadow-lg">
-      <WifiOff className="w-3.5 h-3.5 zapp-icon-accent" />
-      <span>Offline — Cached view</span>
+    <div className="fixed bottom-20 md:bottom-4 left-4 right-4 sm:right-auto z-50 flex flex-col gap-2 max-w-sm">
+      {!isOnline && (
+        <div
+          role="status"
+          className="zapp-enter zapp-card flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-xs shadow-lg"
+        >
+          <WifiOff className="w-3.5 h-3.5 zapp-icon-accent shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <p className="font-semibold">Offline — Cached view</p>
+            <p className="text-[11px] text-[var(--zapp-muted)]">
+              Calls, uploads, push alerts, and server verification pause until you reconnect.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {updateReady && (
+        <div
+          role="status"
+          className="zapp-enter zapp-card flex items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-xs shadow-lg"
+        >
+          <span className="font-medium inline-flex items-center gap-1.5">
+            <RefreshCw className="w-3.5 h-3.5 zapp-icon-accent shrink-0" />
+            New Zapp version ready
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              const fn = (window as unknown as { __ZAPP_APPLY_SW_UPDATE__?: () => Promise<void> })
+                .__ZAPP_APPLY_SW_UPDATE__;
+              if (fn) {
+                void fn();
+              } else {
+                window.location.reload();
+              }
+            }}
+            className="zapp-btn-primary h-7 px-3 rounded-lg text-[11px] font-semibold shrink-0"
+          >
+            Update
+          </button>
+        </div>
+      )}
     </div>
   );
 };

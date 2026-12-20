@@ -1,6 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Mic, Send, Trash2 } from 'lucide-react';
 import { formatMediaDuration } from '../../services/chatMediaService';
+import {
+  acquireAudioStreamWithFallback,
+  classifyMediaError,
+} from '../../services/mediaPermissions';
 
 export interface RecordedVoicePayload {
   blob: Blob;
@@ -77,6 +81,7 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
   const pointerActiveRef = useRef<boolean>(false);
   const activePointerIdRef = useRef<number | null>(null);
   const isRecordingRef = useRef<boolean>(false);
+  const awaitingPermissionRef = useRef<boolean>(false);
   const slideCancelProgressRef = useRef<number>(0);
   const detachWindowPointerRef = useRef<(() => void) | null>(null);
 
@@ -153,20 +158,27 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
       pointerActiveRef.current = true;
       pointerStartXRef.current = startClientX;
       cancelledRef.current = false;
+      awaitingPermissionRef.current = true;
 
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-        });
+        const stream = await acquireAudioStreamWithFallback(true);
+        awaitingPermissionRef.current = false;
 
-        // If user already released finger while mic permission prompt was open, cancel cleanly
+        // If user intentionally cancelled while mic permission prompt was open, stop cleanly
+        if (cancelledRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        // If user released before prompt resolved, stop only if this wasn't a system prompt interruption
         if (!pointerActiveRef.current) {
           stream.getTracks().forEach((t) => t.stop());
           return;
+        }
+
+        const audioTracks = stream.getAudioTracks();
+        if (audioTracks.length === 0 || audioTracks.every((t) => t.readyState !== 'live')) {
+          stream.getTracks().forEach((t) => t.stop());
+          throw Object.assign(new Error('No live microphone track.'), { name: 'NotFoundError' });
         }
 
         streamRef.current = stream;
@@ -180,45 +192,68 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
         setIsRecording(true);
         onRecordingStateChange?.(true);
 
-        // Live audio level meter
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtx) {
-          const ctx = new AudioCtx();
-          audioCtxRef.current = ctx;
-          const src = ctx.createMediaStreamSource(stream);
-          const analyser = ctx.createAnalyser();
-          analyser.fftSize = 256;
-          src.connect(analyser);
-          const data = new Uint8Array(analyser.frequencyBinCount);
-
-          const sampleLoop = () => {
-            analyser.getByteTimeDomainData(data);
-            let sumSq = 0;
-            for (let i = 0; i < data.length; i += 1) {
-              const v = (data[i] - 128) / 128;
-              sumSq += v * v;
+        // Live audio level meter (isolated so AudioContext restrictions never abort recording)
+        try {
+          const AudioCtx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            audioCtxRef.current = ctx;
+            if (ctx.state === 'suspended') {
+              void ctx.resume().catch(() => {});
             }
-            const rms = Math.sqrt(sumSq / data.length);
-            const level = Math.max(12, Math.min(100, Math.round(rms * 380)));
-            samplesRef.current.push(level);
-            setLiveBars((prev) => [...prev.slice(1), level]);
+            const src = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 256;
+            src.connect(analyser);
+            const data = new Uint8Array(analyser.frequencyBinCount);
+
+            const sampleLoop = () => {
+              analyser.getByteTimeDomainData(data);
+              let sumSq = 0;
+              for (let i = 0; i < data.length; i += 1) {
+                const v = (data[i] - 128) / 128;
+                sumSq += v * v;
+              }
+              const rms = Math.sqrt(sumSq / data.length);
+              const level = Math.max(12, Math.min(100, Math.round(rms * 380)));
+              samplesRef.current.push(level);
+              setLiveBars((prev) => [...prev.slice(1), level]);
+              rafRef.current = requestAnimationFrame(sampleLoop);
+            };
             rafRef.current = requestAnimationFrame(sampleLoop);
-          };
-          rafRef.current = requestAnimationFrame(sampleLoop);
+          }
+        } catch {
+          // Proceed with recording even if live waveform visualization is unavailable
         }
 
         const preferredMime = chooseSupportedAudioMime();
-        const recorder = preferredMime
-          ? new MediaRecorder(stream, { mimeType: preferredMime, audioBitsPerSecond: 32000 })
-          : new MediaRecorder(stream);
+        let recorder: MediaRecorder;
+        try {
+          recorder = preferredMime
+            ? new MediaRecorder(stream, { mimeType: preferredMime, audioBitsPerSecond: 32000 })
+            : new MediaRecorder(stream);
+        } catch {
+          try {
+            recorder = preferredMime
+              ? new MediaRecorder(stream, { mimeType: preferredMime })
+              : new MediaRecorder(stream);
+          } catch {
+            recorder = new MediaRecorder(stream);
+          }
+        }
         recorderRef.current = recorder;
 
         recorder.ondataavailable = (evt) => {
           if (evt.data && evt.data.size > 0) {
             chunksRef.current.push(evt.data);
           }
+        };
+
+        recorder.onerror = () => {
+          finishRecording(true);
+          onError?.('Voice recording stopped unexpectedly. Please try again.');
         };
 
         recorder.onstop = () => {
@@ -259,7 +294,8 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
             finishRecording(false);
           }
         }, 250);
-      } catch {
+      } catch (err) {
+        awaitingPermissionRef.current = false;
         detachWindowPointerRef.current?.();
         detachWindowPointerRef.current = null;
         pointerActiveRef.current = false;
@@ -269,7 +305,8 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
         setIsRecording(false);
         onRecordingStateChange?.(false);
         stopResources();
-        onError?.('Microphone permission is required to record voice messages.');
+        const classified = classifyMediaError(err, 'microphone');
+        onError?.(classified.message);
       }
     },
     [disabled, isRecording, onError, onRecordingStateChange, onSendVoice, stopResources, finishRecording],
@@ -310,6 +347,11 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
 
       const onWindowCancel = (evt: PointerEvent) => {
         if (activePointerIdRef.current !== null && evt.pointerId !== activePointerIdRef.current) {
+          return;
+        }
+        // Android/mobile permission dialogs trigger pointercancel while prompting —
+        // keep awaitingPermissionRef active so recording starts once the user taps Allow.
+        if (awaitingPermissionRef.current && !isRecordingRef.current) {
           return;
         }
         if (isRecordingRef.current) {

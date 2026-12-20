@@ -26,6 +26,7 @@ import {
   GamingRoomPlayer,
   GamingRoomState,
 } from '../models/types';
+import { trackAnalyticsEvent } from './analyticsService';
 
 export const GAMING_ROOM_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
 export const GAMING_INVITE_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -212,6 +213,7 @@ export async function createGamingRoom(params: {
     await batch.commit();
 
     saveActiveGamingRoomId(roomRef.id);
+    void trackAnalyticsEvent('game_session', cleanGameId);
     return {
       id: roomRef.id,
       code,
@@ -293,6 +295,7 @@ export async function joinGamingRoom(params: {
     }
 
     saveActiveGamingRoomId(params.roomId);
+    void trackAnalyticsEvent('game_session', room.gameId || 'join');
     return room;
   } catch (error) {
     if (error instanceof Error && !error.message.includes('Firestore')) {

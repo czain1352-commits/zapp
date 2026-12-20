@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   FileAudio,
   FileSpreadsheet,
   FileText,
@@ -8,6 +10,7 @@ import {
   Loader2,
   Paperclip,
   Plus,
+  RotateCcw,
   Send,
   Trash2,
   X,
@@ -26,6 +29,8 @@ interface MediaComposerModalProps {
   uploading: boolean;
   uploadProgress: number;
   uploadStatusText: string;
+  uploadError?: string;
+  uploadSuccess?: boolean;
   onAddMorePhotos?: (newFiles: File[]) => void;
   onRemoveFile: (index: number) => void;
   onSend: (caption: string) => void;
@@ -38,6 +43,8 @@ export const MediaComposerModal: React.FC<MediaComposerModalProps> = ({
   uploading,
   uploadProgress,
   uploadStatusText,
+  uploadError = '',
+  uploadSuccess = false,
   onAddMorePhotos,
   onRemoveFile,
   onSend,
@@ -262,20 +269,47 @@ export const MediaComposerModal: React.FC<MediaComposerModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* Upload Success */}
+          {!uploading && uploadSuccess && (
+            <div className="rounded-2xl bg-emerald-500/12 border border-emerald-500/35 px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Uploaded and sent securely!</span>
+            </div>
+          )}
+
+          {/* Upload Failure with Retry */}
+          {!uploading && uploadError && (
+            <div className="rounded-2xl bg-rose-500/12 border border-rose-500/35 p-3 flex items-start gap-2.5 text-xs text-rose-600 dark:text-rose-400">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <p className="font-semibold">Upload failed</p>
+                <p className="leading-snug">{uploadError}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onSend(caption.trim())}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500 text-white font-semibold hover:bg-rose-600 transition shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Retry
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Caption + Send Footer */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (!uploading) onSend(caption.trim());
+            if (!uploading && !uploadSuccess) onSend(caption.trim());
           }}
           className="px-4 py-3 border-t border-[var(--zapp-border)] flex items-center gap-2 bg-[var(--zapp-surface-2)]/60"
         >
           <input
             type="text"
             value={caption}
-            disabled={uploading}
+            disabled={uploading || uploadSuccess}
             onChange={(e) => setCaption(e.target.value)}
             maxLength={500}
             placeholder="Add a caption (optional)..."
@@ -283,11 +317,17 @@ export const MediaComposerModal: React.FC<MediaComposerModalProps> = ({
           />
           <button
             type="submit"
-            disabled={uploading || files.length === 0}
+            disabled={uploading || uploadSuccess || files.length === 0}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl zapp-accent-bg text-white text-sm font-semibold shadow-sm hover:opacity-95 disabled:opacity-45 transition shrink-0"
           >
-            {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            Send
+            {uploading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : uploadSuccess ? (
+              <CheckCircle2 className="w-4 h-4" />
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
+            {uploadSuccess ? 'Sent' : uploadError ? 'Retry' : 'Send'}
           </button>
         </form>
       </div>

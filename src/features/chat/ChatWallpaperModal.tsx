@@ -14,7 +14,7 @@ export const ChatWallpaperModal: React.FC<{
   chatTitle: string;
   onClose: () => void;
 }> = ({ chatId, chatTitle, onClose }) => {
-  const { state, palette, setChatWallpaper, resetChatWallpaper } = useZappTheme();
+  const { state, chatTheme, setChatWallpaper, resetChatWallpaper } = useZappTheme();
   const initialConfig: BackgroundConfig =
     state.chatAppearance.perChatWallpapers[chatId] || state.chatAppearance.defaultWallpaper;
 
@@ -48,7 +48,7 @@ export const ChatWallpaperModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
       <div className="zapp-card rounded-3xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl zapp-enter">
         <div className="px-5 py-4 border-b border-[var(--zapp-border)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -70,8 +70,8 @@ export const ChatWallpaperModal: React.FC<{
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {/* Preview */}
           <div
-            className="relative h-32 rounded-2xl border border-[var(--zapp-border)] overflow-hidden p-3 flex flex-col justify-end gap-1.5"
-            style={{ backgroundColor: palette.background }}
+            className="relative h-32 rounded-2xl border overflow-hidden p-3 flex flex-col justify-end gap-1.5"
+            style={{ backgroundColor: chatTheme.background, borderColor: chatTheme.border }}
           >
             <WallpaperCanvas
               config={draft}
@@ -82,8 +82,8 @@ export const ChatWallpaperModal: React.FC<{
               <span
                 className="px-3 py-1 rounded-xl text-[11px]"
                 style={{
-                  backgroundColor: palette.receivedBubble,
-                  color: palette.receivedText,
+                  backgroundColor: chatTheme.incomingBubble,
+                  color: chatTheme.incomingText,
                 }}
               >
                 Wallpaper preview
@@ -93,8 +93,10 @@ export const ChatWallpaperModal: React.FC<{
               <span
                 className="px-3 py-1 rounded-xl text-[11px] font-medium"
                 style={{
-                  backgroundColor: palette.chatBubble,
-                  color: palette.buttonText,
+                  background: chatTheme.useGradient
+                    ? `linear-gradient(135deg, ${chatTheme.outgoingStart}, ${chatTheme.outgoingEnd})`
+                    : chatTheme.outgoingStart,
+                  color: chatTheme.outgoingText,
                 }}
               >
                 Saved just for {chatTitle}
@@ -255,7 +257,7 @@ export const ChatWallpaperModal: React.FC<{
                     className="h-12 rounded-lg mb-1"
                     style={{
                       background:
-                        bg.cssBackground === 'transparent' ? palette.background : bg.cssBackground,
+                        bg.cssBackground === 'transparent' ? chatTheme.background : bg.cssBackground,
                     }}
                   />
                   <p className="text-[11px] font-semibold truncate">{bg.name}</p>

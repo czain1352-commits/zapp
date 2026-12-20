@@ -49,7 +49,8 @@ export const LeaderboardTab: React.FC<{
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full bg-white/15 blur-2xl"
+            className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full"
+            style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.18) 0%, transparent 70%)' }}
           />
           <div className="relative z-10 flex items-center gap-3.5 min-w-0">
             <div className="p-0.5 rounded-2xl bg-white/25">

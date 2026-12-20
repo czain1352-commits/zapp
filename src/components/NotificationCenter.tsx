@@ -60,7 +60,7 @@ export const NotificationBanner: React.FC<{
             onOpen(notification);
           }
         }}
-        className="zapp-card rounded-2xl p-3 shadow-2xl border border-[var(--zapp-primary)]/40 backdrop-blur-xl flex items-center gap-3 cursor-pointer hover:border-[var(--zapp-primary)] transition-all"
+        className="zapp-card rounded-2xl p-3 shadow-2xl border border-[var(--zapp-primary)]/40 flex items-center gap-3 cursor-pointer hover:border-[var(--zapp-primary)] transition-colors"
       >
         <div className="relative shrink-0">
           {sender ? (

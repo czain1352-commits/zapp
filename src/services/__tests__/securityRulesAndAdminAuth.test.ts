@@ -303,7 +303,10 @@ function evalAdminVerifyAffiliateClick(
   if (!evalIsAdmin(auth, db)) return false;
   const existing = db.affiliateClicks[clickId];
   if (!existing) return false;
-  return existing.status !== 'verified' && (nextStatus === 'verified' || nextStatus === 'rejected');
+  return (
+    (existing.status === 'clicked' || existing.status === 'pending_verification') &&
+    (nextStatus === 'verified' || nextStatus === 'rejected')
+  );
 }
 
 function evalCreateReferralCodeBatch(
@@ -392,7 +395,7 @@ describe('Firestore Security Rules & server.ts Structural Hardening', () => {
   it('verifies firestore.rules enforces published product and exact rewardPoints on affiliateClicks', () => {
     assert.match(FIRESTORE_RULES_SRC, /function matchesPublishedShopProduct\(data, product\)/);
     assert.match(FIRESTORE_RULES_SRC, /product\.published == true\s+&& data\.expectedPoints == product\.rewardPoints/);
-    assert.match(FIRESTORE_RULES_SRC, /existing\(\)\.status != 'verified'/);
+    assert.match(FIRESTORE_RULES_SRC, /existing\(\)\.status in \['clicked', 'pending_verification'\]/);
   });
 
   it('verifies firestore.rules enforces single referral code per user, code->inviter ownership, and immutable pointTransactions', () => {

@@ -1,3 +1,5 @@
+import { FACTORY_RASTER_EMOJI_META } from './catalog/generatedManifest';
+
 export type ZappEmojiCategoryId = 'moods' | 'vibes' | 'love' | 'gestures' | 'fun';
 
 export interface ZappEmojiCategory {
@@ -125,11 +127,33 @@ export const ZAPP_EMOJI_BY_ID: Record<string, ZappEmojiDef> = Object.fromEntries
   ZAPP_EMOJIS.map((e) => [e.id, e]),
 );
 
+export interface StudioRasterEmojiMeta {
+  id: string;
+  token: string;
+  label: string;
+  previewChar: string;
+  thumbPath: string;
+  fullPath: string;
+}
+
+/**
+ * Lightweight zero-cycle registry of verified 3D WebP emoji tokens emitted by
+ * scripts/zapp-studio-factory/factory.mjs so message parsing, previews, and
+ * localStorage recent/favorites work seamlessly alongside the 42 legacy SVGs.
+ */
+export const STUDIO_RASTER_EMOJI_META: Record<string, StudioRasterEmojiMeta> =
+  FACTORY_RASTER_EMOJI_META;
+
+export function isKnownZappEmojiId(id: string): boolean {
+  return Boolean(ZAPP_EMOJI_BY_ID[id] || STUDIO_RASTER_EMOJI_META[id]);
+}
+
 const TOKEN_REGEX = /:z_([a-z0-9_]+):/g;
 
 export type ZappMessageSegment =
   | { type: 'text'; value: string }
-  | { type: 'emoji'; emoji: ZappEmojiDef };
+  | { type: 'emoji'; emoji: ZappEmojiDef }
+  | { type: 'studio_emoji'; emoji: StudioRasterEmojiMeta };
 
 export function parseZappEmojiSegments(text: string): ZappMessageSegment[] {
   if (!text) return [];
@@ -140,12 +164,17 @@ export function parseZappEmojiSegments(text: string): ZappMessageSegment[] {
 
   while (match !== null) {
     const id = match[1];
-    const emoji = ZAPP_EMOJI_BY_ID[id];
-    if (emoji) {
+    const raster = STUDIO_RASTER_EMOJI_META[id];
+    const legacy = ZAPP_EMOJI_BY_ID[id];
+    if (raster || legacy) {
       if (match.index > lastIndex) {
         segments.push({ type: 'text', value: text.slice(lastIndex, match.index) });
       }
-      segments.push({ type: 'emoji', emoji });
+      if (raster) {
+        segments.push({ type: 'studio_emoji', emoji: raster });
+      } else if (legacy) {
+        segments.push({ type: 'emoji', emoji: legacy });
+      }
       lastIndex = match.index + match[0].length;
     }
     match = TOKEN_REGEX.exec(text);
@@ -162,7 +191,7 @@ export function isZappEmojiOnlyMessage(text: string): boolean {
   if (segments.length === 0) return false;
   let emojiCount = 0;
   for (const seg of segments) {
-    if (seg.type === 'emoji') {
+    if (seg.type === 'emoji' || seg.type === 'studio_emoji') {
       emojiCount += 1;
     } else if (seg.value.trim().length > 0) {
       return false;
@@ -174,6 +203,8 @@ export function isZappEmojiOnlyMessage(text: string): boolean {
 export function formatZappTextPreview(text: string): string {
   if (!text) return '';
   return text.replace(TOKEN_REGEX, (full, id: string) => {
+    const raster = STUDIO_RASTER_EMOJI_META[id];
+    if (raster) return raster.previewChar;
     const emoji = ZAPP_EMOJI_BY_ID[id];
     return emoji ? emoji.previewChar : full;
   });
@@ -185,18 +216,18 @@ const FAVORITES_KEY = 'zapp_custom_emojis_favs_v1';
 export function loadRecentZappEmojis(): string[] {
   try {
     const raw = localStorage.getItem(RECENT_KEY);
-    if (!raw) return ['happy', 'laugh', 'bolt', 'heart', 'fire', 'thumbs_up'];
+    if (!raw) return ['spark_fox_smile', 'volt_gem', 'happy', 'laugh', 'bolt', 'heart', 'fire', 'thumbs_up'];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((id): id is string => typeof id === 'string' && Boolean(ZAPP_EMOJI_BY_ID[id]));
+    return parsed.filter((id): id is string => typeof id === 'string' && isKnownZappEmojiId(id));
   } catch {
     return ['happy', 'laugh', 'bolt', 'heart'];
   }
 }
 
 export function recordRecentZappEmoji(emojiId: string): string[] {
-  if (!ZAPP_EMOJI_BY_ID[emojiId]) return loadRecentZappEmojis();
-  const next = [emojiId, ...loadRecentZappEmojis().filter((id) => id !== emojiId)].slice(0, 18);
+  if (!isKnownZappEmojiId(emojiId)) return loadRecentZappEmojis();
+  const next = [emojiId, ...loadRecentZappEmojis().filter((id) => id !== emojiId)].slice(0, 24);
   try {
     localStorage.setItem(RECENT_KEY, JSON.stringify(next));
   } catch {
@@ -208,21 +239,21 @@ export function recordRecentZappEmoji(emojiId: string): string[] {
 export function loadFavoriteZappEmojis(): string[] {
   try {
     const raw = localStorage.getItem(FAVORITES_KEY);
-    if (!raw) return ['bolt', 'heart', 'laugh', 'fire'];
+    if (!raw) return ['spark_fox_smile', 'volt_gem', 'bolt', 'heart', 'laugh', 'fire'];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((id): id is string => typeof id === 'string' && Boolean(ZAPP_EMOJI_BY_ID[id]));
+    return parsed.filter((id): id is string => typeof id === 'string' && isKnownZappEmojiId(id));
   } catch {
     return ['bolt', 'heart'];
   }
 }
 
 export function toggleFavoriteZappEmoji(emojiId: string): string[] {
-  if (!ZAPP_EMOJI_BY_ID[emojiId]) return loadFavoriteZappEmojis();
+  if (!isKnownZappEmojiId(emojiId)) return loadFavoriteZappEmojis();
   const current = loadFavoriteZappEmojis();
   const next = current.includes(emojiId)
     ? current.filter((id) => id !== emojiId)
-    : [emojiId, ...current].slice(0, 24);
+    : [emojiId, ...current].slice(0, 48);
   try {
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
   } catch {

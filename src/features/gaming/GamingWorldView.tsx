@@ -346,14 +346,14 @@ export const GamingWorldView: React.FC<{
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10 space-y-8 zapp-enter">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-8 zapp-enter">
       {/* Gaming World Hero Banner */}
       <section className="zapp-card rounded-2xl border p-6 sm:p-8 relative overflow-hidden">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full opacity-20 blur-3xl"
+          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full opacity-25"
           style={{
-            background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+            background: 'radial-gradient(circle, rgba(var(--zapp-primary-rgb), 0.75) 0%, transparent 70%)',
           }}
         />
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">

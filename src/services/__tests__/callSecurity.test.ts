@@ -211,8 +211,9 @@ describe('Zapp Voice & Video Call Security Layer', () => {
     assert.match(rules, /match \/directCalls\/\{callId\}[\s\S]*!isBlockedEither/);
     // Group calls verify membership + not blocked by admin
     assert.match(rules, /match \/call\/\{uid\}[\s\S]*isRoomMember\(roomId\)[\s\S]*isNotBlockedByRoomAdmin\(roomId\)/);
-    // Reports are immutable & reporter-only readable
-    assert.match(rules, /match \/reports\/\{reportId\}[\s\S]*allow update, delete:\s*if false/);
+    // Reports are reporter-only readable (or admin), admin-only updatable, and never deletable
+    assert.match(rules, /match \/reports\/\{reportId\}[\s\S]*allow update:\s*if isAdmin\(\)/);
+    assert.match(rules, /match \/reports\/\{reportId\}[\s\S]*allow delete:\s*if false/);
   });
 
   it('10. Call recording protection: zero MediaRecorder or call media uploads in app source', () => {

@@ -60,6 +60,10 @@ jobs:
           npx capacitor-assets generate --android --splashBackgroundColor '#1a1f6b' --splashBackgroundColorDark '#1a1f6b' --iconBackgroundColor '#1a1f6b' --iconBackgroundColorDark '#1a1f6b'
           npx cap sync android
 
+      - name: Configure Android camera & microphone permissions for WebRTC
+        working-directory: zapp-android
+        run: node ../.github/scripts/patch-android-webrtc.mjs
+
       - name: Make the window background dark blue, not white
         working-directory: zapp-android
         run: |

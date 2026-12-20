@@ -17,7 +17,14 @@ import {
 import { UserAvatar } from '../../components/UserAvatar';
 import { CALL_LIMITS } from '../../core/constants';
 import { AppUser, CallParticipant } from '../../models/types';
-import { RealityStudioSheet } from '../reality/RealityStudioSheet';
+import {
+  attachMediaStreamToVideo,
+  canOpenAndroidAppSettings,
+  openAndroidAppSettings,
+} from '../../services/mediaPermissions';
+const RealityStudioSheet = React.lazy(() =>
+  import('../reality/RealityStudioSheet').then((m) => ({ default: m.RealityStudioSheet })),
+);
 import { RealityRuntimeStats, RealitySettings } from '../reality/realityTypes';
 import {
   SharedWorldBanner,
@@ -39,10 +46,8 @@ const VideoStreamTile: React.FC<{
   );
 
   useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.srcObject = stream || null;
-      void videoRef.current.play().catch(() => {});
-    }
+    if (!hasLiveVideo) return;
+    return attachMediaStreamToVideo(videoRef.current, stream, { muted: true });
   }, [stream, hasLiveVideo]);
 
   return (
@@ -375,9 +380,18 @@ export const CallPanel: React.FC<{
       )}
 
       {micNotice && (
-        <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3.5 py-2 rounded-xl">
-          {micNotice}
-        </p>
+        <div className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 px-3.5 py-2.5 rounded-xl flex flex-wrap items-center justify-between gap-2">
+          <span>{micNotice}</span>
+          {canOpenAndroidAppSettings() && /settings|permission/i.test(micNotice) && (
+            <button
+              type="button"
+              onClick={() => openAndroidAppSettings()}
+              className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-[11px] font-semibold shrink-0"
+            >
+              Open App Settings
+            </button>
+          )}
+        </div>
       )}
 
       {sharedWorld && inThisRoomCall && (
@@ -453,20 +467,22 @@ export const CallPanel: React.FC<{
           })}
         </div>
       )}
-      {reality && inThisRoomCall && (
-        <RealityStudioSheet
-          open={showRealitySheet}
-          isVideoOn={isVideoOn}
-          facingMode={facingMode}
-          appliedSettings={reality.appliedSettings}
-          stats={reality.stats}
-          onApplySettings={reality.onApplySettings}
-          onBindPreview={reality.onBindPreview}
-          onRequestVlogPermission={reality.onRequestVlogPermission}
-          onResetVlogView={reality.onResetVlogView}
-          onEnableCamera={isVideoOn ? undefined : onToggleVideo}
-          onClose={() => setShowRealitySheet(false)}
-        />
+      {reality && inThisRoomCall && showRealitySheet && (
+        <React.Suspense fallback={null}>
+          <RealityStudioSheet
+            open={showRealitySheet}
+            isVideoOn={isVideoOn}
+            facingMode={facingMode}
+            appliedSettings={reality.appliedSettings}
+            stats={reality.stats}
+            onApplySettings={reality.onApplySettings}
+            onBindPreview={reality.onBindPreview}
+            onRequestVlogPermission={reality.onRequestVlogPermission}
+            onResetVlogView={reality.onResetVlogView}
+            onEnableCamera={isVideoOn ? undefined : onToggleVideo}
+            onClose={() => setShowRealitySheet(false)}
+          />
+        </React.Suspense>
       )}
     </div>
   );

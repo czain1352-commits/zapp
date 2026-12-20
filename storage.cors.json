@@ -1,0 +1,22 @@
+[
+  {
+    "origin": [
+      "https://czain1352-commits.github.io",
+      "https://ais-dev-kpzdaphbptlzrch2zgjgve-1004460234987.asia-northeast1.run.app",
+      "https://ais-pre-kpzdaphbptlzrch2zgjgve-1004460234987.asia-northeast1.run.app",
+      "http://localhost:3000",
+      "http://127.0.0.1:3000"
+    ],
+    "method": ["GET", "HEAD", "PUT", "POST", "DELETE", "OPTIONS"],
+    "responseHeader": [
+      "Content-Type",
+      "Content-Length",
+      "Content-Range",
+      "Accept-Ranges",
+      "Cache-Control",
+      "ETag",
+      "x-goog-resumable"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]

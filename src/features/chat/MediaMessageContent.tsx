@@ -61,11 +61,14 @@ const PhotoTile: React.FC<{
   const [srcUrl, setSrcUrl] = useState<string | null>(() => getCachedMediaUrl(att.mediaId));
   const [loading, setLoading] = useState(!srcUrl);
   const [failed, setFailed] = useState(false);
+  const [errorText, setErrorText] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     const cached = getCachedMediaUrl(att.mediaId);
     setSrcUrl(cached);
     setFailed(false);
+    setErrorText('');
     if (cached) {
       setLoading(false);
       return;
@@ -82,10 +85,14 @@ const PhotoTile: React.FC<{
         if (active) {
           setSrcUrl(url);
           setFailed(false);
+          setErrorText('');
         }
       })
-      .catch(() => {
-        if (active) setFailed(true);
+      .catch((err) => {
+        if (active) {
+          setFailed(true);
+          setErrorText((err as Error)?.message || 'Photo unavailable');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -93,7 +100,7 @@ const PhotoTile: React.FC<{
     return () => {
       active = false;
     };
-  }, [att.mediaId, att.mimeType, scopeType, scopeId]);
+  }, [att.mediaId, att.mimeType, scopeType, scopeId, retryCount]);
 
   const displaySrc = srcUrl || att.thumbnailDataUrl || '';
 
@@ -101,6 +108,10 @@ const PhotoTile: React.FC<{
     <button
       type="button"
       onClick={() => {
+        if (failed && !srcUrl) {
+          setRetryCount((n) => n + 1);
+          return;
+        }
         if (displaySrc) onOpenLightbox(displaySrc);
       }}
       className={`relative block overflow-hidden rounded-xl bg-black/20 border border-white/10 group text-left ${
@@ -117,14 +128,21 @@ const PhotoTile: React.FC<{
           } ${!srcUrl && att.thumbnailDataUrl ? 'blur-[2px] opacity-90' : ''}`}
         />
       ) : (
-        <div className="w-full h-36 flex items-center justify-center text-xs text-white/75">
-          {failed ? 'Photo unavailable' : 'Loading...'}
+        <div className="w-full h-36 px-2 flex flex-col items-center justify-center gap-1 text-center text-xs text-white/80">
+          <span>{failed ? errorText || 'Photo unavailable' : 'Loading...'}</span>
+          {failed && <span className="text-[10px] underline font-semibold">Tap to retry</span>}
         </div>
       )}
 
       {loading && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/25">
           <Loader2 className="w-5 h-5 text-white animate-spin" />
+        </div>
+      )}
+
+      {failed && displaySrc && !loading && (
+        <div className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded-md bg-black/70 text-rose-200 text-[10px] font-semibold">
+          Retry
         </div>
       )}
     </button>

@@ -5,9 +5,22 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+function resolveViteBase(): string {
+  const raw = (process.env.VITE_BASE_PATH || '').trim();
+  if (raw) {
+    if (raw === './' || raw === '/') return raw;
+    return `/${raw.replace(/^\/+|\/+$/g, '')}/`;
+  }
+  return process.env.GITHUB_PAGES === 'true' ? '/zapp/' : './';
+}
+
 export default defineConfig(() => {
+  const appBase = resolveViteBase();
+  const isSubpathBuild = appBase.startsWith('/') && appBase !== '/';
+  const pwaScope = isSubpathBuild ? appBase : './';
+
   return {
-    base: './',
+    base: appBase,
     plugins: [
       react(),
       tailwindcss(),
@@ -16,22 +29,23 @@ export default defineConfig(() => {
         includeAssets: [
           'apple-touch-icon.png',
           'icon.svg',
+          'icons/zapp-logo.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'sw-call-push.js',
         ],
         manifest: {
-          id: './',
+          id: pwaScope,
           name: 'Zapp — Messenger & Hangout Rooms',
           short_name: 'Zapp',
           description:
             'Chat with friends, join voice hangouts, play mini-games, and compete on weekly leaderboards.',
-          theme_color: '#7C3AED',
-          background_color: '#F8F7FB',
+          theme_color: '#1a1f6b',
+          background_color: '#1a1f6b',
           display: 'standalone',
-          start_url: './',
-          scope: './',
+          start_url: pwaScope,
+          scope: pwaScope,
           icons: [
             {
               src: 'pwa-192x192.png',
@@ -54,15 +68,25 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cacheId: 'zapp-pwa-v2',
           importScripts: ['sw-call-push.js'],
+          cleanupOutdatedCaches: true,
+          skipWaiting: true,
+          clientsClaim: true,
+          navigateFallback: isSubpathBuild ? `${appBase}index.html` : 'index.html',
+          navigateFallbackDenylist: [/^\/api\//, /\/api\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           runtimeCaching: [
             {
+              urlPattern: /\/api\/.*/i,
+              handler: 'NetworkOnly',
+            },
+            {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'google-fonts-cache',
+                cacheName: 'google-fonts-cache-v1',
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -76,7 +100,7 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'gstatic-fonts-cache',
+                cacheName: 'gstatic-fonts-cache-v1',
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -90,7 +114,7 @@ export default defineConfig(() => {
               urlPattern: /^https:\/\/storage\.googleapis\.com\/mediapipe-models\/.*/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'mediapipe-models-cache',
+                cacheName: 'mediapipe-models-cache-v1',
                 expiration: {
                   maxEntries: 4,
                   maxAgeSeconds: 60 * 60 * 24 * 90,
@@ -135,6 +159,32 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
+      },
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          manualChunks(id: string) {
+            if (!id.includes('node_modules')) return undefined;
+            if (id.includes('/node_modules/three/')) return 'vendor-three';
+            if (id.includes('/node_modules/@mediapipe/tasks-vision/')) return 'vendor-mediapipe';
+            if (
+              id.includes('/node_modules/firebase/') ||
+              id.includes('/node_modules/@firebase/')
+            ) {
+              return 'vendor-firebase';
+            }
+            if (
+              id.includes('/node_modules/react/') ||
+              id.includes('/node_modules/react-dom/') ||
+              id.includes('/node_modules/scheduler/')
+            ) {
+              return 'vendor-react';
+            }
+            if (id.includes('/node_modules/lucide-react/')) return 'vendor-icons';
+            return undefined;
+          },
+        },
       },
     },
     server: {

@@ -163,40 +163,18 @@ export const AuthScreens: React.FC<{
     <div className="min-h-screen relative flex flex-col lg:flex-row bg-[var(--zapp-bg)] text-[var(--zapp-text)] overflow-hidden">
       {/* Left Brand Panel */}
       <div
-        className="lg:w-[46%] text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden"
+        className="lg:w-[44%] text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-r border-white/10"
         style={{
           background:
-            'linear-gradient(135deg, var(--zapp-bg) 0%, var(--zapp-card) 48%, var(--zapp-primary) 100%)',
+            'radial-gradient(circle at 82% 18%, rgba(91, 108, 250, 0.34), transparent 52%), radial-gradient(circle at 14% 86%, rgba(56, 189, 248, 0.16), transparent 46%), linear-gradient(155deg, #090D16 0%, #11182A 55%, #171D34 100%)',
         }}
       >
-        {/* Subtle ambient gradient lighting */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-28 -right-24 w-96 h-96 rounded-full blur-3xl zapp-glow-drift"
-          style={{ background: 'rgba(var(--zapp-glow-rgb), 0.34)' }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -bottom-32 -left-24 w-80 h-80 rounded-full blur-3xl"
-          style={{ background: 'rgba(var(--zapp-secondary-rgb), 0.24)' }}
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none zapp-float absolute top-[24%] right-[18%] w-1.5 h-1.5 rounded-full bg-white/60"
-        />
-        <span
-          aria-hidden="true"
-          className="pointer-events-none zapp-float absolute bottom-[28%] left-[18%] w-2 h-2 rounded-full bg-white/40"
-          style={{ animationDelay: '3s' }}
-        />
-
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div
               className="w-10 h-10 rounded-xl flex items-center justify-center"
               style={{
-                background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-                boxShadow: '0 8px 24px -6px rgba(var(--zapp-glow-rgb), 0.65)',
+                background: 'linear-gradient(135deg, #5B6CFA, #8B5CF6)',
               }}
             >
               <Zap className="w-5 h-5 text-white fill-white" />
@@ -209,31 +187,31 @@ export const AuthScreens: React.FC<{
               type="button"
               onClick={onToggleTheme}
               aria-label="Toggle color theme"
-              className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 flex items-center justify-center transition-all active:scale-95"
+              className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 hover:bg-white/14 border border-white/12 flex items-center justify-center transition-colors active:scale-95"
             >
-              {darkMode ? <Sun className="w-5 h-5 text-white" /> : <Moon className="w-5 h-5 text-white" />}
+              {darkMode ? <Sun className="w-4 h-4 text-white" /> : <Moon className="w-4 h-4 text-white" />}
             </button>
           </div>
         </div>
 
-        <div className="relative z-10 my-12 lg:my-0 max-w-md space-y-5 zapp-enter">
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.1] [text-wrap:balance]">
-            Hang out, talk live, and play with your crew.
+        <div className="relative z-10 my-10 lg:my-0 max-w-md space-y-5 zapp-enter">
+          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.08] [text-wrap:balance]">
+            Rooms, calls, and live games for your circle.
           </h1>
-          <p className="text-base text-white/80 leading-relaxed">
-            Real-time 1-to-1 chats, persistent room voice calls, Antakshari, Quiz, Truth or Dare, and weekly room leaderboards in one place.
+          <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+            Private messaging, voice and video rooms, multiplayer Brain Games, and weekly leaderboards in one fast workspace.
           </p>
-          <div className="pt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-white/90 font-medium">
-            <span>Direct & Group Chat</span>
-            <span aria-hidden="true" className="opacity-60">·</span>
-            <span>WebRTC Voice Rooms</span>
-            <span aria-hidden="true" className="opacity-60">·</span>
-            <span>Weekly Champions</span>
+          <div className="pt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-sky-200/90 font-medium">
+            <span>Rooms Studio</span>
+            <span aria-hidden="true" className="opacity-45">·</span>
+            <span>HD Voice &amp; Video</span>
+            <span aria-hidden="true" className="opacity-45">·</span>
+            <span>Multiplayer Games</span>
           </div>
         </div>
 
-        <p className="relative z-10 text-xs text-white/65">
-          Zapp · Built for close friend circles
+        <p className="relative z-10 text-xs text-slate-400">
+          Zapp · Private social workspace
         </p>
       </div>
 
@@ -241,10 +219,12 @@ export const AuthScreens: React.FC<{
       <div className="relative flex-1 flex items-center justify-center p-6 sm:p-10">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-16 right-12 w-72 h-72 rounded-full blur-3xl"
-          style={{ background: 'rgba(var(--zapp-glow-rgb), 0.16)' }}
+          className="pointer-events-none absolute top-16 right-12 w-72 h-72 rounded-full"
+          style={{
+            background: 'radial-gradient(circle, rgba(var(--zapp-glow-rgb), 0.16) 0%, transparent 70%)',
+          }}
         />
-        <div className="relative z-10 w-full max-w-md zapp-card zapp-card-featured backdrop-blur-xl rounded-3xl p-6 sm:p-8 space-y-6 zapp-enter">
+        <div className="relative z-10 w-full max-w-md zapp-card rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl zapp-enter">
           {needsOnboarding && firebaseUser ? (
             <form onSubmit={handleOnboardingSubmit} className="space-y-5">
               <div className="space-y-1">

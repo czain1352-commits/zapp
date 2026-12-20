@@ -2,26 +2,423 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Zapp — Messenger & Hangout Rooms</title>
     <meta name="description" content="Zapp is a messenger and hangout app for groups of friends with real-time chat, voice calls, mini-games, and weekly leaderboards." />
     <meta property="og:title" content="Zapp — Messenger & Hangout Rooms" />
     <meta property="og:description" content="Chat with friends, join voice hangouts, play Antakshari, Quiz, and Truth or Dare, and climb the weekly room leaderboard." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#7138E8" />
+    <meta name="theme-color" content="#1a1f6b" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Zapp" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="preload" as="image" href="./icons/zapp-logo.png" />
+
+    <script>
+      (function () {
+        var FALLBACK_BG = '#1a1f6b';
+        var FALLBACK_COLOR = '#1a1f6b';
+        var DARK_BG = '#080E1E';
+        var DARK_COLOR = '#2563EB';
+        var LIGHT_BG = '#F5F6FA';
+        var LIGHT_FG = '#111827';
+        var LIGHT_MUTED = '#4B5563';
+        var LIGHT_COLOR = '#4338CA';
+
+        var hexRe = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+        function isDarkHex(hex) {
+          var clean = hex.replace('#', '');
+          if (clean.length === 3) {
+            clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+          }
+          var r = parseInt(clean.slice(0, 2), 16);
+          var g = parseInt(clean.slice(2, 4), 16);
+          var b = parseInt(clean.slice(4, 6), 16);
+          return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.55;
+        }
+
+        var bootBg = FALLBACK_BG;
+        var bootColor = FALLBACK_COLOR;
+        var isDark = true;
+        var hasSavedTheme = false;
+
+        try {
+          var savedBg = localStorage.getItem('zapp_theme_bg');
+          var savedColor = localStorage.getItem('zapp_theme_color');
+          var savedMode = localStorage.getItem('zapp_theme');
+          var rawState = localStorage.getItem('zapp_personalization_v1');
+
+          if (savedBg && hexRe.test(savedBg)) {
+            bootBg = savedBg;
+            isDark = savedMode === 'light' ? false : savedMode === 'dark' ? true : isDarkHex(savedBg);
+            hasSavedTheme = true;
+          } else if (savedMode === 'light') {
+            bootBg = LIGHT_BG;
+            bootColor = LIGHT_COLOR;
+            isDark = false;
+            hasSavedTheme = true;
+          } else if (savedMode === 'dark') {
+            bootBg = DARK_BG;
+            bootColor = DARK_COLOR;
+            isDark = true;
+            hasSavedTheme = true;
+          } else if (rawState) {
+            var parsed = JSON.parse(rawState);
+            if (parsed && parsed.themeMode === 'light') {
+              bootBg = LIGHT_BG;
+              bootColor = LIGHT_COLOR;
+              isDark = false;
+              hasSavedTheme = true;
+            } else if (parsed && parsed.themeMode === 'dark') {
+              bootBg = DARK_BG;
+              bootColor = DARK_COLOR;
+              isDark = true;
+              hasSavedTheme = true;
+            } else if (parsed && parsed.themeMode === 'system' && window.matchMedia) {
+              var sysDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+              bootBg = sysDark ? DARK_BG : LIGHT_BG;
+              bootColor = sysDark ? DARK_COLOR : LIGHT_COLOR;
+              isDark = sysDark;
+              hasSavedTheme = true;
+            }
+          }
+
+          if (hasSavedTheme && savedColor && hexRe.test(savedColor)) {
+            bootColor = savedColor;
+          }
+        } catch (e) {
+          // Storage blocked or unavailable: stay on #1a1f6b default
+        }
+
+        var root = document.documentElement;
+        root.style.setProperty('--zapp-boot-bg', bootBg);
+        root.style.setProperty('--zapp-boot-fg', isDark ? '#FFFFFF' : LIGHT_FG);
+        root.style.setProperty('--zapp-boot-muted', isDark ? 'rgba(255,255,255,0.72)' : LIGHT_MUTED);
+        root.style.setProperty(
+          '--zapp-boot-glow',
+          isDark ? 'rgba(59, 130, 246, 0.45)' : 'rgba(67, 56, 202, 0.24)'
+        );
+        root.style.backgroundColor = bootBg;
+        if (isDark) {
+          root.classList.add('dark');
+        } else {
+          root.classList.remove('dark');
+        }
+
+        var metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) {
+          metaTheme.setAttribute('content', bootColor);
+        }
+
+        window.__ZAPP_SPLASH_START__ =
+          typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+      })();
+    </script>
+
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background-color: var(--zapp-boot-bg, #1a1f6b);
+        color: var(--zapp-boot-fg, #ffffff);
+      }
+
+      #root {
+        min-height: 100%;
+      }
+
+      #zapp-boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background-color: var(--zapp-boot-bg, #1a1f6b);
+        color: var(--zapp-boot-fg, #ffffff);
+        opacity: 1;
+        transform: scale3d(1, 1, 1);
+        transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+        will-change: opacity, transform;
+        user-select: none;
+        -webkit-user-select: none;
+        overflow: hidden;
+      }
+
+      #zapp-boot-splash.zapp-boot-exiting {
+        opacity: 0;
+        transform: scale3d(1.03, 1.03, 1);
+        pointer-events: none;
+      }
+
+      .zapp-boot-stage {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        animation: zappBootFadeIn 180ms ease-out both;
+      }
+
+      .zapp-boot-logo-wrap {
+        position: relative;
+        width: 112px;
+        height: 112px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .zapp-boot-halo {
+        position: absolute;
+        width: 172px;
+        height: 172px;
+        border-radius: 50%;
+        background: radial-gradient(circle, var(--zapp-boot-glow, rgba(59, 130, 246, 0.45)) 0%, transparent 70%);
+        opacity: 0;
+        transform: scale3d(0.76, 0.76, 1);
+        animation: zappBootHalo 900ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+        pointer-events: none;
+      }
+
+      .zapp-boot-logo-frame {
+        position: relative;
+        width: 112px;
+        height: 112px;
+        border-radius: 28px;
+        overflow: hidden;
+        box-shadow: 0 20px 44px -12px rgba(26, 31, 107, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.16);
+        transform-origin: center center;
+        animation: zappBootLogoPop 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        will-change: transform, opacity;
+      }
+
+      .zapp-boot-logo-img {
+        display: block;
+        width: 112px;
+        height: 112px;
+        object-fit: cover;
+      }
+
+      .zapp-boot-sweep {
+        position: absolute;
+        inset: -24%;
+        background: linear-gradient(
+          118deg,
+          rgba(255, 255, 255, 0) 26%,
+          rgba(255, 255, 255, 0.8) 48%,
+          rgba(147, 197, 253, 0.7) 54%,
+          rgba(255, 255, 255, 0) 74%
+        );
+        transform: translate3d(-125%, 0, 0);
+        pointer-events: none;
+        animation: zappBootSweep 560ms cubic-bezier(0.4, 0, 0.2, 1) 120ms both;
+        will-change: transform, opacity;
+      }
+
+      .zapp-boot-title {
+        margin: 0;
+        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: 28px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.1;
+        color: var(--zapp-boot-fg, #ffffff);
+        opacity: 0;
+        transform: translate3d(0, 8px, 0);
+        animation: zappBootTitle 320ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+      }
+
+      @keyframes zappBootFadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+
+      @keyframes zappBootLogoPop {
+        0% {
+          opacity: 0;
+          transform: scale3d(0.56, 0.56, 1);
+        }
+        58% {
+          opacity: 1;
+          transform: scale3d(1.08, 1.08, 1);
+        }
+        78% {
+          opacity: 1;
+          transform: scale3d(0.97, 0.97, 1);
+        }
+        100% {
+          opacity: 1;
+          transform: scale3d(1, 1, 1);
+        }
+      }
+
+      @keyframes zappBootSweep {
+        0% {
+          opacity: 0;
+          transform: translate3d(-125%, 0, 0);
+        }
+        18% {
+          opacity: 0.95;
+        }
+        82% {
+          opacity: 0.9;
+        }
+        100% {
+          opacity: 0;
+          transform: translate3d(125%, 0, 0);
+        }
+      }
+
+      @keyframes zappBootHalo {
+        0% {
+          opacity: 0;
+          transform: scale3d(0.7, 0.7, 1);
+        }
+        38% {
+          opacity: 1;
+          transform: scale3d(1.08, 1.08, 1);
+        }
+        100% {
+          opacity: 0.32;
+          transform: scale3d(1, 1, 1);
+        }
+      }
+
+      @keyframes zappBootTitle {
+        from {
+          opacity: 0;
+          transform: translate3d(0, 10px, 0);
+        }
+        to {
+          opacity: 1;
+          transform: translate3d(0, 0, 0);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #zapp-boot-splash,
+        .zapp-boot-stage,
+        .zapp-boot-halo,
+        .zapp-boot-logo-frame,
+        .zapp-boot-sweep,
+        .zapp-boot-title {
+          animation: none !important;
+          transition-duration: 120ms !important;
+          opacity: 1;
+          transform: none;
+        }
+        .zapp-boot-sweep {
+          display: none;
+        }
+      }
+    </style>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
-  <body class="bg-[#F6F4FC] text-[#120D21] dark:bg-[#090812] dark:text-[#FFFFFF] antialiased selection:bg-[#7138E8]/25 selection:text-[#7138E8] dark:selection:text-[#D8C4FF]">
+  <body class="text-[#111827] dark:text-[#F1F5F9] antialiased selection:bg-[#2563EB]/25 selection:text-[#1D4ED8] dark:selection:text-[#93C5FD]">
     <div id="root"></div>
+
+    <div id="zapp-boot-splash" role="status" aria-label="Loading Zapp">
+      <div class="zapp-boot-stage">
+        <div class="zapp-boot-logo-wrap">
+          <span class="zapp-boot-halo" aria-hidden="true"></span>
+          <div class="zapp-boot-logo-frame">
+            <img
+              src="./icons/zapp-logo.png"
+              alt="Zapp"
+              width="112"
+              height="112"
+              decoding="async"
+              fetchpriority="high"
+              class="zapp-boot-logo-img"
+            />
+            <span class="zapp-boot-sweep" aria-hidden="true"></span>
+          </div>
+        </div>
+        <h1 class="zapp-boot-title">Zapp</h1>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var MIN_BEFORE_FADE_MS = 0;
+        var FADE_DURATION_MS = 320;
+        var MAX_WAIT_MS = 8000;
+        var start =
+          typeof window.__ZAPP_SPLASH_START__ === 'number'
+            ? window.__ZAPP_SPLASH_START__
+            : Date.now();
+        var exiting = false;
+        var appReady = false;
+        var fadeTimer = null;
+
+        function nowMs() {
+          return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+        }
+
+        function startExit() {
+          if (exiting) return;
+          exiting = true;
+          if (fadeTimer) {
+            clearTimeout(fadeTimer);
+            fadeTimer = null;
+          }
+          var el = document.getElementById('zapp-boot-splash');
+          if (!el) return;
+          el.classList.add('zapp-boot-exiting');
+          setTimeout(function () {
+            if (el && el.parentNode) {
+              el.parentNode.removeChild(el);
+            }
+          }, FADE_DURATION_MS + 60);
+        }
+
+        function scheduleExit() {
+          if (exiting || !appReady) return;
+          var elapsed = nowMs() - start;
+          var remaining = Math.max(0, MIN_BEFORE_FADE_MS - elapsed);
+          if (fadeTimer) clearTimeout(fadeTimer);
+          fadeTimer = setTimeout(startExit, remaining);
+        }
+
+        window.__ZAPP_SPLASH_READY__ = function () {
+          appReady = true;
+          scheduleExit();
+        };
+
+        // Safety fallback so a stalled network never traps the user on the splash screen
+        setTimeout(startExit, MAX_WAIT_MS);
+      })();
+    </script>
+
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

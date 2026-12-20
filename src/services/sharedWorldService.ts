@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 import { COLLECTIONS, SHARED_WORLD_SESSION_ID } from '../core/constants';
 import { db, handleFirestoreError, OperationType } from '../core/firebase';
+import { trackAnalyticsEvent } from './analyticsService';
 import { getPresetById } from '../features/reality/backgroundLibrary';
 import {
   clampNumber,
@@ -423,6 +424,7 @@ export async function startOrChangeSharedWorld(params: {
         updatedAt: serverTimestamp(),
       });
     }
+    void trackAnalyticsEvent('vr_session', payload.environmentKind);
   } catch (error) {
     handleFirestoreError(
       error,

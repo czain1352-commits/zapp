@@ -5,7 +5,35 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import * as webpush from 'web-push';
+import {
+  createReplayGuard,
+  MIN_POSTBACK_SECRET_LENGTH,
+  parseAndValidatePostbackPayload,
+  POSTBACK_NONCE_HEADER,
+  POSTBACK_SIGNATURE_HEADER,
+  POSTBACK_TIMESTAMP_HEADER,
+} from './src/core/affiliatePostback.ts';
+import {
+  processAndPersistAffiliatePostback,
+  verifyAffiliatePostbackSignature,
+} from './src/core/affiliateServerSettlement.ts';
 import { verifySuperAdminAgainstFirestoreRest } from './src/core/superAdminPolicy.ts';
+import { isAllowedCorsOrigin, parseAllowedCorsOrigins } from './src/core/apiOrigin.ts';
+import {
+  DEFAULT_VR_REALITY_POLICY,
+  DEFAULT_VR_WORKSPACE_POLICY,
+  evaluateVrFeatureAccess,
+  evaluateVrRewardRedemptionPolicy,
+  validateVrRealityConfigPatch,
+  validateVrWorkspaceConfigPatch,
+  VR_FUTURE_COMPATIBILITY_SPEC,
+} from './src/core/vrFeaturePolicy.ts';
+import type {
+  VrFeatureKey,
+  VrRealityPolicy,
+  VrUserAccessSnapshot,
+  VrWorkspacePolicy,
+} from './src/core/vrFeaturePolicy.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -171,6 +199,23 @@ async function verifyFirebaseIdToken(idToken: string): Promise<VerifiedFirebaseU
 // Super Admin Verification, Live Error Ring Buffer & Affiliate Postbacks
 // ---------------------------------------------------------------------------
 const AFFILIATE_POSTBACK_SECRET = (process.env.AFFILIATE_POSTBACK_SECRET || '').trim();
+const postbackReplayGuard = createReplayGuard({ maxEntries: 5000, ttlMs: 10 * 60 * 1000 });
+const postbackIpRateMap = new Map<string, { count: number; resetAtMs: number }>();
+let lastPostbackPersistenceError = '';
+let lastPostbackPersistenceOk: boolean | null = null;
+
+function checkPostbackRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const key = ip || 'unknown';
+  const entry = postbackIpRateMap.get(key);
+  if (!entry || entry.resetAtMs <= now) {
+    postbackIpRateMap.set(key, { count: 1, resetAtMs: now + 60_000 });
+    return true;
+  }
+  if (entry.count >= 60) return false;
+  entry.count += 1;
+  return true;
+}
 
 const SERVER_STARTED_AT_MS = Date.now();
 const recentServerErrors: Array<{ ts: number; path: string; status: number; message: string }> = [];
@@ -179,8 +224,12 @@ const recentAffiliatePostbacks: Array<{
   subId: string;
   network: string;
   orderRef: string;
+  transactionId: string;
   amount: number;
   status: string;
+  settlementStatus: string;
+  persisted: boolean;
+  isTest: boolean;
 }> = [];
 
 function recordServerError(reqPath: string, status: number, message: string): void {
@@ -543,6 +592,131 @@ function registerDeviceSubscription(
   return devices.size;
 }
 
+const ALLOWED_CORS_ORIGINS = parseAllowedCorsOrigins(
+  process.env.ALLOWED_CORS_ORIGINS,
+  process.env.APP_URL,
+);
+
+function getPushDocsBaseUrl(): string {
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    FIREBASE_PROJECT_ID,
+  )}/databases/${encodeURIComponent(FIRESTORE_DATABASE_ID || '(default)')}/documents`;
+}
+
+async function persistPushSubscriptionToFirestore(
+  uid: string,
+  deviceId: string,
+  subscription: webpush.PushSubscription,
+  userAgent: string,
+  idToken: string,
+): Promise<boolean> {
+  if (!FIREBASE_PROJECT_ID || !idToken) return false;
+  const docName = `projects/${FIREBASE_PROJECT_ID}/databases/${
+    FIRESTORE_DATABASE_ID || '(default)'
+  }/documents/users/${uid}/pushSubscriptions/${deviceId}`;
+  try {
+    const resp = await fetch(`${getPushDocsBaseUrl()}:commit`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        writes: [
+          {
+            update: {
+              name: docName,
+              fields: {
+                ownerUid: { stringValue: uid },
+                deviceId: { stringValue: deviceId },
+                endpoint: { stringValue: subscription.endpoint },
+                p256dh: { stringValue: subscription.keys.p256dh },
+                auth: { stringValue: subscription.keys.auth },
+                userAgent: { stringValue: userAgent.slice(0, 160) },
+              },
+            },
+            updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+          },
+        ],
+      }),
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function deletePushSubscriptionFromFirestore(
+  uid: string,
+  deviceId: string,
+  idToken: string,
+): Promise<boolean> {
+  if (!FIREBASE_PROJECT_ID || !idToken) return false;
+  const url = `${getPushDocsBaseUrl()}/users/${encodeURIComponent(
+    uid,
+  )}/pushSubscriptions/${encodeURIComponent(deviceId)}`;
+  try {
+    const resp = await fetch(url, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    return resp.ok || resp.status === 404;
+  } catch {
+    return false;
+  }
+}
+
+async function hydrateOwnPushSubscriptionsFromFirestore(
+  uid: string,
+  idToken: string,
+): Promise<boolean> {
+  if (!FIREBASE_PROJECT_ID || !idToken) return false;
+  const url = `${getPushDocsBaseUrl()}/users/${encodeURIComponent(uid)}/pushSubscriptions?pageSize=20`;
+  try {
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${idToken}` },
+      cache: 'no-store',
+    });
+    if (!resp.ok) return false;
+    const json = (await resp.json()) as {
+      documents?: Array<{
+        fields?: {
+          deviceId?: { stringValue?: string };
+          endpoint?: { stringValue?: string };
+          p256dh?: { stringValue?: string };
+          auth?: { stringValue?: string };
+          userAgent?: { stringValue?: string };
+        };
+      }>;
+    };
+    const docs = json.documents || [];
+    for (const d of docs) {
+      const f = d.fields;
+      const devId = f?.deviceId?.stringValue || '';
+      const endpoint = f?.endpoint?.stringValue || '';
+      const p256dh = f?.p256dh?.stringValue || '';
+      const authKey = f?.auth?.stringValue || '';
+      if (
+        VALID_DEVICE_ID_RE.test(devId) &&
+        isAllowedPushEndpoint(endpoint) &&
+        VALID_B64URL_RE.test(p256dh) &&
+        VALID_B64URL_RE.test(authKey)
+      ) {
+        registerDeviceSubscription(
+          uid,
+          devId,
+          { endpoint, keys: { p256dh, auth: authKey } },
+          f?.userAgent?.stringValue || '',
+        );
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function dispatchWebPushToUids(
   recipientUids: string[],
   payload: Record<string, unknown>,
@@ -600,13 +774,61 @@ function wrapAsync(
 async function createServer() {
   const app = express();
   app.set('trust proxy', 1);
-  // Scope JSON parsing to /api/push, /api/admin, and /api/affiliate so binary /api/media/upload stays raw
+
+  // Strict allowlisted CORS for GitHub Pages (/zapp/) & Capacitor origins (never wildcard '*')
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    const reqHost =
+      (typeof req.headers['x-forwarded-host'] === 'string' ? req.headers['x-forwarded-host'] : undefined) ||
+      req.headers.host;
+
+    res.setHeader('Vary', 'Origin');
+
+    if (originHeader) {
+      const allowedOrigin = isAllowedCorsOrigin({
+        origin: originHeader,
+        allowedOrigins: ALLOWED_CORS_ORIGINS,
+        requestHost: reqHost,
+      });
+      if (!allowedOrigin) {
+        if (req.method === 'OPTIONS') {
+          res.status(403).json({ error: 'Origin not allowed by CORS policy.' });
+          return;
+        }
+        next();
+        return;
+      }
+      res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Authorization, Content-Type, X-Zapp-Media-Name, X-Zapp-Media-Mime, X-Zapp-Scope-Type, X-Zapp-Scope-Id, X-Zapp-Postback-Signature, X-Zapp-Postback-Timestamp, X-Zapp-Postback-Nonce',
+      );
+      res.setHeader('Access-Control-Max-Age', '86400');
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    } else if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+
+    next();
+  });
+
+  // Mount raw-body parser on /api/affiliate/postback FIRST so HMAC-SHA256 verifies
+  // the exact wire bytes (never re-serialized JSON). Scope JSON parsing elsewhere.
   app.use('/api/push', express.json({ limit: '32kb' }));
   app.use('/api/admin', express.json({ limit: '32kb' }));
-  app.use('/api/affiliate', express.json({ limit: '32kb' }));
+  app.use('/api/vr', express.json({ limit: '32kb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.json({
+      ok: true,
+      persistentVapid: hasEnvVapid,
+      pushPersistence: FIREBASE_PROJECT_ID ? 'firestore_owner_synced' : 'memory_only',
+    });
   });
 
   // Server-side verified Super Admin status & live telemetry (never exposes private chat/call data)
@@ -637,61 +859,170 @@ async function createServer() {
       uptimeSec: Math.floor((Date.now() - SERVER_STARTED_AT_MS) / 1000),
       registeredPushUsers: userPushDevices.size,
       registeredPushDevices: totalPushDevices,
-      postbackWebhookConfigured: Boolean(AFFILIATE_POSTBACK_SECRET),
+      postbackWebhookConfigured: Boolean(
+        AFFILIATE_POSTBACK_SECRET && AFFILIATE_POSTBACK_SECRET.length >= MIN_POSTBACK_SECRET_LENGTH,
+      ),
+      postbackPersistenceReady: lastPostbackPersistenceOk === true,
       recentErrors: recentServerErrors.slice(0, 20),
       recentPostbacks: recentAffiliatePostbacks.slice(0, 20),
     });
   }));
 
-  // Signed Affiliate Conversion Postback Receiver (HMAC-SHA256 verified)
-  app.post('/api/affiliate/postback', (req: Request, res: Response) => {
-    if (!AFFILIATE_POSTBACK_SECRET) {
-      res.status(503).json({ error: 'Affiliate postback secret is not configured.' });
+  app.get('/api/admin/affiliate/status', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const user = req.authUser!;
+    const isAdmin = await verifyIsSuperAdmin(user, req.authToken!);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!isAdmin) {
+      res.status(403).json({ error: 'Super Admin authorization required.' });
       return;
     }
-    const providedSig = String(req.headers['x-zapp-postback-signature'] || '').trim();
-    const rawPayload = JSON.stringify(req.body || {});
-    const expectedSig = crypto
-      .createHmac('sha256', AFFILIATE_POSTBACK_SECRET)
-      .update(rawPayload)
-      .digest('hex');
-
-    const providedBuf = Buffer.from(providedSig, 'utf8');
-    const expectedBuf = Buffer.from(expectedSig, 'utf8');
-    if (
-      providedBuf.length !== expectedBuf.length ||
-      !crypto.timingSafeEqual(providedBuf, expectedBuf)
-    ) {
-      res.status(401).json({ error: 'Invalid postback signature.' });
-      return;
-    }
-
-    const body = req.body as {
-      subId?: unknown;
-      network?: unknown;
-      orderRef?: unknown;
-      amount?: unknown;
-      status?: unknown;
-    };
-    const subId = sanitizeText(body.subId, 80);
-    if (!subId || !/^[a-zA-Z0-9_-]{6,80}$/.test(subId)) {
-      res.status(400).json({ error: 'Valid subId is required.' });
-      return;
-    }
-    const amountNum = Number(body.amount);
-    recentAffiliatePostbacks.unshift({
-      ts: Date.now(),
-      subId,
-      network: sanitizeText(body.network, 60) || 'affiliate_network',
-      orderRef: sanitizeText(body.orderRef, 80) || subId,
-      amount: Number.isFinite(amountNum) && amountNum >= 0 ? Math.min(amountNum, 1_000_000) : 0,
-      status: sanitizeText(body.status, 30) || 'confirmed',
+    res.json({
+      postbackSecretConfigured: Boolean(AFFILIATE_POSTBACK_SECRET),
+      postbackSecretLengthOk: AFFILIATE_POSTBACK_SECRET.length >= MIN_POSTBACK_SECRET_LENGTH,
+      firestorePersistenceStatus:
+        lastPostbackPersistenceOk === true
+          ? 'ready'
+          : lastPostbackPersistenceOk === false
+            ? 'error'
+            : 'unverified',
+      lastPersistenceError: lastPostbackPersistenceError,
+      endpointPath: '/api/affiliate/postback',
+      requiredHeaders: [POSTBACK_SIGNATURE_HEADER, POSTBACK_TIMESTAMP_HEADER],
+      optionalHeaders: [POSTBACK_NONCE_HEADER],
+      recentPostbacks: recentAffiliatePostbacks.slice(0, 20),
+      recentAffiliateErrors: recentServerErrors
+        .filter((e) => e.path.startsWith('/api/affiliate'))
+        .slice(0, 15),
     });
-    if (recentAffiliatePostbacks.length > 50) {
-      recentAffiliatePostbacks.length = 50;
-    }
-    res.json({ ok: true, received: true, subId });
-  });
+  }));
+
+  // Signed Affiliate Conversion Postback Receiver (Raw-body HMAC-SHA256 + Replay Protection + Durable Firestore Settlement)
+  app.post(
+    '/api/affiliate/postback',
+    express.raw({ type: () => true, limit: '32kb' }),
+    wrapAsync(async (req: Request, res: Response) => {
+      const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+      if (!checkPostbackRateLimit(clientIp)) {
+        recordServerError('/api/affiliate/postback', 429, 'Rate limit exceeded');
+        res.status(429).json({ error: 'Too many postback requests. Please retry later.' });
+        return;
+      }
+
+      if (!AFFILIATE_POSTBACK_SECRET || AFFILIATE_POSTBACK_SECRET.length < MIN_POSTBACK_SECRET_LENGTH) {
+        recordServerError(
+          '/api/affiliate/postback',
+          503,
+          'AFFILIATE_POSTBACK_SECRET is missing or shorter than 16 characters',
+        );
+        res.status(503).json({
+          ok: false,
+          error: 'Affiliate postback secret is not configured securely.',
+        });
+        return;
+      }
+
+      const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const signatureHeader = req.headers[POSTBACK_SIGNATURE_HEADER];
+      const timestampHeader = req.headers[POSTBACK_TIMESTAMP_HEADER];
+      const nonceHeader = typeof req.headers[POSTBACK_NONCE_HEADER] === 'string'
+        ? req.headers[POSTBACK_NONCE_HEADER]
+        : '';
+
+      const sigCheck = verifyAffiliatePostbackSignature({
+        secret: AFFILIATE_POSTBACK_SECRET,
+        rawBody,
+        signatureHeader,
+        timestampHeader,
+      });
+      if (!sigCheck.valid) {
+        recordServerError('/api/affiliate/postback', 401, sigCheck.error || 'Invalid postback signature');
+        res.status(401).json({ ok: false, error: sigCheck.error || 'Invalid postback signature.' });
+        return;
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawBody.toString('utf8'));
+      } catch {
+        recordServerError('/api/affiliate/postback', 400, 'Malformed JSON payload');
+        res.status(400).json({ ok: false, error: 'Postback body must be valid JSON.' });
+        return;
+      }
+
+      const validated = parseAndValidatePostbackPayload(
+        parsedJson,
+        nonceHeader,
+        sigCheck.timestampMs || Date.now(),
+      );
+      if (!validated.valid || !validated.data) {
+        recordServerError('/api/affiliate/postback', 400, validated.error || 'Invalid payload');
+        res.status(400).json({ ok: false, error: validated.error || 'Invalid postback payload.' });
+        return;
+      }
+
+      const postback = validated.data;
+
+      // Fast in-memory burst replay guard (durable uniqueness is also enforced in Firestore transaction)
+      if (postback.nonce && postbackReplayGuard.hasOrRecord(`nonce:${postback.nonce}`)) {
+        recordServerError('/api/affiliate/postback', 409, `Replayed nonce detected for ${postback.subId}`);
+        res.status(409).json({ ok: false, duplicate: true, error: 'Replayed postback nonce rejected.' });
+        return;
+      }
+      if (sigCheck.normalizedSignature && postbackReplayGuard.hasOrRecord(`sig:${sigCheck.normalizedSignature}`)) {
+        recordServerError('/api/affiliate/postback', 200, `Duplicate burst signature for ${postback.transactionId}`);
+        res.status(200).json({
+          ok: true,
+          duplicate: true,
+          settled: false,
+          message: 'Duplicate signed postback ignored.',
+        });
+        return;
+      }
+
+      const outcome = await processAndPersistAffiliatePostback({
+        postback,
+        projectId: FIREBASE_PROJECT_ID,
+        databaseId: FIRESTORE_DATABASE_ID,
+      });
+
+      if (outcome.persisted) {
+        lastPostbackPersistenceOk = true;
+        lastPostbackPersistenceError = '';
+      } else {
+        lastPostbackPersistenceOk = false;
+        lastPostbackPersistenceError = outcome.message;
+        recordServerError('/api/affiliate/postback', outcome.httpStatus, outcome.message);
+      }
+
+      recentAffiliatePostbacks.unshift({
+        ts: Date.now(),
+        subId: postback.subId,
+        network: postback.network,
+        orderRef: postback.orderRef,
+        transactionId: postback.transactionId,
+        amount: postback.amount,
+        status: postback.rawStatus,
+        settlementStatus: outcome.settlementStatus,
+        persisted: outcome.persisted,
+        isTest: postback.isTest,
+      });
+      if (recentAffiliatePostbacks.length > 50) {
+        recentAffiliatePostbacks.length = 50;
+      }
+
+      res.status(outcome.httpStatus).json({
+        ok: outcome.ok,
+        persisted: outcome.persisted,
+        duplicate: outcome.duplicate,
+        isTest: outcome.isTest,
+        settled: outcome.settled,
+        postbackId: outcome.postbackId,
+        settlementStatus: outcome.settlementStatus,
+        awardedPoints: outcome.awardedPoints,
+        message: outcome.message,
+      });
+    }),
+  );
 
   app.get('/api/push/vapid-public-key', (_req, res) => {
     res.json({
@@ -700,19 +1031,28 @@ async function createServer() {
     });
   });
 
-  app.get('/api/push/status', requireFirebaseAuth, (req: AuthedRequest, res: Response) => {
+  app.get('/api/push/status', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
     const uid = req.authUser!.uid;
+    const idToken = req.authToken!;
     const deviceId = typeof req.query.deviceId === 'string' ? req.query.deviceId.trim() : '';
-    const devices = userPushDevices.get(uid);
+    let devices = userPushDevices.get(uid);
+    let hydratedFromFirestore = false;
+    if (!devices || devices.size === 0 || (deviceId && !devices.has(deviceId))) {
+      hydratedFromFirestore = await hydrateOwnPushSubscriptionsFromFirestore(uid, idToken);
+      devices = userPushDevices.get(uid);
+    }
+    res.setHeader('Cache-Control', 'no-store');
     res.json({
       registeredDevices: devices ? devices.size : 0,
       hasCurrentDevice: Boolean(deviceId && devices?.has(deviceId)),
       persistentVapid: hasEnvVapid,
+      hydratedFromFirestore,
     });
-  });
+  }));
 
-  app.post('/api/push/subscribe', requireFirebaseAuth, (req: AuthedRequest, res: Response) => {
+  app.post('/api/push/subscribe', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
     const uid = req.authUser!.uid;
+    const idToken = req.authToken!;
     const body = req.body as {
       deviceId?: unknown;
       subscription?: {
@@ -750,12 +1090,21 @@ async function createServer() {
 
     const ua = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '';
     const deviceCount = registerDeviceSubscription(uid, body.deviceId, cleanSubscription, ua);
+    const persisted = await persistPushSubscriptionToFirestore(
+      uid,
+      body.deviceId,
+      cleanSubscription,
+      ua,
+      idToken,
+    );
 
-    res.json({ ok: true, registeredDevices: deviceCount });
-  });
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, registeredDevices: deviceCount, persisted });
+  }));
 
-  app.post('/api/push/unsubscribe', requireFirebaseAuth, (req: AuthedRequest, res: Response) => {
+  app.post('/api/push/unsubscribe', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
     const uid = req.authUser!.uid;
+    const idToken = req.authToken!;
     const body = req.body as { deviceId?: unknown };
     if (typeof body?.deviceId !== 'string' || !VALID_DEVICE_ID_RE.test(body.deviceId)) {
       res.status(400).json({ error: 'Invalid deviceId.' });
@@ -763,8 +1112,10 @@ async function createServer() {
     }
     const devices = userPushDevices.get(uid);
     devices?.delete(body.deviceId);
-    res.json({ ok: true, registeredDevices: devices ? devices.size : 0 });
-  });
+    const deleted = await deletePushSubscriptionFromFirestore(uid, body.deviceId, idToken);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, registeredDevices: devices ? devices.size : 0, persistedDelete: deleted });
+  }));
 
   app.post('/api/push/send', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
     const senderUid = req.authUser!.uid;
@@ -864,7 +1215,12 @@ async function createServer() {
 
   app.post('/api/push/test', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
     const uid = req.authUser!.uid;
-    const devices = userPushDevices.get(uid);
+    const idToken = req.authToken!;
+    let devices = userPushDevices.get(uid);
+    if (!devices || devices.size === 0) {
+      await hydrateOwnPushSubscriptionsFromFirestore(uid, idToken);
+      devices = userPushDevices.get(uid);
+    }
     if (!devices || devices.size === 0) {
       res.status(404).json({
         error: 'No mobile push device registered yet. Tap Enable Alerts first.',
@@ -894,80 +1250,19 @@ async function createServer() {
   }));
 
   // -------------------------------------------------------------------------
-  // Private Authenticated Media Endpoints (Voice, Photos, Videos, Files)
+  // Private Media Endpoints
+  // Persistent uploads now use Firebase Storage directly (works on GitHub Pages
+  // under /zapp/ and survives restarts). GET/DELETE remain available strictly
+  // as legacy read/cleanup compatibility for pre-Step-3 local-disk files.
   // -------------------------------------------------------------------------
   app.post(
     '/api/media/upload',
     requireFirebaseAuth,
-    express.raw({ type: '*/*', limit: '26mb' }),
-    wrapAsync(async (req: AuthedRequest, res: Response) => {
-      const uid = req.authUser!.uid;
-      const idToken = req.authToken!;
-      if (!checkMediaRateLimit(uid)) {
-        res.status(429).json({ error: 'Upload rate limit exceeded. Please wait a moment.' });
-        return;
-      }
-
-      const rawScopeType = String(req.headers['x-zapp-scope-type'] || '').trim();
-      const scopeType = rawScopeType === 'chat' || rawScopeType === 'room' ? rawScopeType : null;
-      const scopeId = String(req.headers['x-zapp-scope-id'] || '').trim();
-      if (!scopeType || !VALID_ID_RE.test(scopeId)) {
-        res.status(400).json({ error: 'Invalid chat or room target.' });
-        return;
-      }
-
-      const fileName = sanitizeMediaFileName(req.headers['x-zapp-filename']);
-      const mimeType = normalizeSafeMime(req.headers['x-zapp-mime'] || req.headers['content-type']);
-      if (isDisallowedMediaFile(fileName, mimeType)) {
-        res.status(400).json({ error: 'This file type is blocked for security reasons.' });
-        return;
-      }
-
-      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-      if (buffer.length === 0 || buffer.length > MAX_MEDIA_BYTES) {
-        res.status(400).json({ error: 'File must be between 1 byte and 25 MB.' });
-        return;
-      }
-
-      const isMember = await verifyScopeMembership(uid, idToken, scopeType, scopeId);
-      if (!isMember) {
-        res.status(403).json({ error: 'You do not have permission to upload media to this chat.' });
-        return;
-      }
-
-      const mediaId = `zm_${Date.now().toString(36)}_${crypto.randomBytes(8).toString('hex')}`;
-      const binPath = resolveConfinedMediaPath(mediaId, '.bin');
-      const metaPath = resolveConfinedMediaPath(mediaId, '.json');
-      if (!binPath || !metaPath) {
-        res.status(500).json({ error: 'Could not allocate secure storage path.' });
-        return;
-      }
-
-      const meta: PrivateMediaMeta = {
-        mediaId,
-        ownerUid: uid,
-        scopeType,
-        scopeId,
-        fileName,
-        mimeType,
-        size: buffer.length,
-        createdAtMs: Date.now(),
-      };
-
-      try {
-        await fs.promises.writeFile(binPath, buffer, { mode: 0o600 });
-        await fs.promises.writeFile(metaPath, JSON.stringify(meta), { mode: 0o600 });
-        res.status(201).json({
-          ok: true,
-          mediaId,
-          fileName,
-          mimeType,
-          size: buffer.length,
-        });
-      } catch {
-        res.status(500).json({ error: 'Failed to save private media file.' });
-      }
-    }),
+    (_req: AuthedRequest, res: Response) => {
+      res.status(410).json({
+        error: 'Temporary local disk media uploads are retired. Use Firebase Storage.',
+      });
+    },
   );
 
   app.get('/api/media/:mediaId', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
@@ -1095,6 +1390,512 @@ async function createServer() {
       res.json({ ok: true, deleted: true });
     }),
   );
+
+  // -------------------------------------------------------------------------
+  // VR Feature Flags Governance & Server-Side Access Gating (Step 7)
+  // Both VR Reality Call and VR Workspace remain LOCKED & OFF by default.
+  // -------------------------------------------------------------------------
+  type FirestoreRestValue =
+    | { nullValue: null }
+    | { booleanValue: boolean }
+    | { integerValue: string }
+    | { doubleValue: number }
+    | { stringValue: string }
+    | { timestampValue: string }
+    | { arrayValue: { values?: FirestoreRestValue[] } }
+    | { mapValue: { fields?: Record<string, FirestoreRestValue> } };
+
+  const decodeFirestoreValue = (val: FirestoreRestValue | undefined): unknown => {
+    if (!val) return undefined;
+    if ('nullValue' in val) return null;
+    if ('booleanValue' in val) return val.booleanValue;
+    if ('integerValue' in val) return Number(val.integerValue);
+    if ('doubleValue' in val) return val.doubleValue;
+    if ('stringValue' in val) return val.stringValue;
+    if ('timestampValue' in val) return val.timestampValue;
+    if ('arrayValue' in val) {
+      return (val.arrayValue.values || []).map((item) => decodeFirestoreValue(item));
+    }
+    if ('mapValue' in val) {
+      const out: Record<string, unknown> = {};
+      const entries = Object.entries(val.mapValue.fields || {});
+      for (const [k, v] of entries) {
+        out[k] = decodeFirestoreValue(v);
+      }
+      return out;
+    }
+    return undefined;
+  };
+
+  const encodeFirestoreValue = (val: unknown): FirestoreRestValue => {
+    if (val === null || val === undefined) return { nullValue: null };
+    if (typeof val === 'boolean') return { booleanValue: val };
+    if (typeof val === 'number') {
+      if (Number.isInteger(val)) return { integerValue: String(val) };
+      return { doubleValue: val };
+    }
+    if (typeof val === 'string') return { stringValue: val };
+    if (Array.isArray(val)) {
+      return { arrayValue: { values: val.map((item) => encodeFirestoreValue(item)) } };
+    }
+    if (typeof val === 'object') {
+      const fields: Record<string, FirestoreRestValue> = {};
+      for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+        if (v !== undefined) fields[k] = encodeFirestoreValue(v);
+      }
+      return { mapValue: { fields } };
+    }
+    return { stringValue: String(val) };
+  };
+
+  const firestoreDocBase = (): string =>
+    `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+      FIREBASE_PROJECT_ID,
+    )}/databases/${encodeURIComponent(FIRESTORE_DATABASE_ID || '(default)')}/documents`;
+
+  const firestoreDocName = (docPath: string): string =>
+    `projects/${FIREBASE_PROJECT_ID}/databases/${FIRESTORE_DATABASE_ID || '(default)'}/documents/${docPath}`;
+
+  const readFirestoreDocAsCaller = async (
+    docPath: string,
+    idToken: string,
+  ): Promise<{ ok: true; exists: boolean; data: Record<string, unknown> | null } | { ok: false; status: number }> => {
+    if (!FIREBASE_PROJECT_ID || !idToken) {
+      return { ok: false, status: 503 };
+    }
+    const url = `${firestoreDocBase()}/${docPath.split('/').map(encodeURIComponent).join('/')}`;
+    try {
+      const resp = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Cache-Control': 'no-cache',
+        },
+        cache: 'no-store',
+      });
+      if (resp.status === 404) {
+        return { ok: true, exists: false, data: null };
+      }
+      if (!resp.ok) {
+        return { ok: false, status: resp.status };
+      }
+      const json = (await resp.json()) as { fields?: Record<string, FirestoreRestValue> };
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(json.fields || {})) {
+        out[k] = decodeFirestoreValue(v);
+      }
+      return { ok: true, exists: true, data: out };
+    } catch {
+      return { ok: false, status: 503 };
+    }
+  };
+
+  const normalizeRealityConfigFromDoc = (raw: Record<string, unknown> | null): VrRealityPolicy => {
+    if (!raw) return { ...DEFAULT_VR_REALITY_POLICY };
+    return {
+      ...DEFAULT_VR_REALITY_POLICY,
+      enabled: raw.enabled === true,
+      showComingSoonPreview: raw.showComingSoonPreview === true,
+      freeAccessEnabled: raw.freeAccessEnabled === true,
+      trialEnabled: raw.trialEnabled === true,
+      rewardAccessEnabled:
+        raw.rewardAccessEnabled === undefined
+          ? DEFAULT_VR_REALITY_POLICY.rewardAccessEnabled
+          : raw.rewardAccessEnabled === true,
+      eligibilityMode:
+        typeof raw.eligibilityMode === 'string' &&
+        ['none', 'admins_only', 'allowlist', 'trial_or_paid', 'all_users'].includes(raw.eligibilityMode)
+          ? (raw.eligibilityMode as VrRealityPolicy['eligibilityMode'])
+          : DEFAULT_VR_REALITY_POLICY.eligibilityMode,
+      allowedUids: Array.isArray(raw.allowedUids)
+        ? raw.allowedUids.filter((u): u is string => typeof u === 'string').slice(0, 200)
+        : [],
+      trialDurationDays:
+        typeof raw.trialDurationDays === 'number' && Number.isFinite(raw.trialDurationDays)
+          ? raw.trialDurationDays
+          : DEFAULT_VR_REALITY_POLICY.trialDurationDays,
+      invitePointsForTrial:
+        typeof raw.invitePointsForTrial === 'number' && Number.isFinite(raw.invitePointsForTrial)
+          ? raw.invitePointsForTrial
+          : DEFAULT_VR_REALITY_POLICY.invitePointsForTrial,
+      zappPointsForTrial:
+        typeof raw.zappPointsForTrial === 'number' && Number.isFinite(raw.zappPointsForTrial)
+          ? raw.zappPointsForTrial
+          : DEFAULT_VR_REALITY_POLICY.zappPointsForTrial,
+      enabledTiers: Array.isArray(raw.enabledTiers)
+        ? (raw.enabledTiers.filter((t) => typeof t === 'string') as VrRealityPolicy['enabledTiers'])
+        : DEFAULT_VR_REALITY_POLICY.enabledTiers,
+      availableEnvironments: Array.isArray(raw.availableEnvironments)
+        ? raw.availableEnvironments.filter((e): e is string => typeof e === 'string')
+        : DEFAULT_VR_REALITY_POLICY.availableEnvironments,
+      packages: Array.isArray(raw.packages)
+        ? (raw.packages as VrRealityPolicy['packages'])
+        : DEFAULT_VR_REALITY_POLICY.packages,
+      paymentProviderReady: raw.paymentProviderReady === true,
+      updatedByUid: typeof raw.updatedByUid === 'string' ? raw.updatedByUid : '',
+    };
+  };
+
+  const normalizeWorkspaceConfigFromDoc = (raw: Record<string, unknown> | null): VrWorkspacePolicy => {
+    if (!raw) return { ...DEFAULT_VR_WORKSPACE_POLICY };
+    return {
+      ...DEFAULT_VR_WORKSPACE_POLICY,
+      enabled: raw.enabled === true,
+      showComingSoonPreview: raw.showComingSoonPreview === true,
+      freeAccessEnabled: raw.freeAccessEnabled === true,
+      trialEnabled: raw.trialEnabled === true,
+      rewardAccessEnabled: raw.rewardAccessEnabled === true,
+      eligibilityMode:
+        typeof raw.eligibilityMode === 'string' &&
+        ['none', 'admins_only', 'allowlist', 'trial_or_paid', 'all_users'].includes(raw.eligibilityMode)
+          ? (raw.eligibilityMode as VrWorkspacePolicy['eligibilityMode'])
+          : DEFAULT_VR_WORKSPACE_POLICY.eligibilityMode,
+      allowedUids: Array.isArray(raw.allowedUids)
+        ? raw.allowedUids.filter((u): u is string => typeof u === 'string').slice(0, 200)
+        : [],
+      trialDurationDays:
+        typeof raw.trialDurationDays === 'number' && Number.isFinite(raw.trialDurationDays)
+          ? raw.trialDurationDays
+          : DEFAULT_VR_WORKSPACE_POLICY.trialDurationDays,
+      invitePointsForWorkspace:
+        typeof raw.invitePointsForWorkspace === 'number' && Number.isFinite(raw.invitePointsForWorkspace)
+          ? raw.invitePointsForWorkspace
+          : DEFAULT_VR_WORKSPACE_POLICY.invitePointsForWorkspace,
+      zappPointsForWorkspace:
+        typeof raw.zappPointsForWorkspace === 'number' && Number.isFinite(raw.zappPointsForWorkspace)
+          ? raw.zappPointsForWorkspace
+          : DEFAULT_VR_WORKSPACE_POLICY.zappPointsForWorkspace,
+      screenSharingEnabled: raw.screenSharingEnabled === true,
+      spatialAudioEnabled: raw.spatialAudioEnabled === true,
+      webXrRequired: raw.webXrRequired !== false,
+      maxParticipants:
+        typeof raw.maxParticipants === 'number' && Number.isFinite(raw.maxParticipants)
+          ? raw.maxParticipants
+          : DEFAULT_VR_WORKSPACE_POLICY.maxParticipants,
+      enabledTiers: Array.isArray(raw.enabledTiers)
+        ? (raw.enabledTiers.filter((t) => typeof t === 'string') as VrWorkspacePolicy['enabledTiers'])
+        : DEFAULT_VR_WORKSPACE_POLICY.enabledTiers,
+      availableEnvironments: Array.isArray(raw.availableEnvironments)
+        ? raw.availableEnvironments.filter((e): e is string => typeof e === 'string')
+        : DEFAULT_VR_WORKSPACE_POLICY.availableEnvironments,
+      packages: Array.isArray(raw.packages)
+        ? (raw.packages as VrWorkspacePolicy['packages'])
+        : DEFAULT_VR_WORKSPACE_POLICY.packages,
+      paymentProviderReady: raw.paymentProviderReady === true,
+      updatedByUid: typeof raw.updatedByUid === 'string' ? raw.updatedByUid : '',
+    };
+  };
+
+  const toUserAccessSnapshot = (uid: string, raw: Record<string, unknown> | null): VrUserAccessSnapshot | null => {
+    if (!raw) return null;
+    const trialStatus =
+      raw.trialStatus === 'active' || raw.trialStatus === 'used' ? raw.trialStatus : 'eligible';
+    const tier =
+      raw.tier === 'vr_lite' || raw.tier === 'vr_plus' || raw.tier === 'vr_ultimate'
+        ? raw.tier
+        : 'none';
+    return {
+      uid,
+      trialStatus,
+      activePackageId: typeof raw.activePackageId === 'string' ? raw.activePackageId : '',
+      tier,
+      expiresAtMs: typeof raw.expiresAtMs === 'number' && Number.isFinite(raw.expiresAtMs) ? raw.expiresAtMs : 0,
+    };
+  };
+
+  app.get('/api/vr/status', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = req.authUser!;
+    const idToken = req.authToken!;
+    const [isAdmin, realityRes, workspaceRes, accessRes] = await Promise.all([
+      verifyIsSuperAdmin(user, idToken),
+      readFirestoreDocAsCaller('appConfig/vrRealityCall', idToken),
+      readFirestoreDocAsCaller('appConfig/vrWorkspace', idToken),
+      readFirestoreDocAsCaller(`vrAccess/${user.uid}`, idToken),
+    ]);
+
+    const realityConfig = realityRes.ok ? normalizeRealityConfigFromDoc(realityRes.data) : { ...DEFAULT_VR_REALITY_POLICY };
+    const workspaceConfig = workspaceRes.ok ? normalizeWorkspaceConfigFromDoc(workspaceRes.data) : { ...DEFAULT_VR_WORKSPACE_POLICY };
+    const userAccess = accessRes.ok ? toUserAccessSnapshot(user.uid, accessRes.data) : null;
+
+    const realityDecision = evaluateVrFeatureAccess({
+      feature: 'vrRealityCall',
+      config: realityConfig,
+      uid: user.uid,
+      isAdmin,
+      userAccess,
+    });
+    const workspaceDecision = evaluateVrFeatureAccess({
+      feature: 'vrWorkspace',
+      config: workspaceConfig,
+      uid: user.uid,
+      isAdmin,
+      userAccess,
+    });
+
+    // Never leak allowedUids lists to ordinary users
+    res.json({
+      vrRealityCall: {
+        enabled: realityConfig.enabled,
+        showComingSoonPreview: realityConfig.showComingSoonPreview,
+        trialEnabled: realityConfig.trialEnabled,
+        rewardAccessEnabled: realityConfig.rewardAccessEnabled,
+        paymentProviderReady: realityConfig.paymentProviderReady,
+        access: realityDecision,
+      },
+      vrWorkspace: {
+        enabled: workspaceConfig.enabled,
+        showComingSoonPreview: workspaceConfig.showComingSoonPreview,
+        trialEnabled: workspaceConfig.trialEnabled,
+        rewardAccessEnabled: workspaceConfig.rewardAccessEnabled,
+        paymentProviderReady: workspaceConfig.paymentProviderReady,
+        screenSharingEnabled: workspaceConfig.screenSharingEnabled,
+        spatialAudioEnabled: workspaceConfig.spatialAudioEnabled,
+        webXrRequired: workspaceConfig.webXrRequired,
+        maxParticipants: workspaceConfig.maxParticipants,
+        access: workspaceDecision,
+      },
+      compatibility: VR_FUTURE_COMPATIBILITY_SPEC,
+    });
+  }));
+
+  app.post('/api/vr/session/authorize', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = req.authUser!;
+    const idToken = req.authToken!;
+    const featureRaw = (req.body as { feature?: unknown } | undefined)?.feature;
+    if (featureRaw !== 'vrRealityCall' && featureRaw !== 'vrWorkspace') {
+      res.status(400).json({ allowed: false, code: 'invalid_feature', reason: 'Invalid VR feature requested.' });
+      return;
+    }
+    const feature: VrFeatureKey = featureRaw;
+
+    const [isAdmin, cfgRes, accessRes] = await Promise.all([
+      verifyIsSuperAdmin(user, idToken),
+      readFirestoreDocAsCaller(`appConfig/${feature}`, idToken),
+      readFirestoreDocAsCaller(`vrAccess/${user.uid}`, idToken),
+    ]);
+
+    if (!cfgRes.ok) {
+      res.status(403).json({
+        allowed: false,
+        code: 'feature_disabled',
+        reason: 'VR policy could not be verified; access denied by fail-closed policy.',
+      });
+      return;
+    }
+
+    const config =
+      feature === 'vrRealityCall'
+        ? normalizeRealityConfigFromDoc(cfgRes.data)
+        : normalizeWorkspaceConfigFromDoc(cfgRes.data);
+    const userAccess = accessRes.ok ? toUserAccessSnapshot(user.uid, accessRes.data) : null;
+
+    const decision = evaluateVrFeatureAccess({
+      feature,
+      config,
+      uid: user.uid,
+      isAdmin,
+      userAccess,
+    });
+
+    if (!decision.allowed) {
+      res.status(403).json({ ...decision, sessionCreated: false });
+      return;
+    }
+
+    // Honest architecture boundary: never create fake VR sessions or charge users
+    res.json({
+      allowed: true,
+      code: decision.code,
+      reason: `${decision.reason} Live VR session streaming is not yet launched in this build.`,
+      mode: 'architecture_only_not_launched',
+      sessionCreated: false,
+    });
+  }));
+
+  app.post('/api/vr/rewards/validate', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = req.authUser!;
+    const idToken = req.authToken!;
+    const rewardIdRaw = (req.body as { rewardId?: unknown } | undefined)?.rewardId;
+    const rewardId = typeof rewardIdRaw === 'string' ? rewardIdRaw.trim() : '';
+    if (!/^[a-zA-Z0-9_-]{2,128}$/.test(rewardId)) {
+      res.status(400).json({ allowed: false, reason: 'Invalid reward identifier.' });
+      return;
+    }
+
+    const [rewardRes, cfgRes, accessRes] = await Promise.all([
+      readFirestoreDocAsCaller(`rewardCatalog/${rewardId}`, idToken),
+      readFirestoreDocAsCaller('appConfig/vrRealityCall', idToken),
+      readFirestoreDocAsCaller(`vrAccess/${user.uid}`, idToken),
+    ]);
+
+    if (!rewardRes.ok || !rewardRes.exists || !rewardRes.data) {
+      res.status(404).json({ allowed: false, reason: 'Reward catalog item not found.' });
+      return;
+    }
+    if (rewardRes.data.active !== true) {
+      res.status(403).json({ allowed: false, reason: 'This reward is currently inactive.' });
+      return;
+    }
+
+    const realityConfig = cfgRes.ok
+      ? normalizeRealityConfigFromDoc(cfgRes.data)
+      : { ...DEFAULT_VR_REALITY_POLICY };
+    const userAccess = accessRes.ok ? toUserAccessSnapshot(user.uid, accessRes.data) : null;
+
+    const policyCheck = evaluateVrRewardRedemptionPolicy({
+      rewardCategory: typeof rewardRes.data.category === 'string' ? rewardRes.data.category : '',
+      requiresVrEnabled: rewardRes.data.requiresVrEnabled === true,
+      realityConfig,
+      userAccess,
+    });
+
+    if (!policyCheck.allowed) {
+      res.status(403).json(policyCheck);
+      return;
+    }
+
+    res.json({
+      allowed: true,
+      rewardId,
+      category: rewardRes.data.category,
+      costPoints: typeof rewardRes.data.costPoints === 'number' ? rewardRes.data.costPoints : 0,
+      costInvitePoints: typeof rewardRes.data.costInvitePoints === 'number' ? rewardRes.data.costInvitePoints : 0,
+    });
+  }));
+
+  app.get('/api/admin/vr/config', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = req.authUser!;
+    const idToken = req.authToken!;
+    const isAdmin = await verifyIsSuperAdmin(user, idToken);
+    if (!isAdmin) {
+      res.status(403).json({ error: 'Super Admin authorization required.' });
+      return;
+    }
+
+    const [realityRes, workspaceRes] = await Promise.all([
+      readFirestoreDocAsCaller('appConfig/vrRealityCall', idToken),
+      readFirestoreDocAsCaller('appConfig/vrWorkspace', idToken),
+    ]);
+
+    res.json({
+      vrRealityCall: realityRes.ok ? normalizeRealityConfigFromDoc(realityRes.data) : { ...DEFAULT_VR_REALITY_POLICY },
+      vrWorkspace: workspaceRes.ok ? normalizeWorkspaceConfigFromDoc(workspaceRes.data) : { ...DEFAULT_VR_WORKSPACE_POLICY },
+      compatibility: VR_FUTURE_COMPATIBILITY_SPEC,
+    });
+  }));
+
+  app.put('/api/admin/vr/config/:feature', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = req.authUser!;
+    const idToken = req.authToken!;
+    const isAdmin = await verifyIsSuperAdmin(user, idToken);
+    if (!isAdmin) {
+      res.status(403).json({ error: 'Super Admin authorization required.' });
+      return;
+    }
+
+    const featureParam = String(req.params.feature || '');
+    if (featureParam !== 'vrRealityCall' && featureParam !== 'vrWorkspace') {
+      res.status(400).json({ error: 'Invalid VR feature flag identifier.' });
+      return;
+    }
+
+    const validated =
+      featureParam === 'vrRealityCall'
+        ? validateVrRealityConfigPatch(req.body, user.uid)
+        : validateVrWorkspaceConfigPatch(req.body, user.uid);
+
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+
+    if (!FIREBASE_PROJECT_ID) {
+      res.status(503).json({ error: 'Firebase project configuration is unavailable on the server.' });
+      return;
+    }
+
+    const configFields: Record<string, FirestoreRestValue> = {};
+    for (const [k, v] of Object.entries(validated.config as unknown as Record<string, unknown>)) {
+      if (v !== undefined) configFields[k] = encodeFirestoreValue(v);
+    }
+
+    const auditId = `vr_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+    const summary =
+      featureParam === 'vrRealityCall'
+        ? `Updated VR Reality Call flags (enabled=${validated.config.enabled}, trial=${validated.config.trialEnabled}, rewardAccess=${validated.config.rewardAccessEnabled}, mode=${validated.config.eligibilityMode})`
+        : `Updated VR Workspace flags (enabled=${validated.config.enabled}, trial=${validated.config.trialEnabled}, rewardAccess=${validated.config.rewardAccessEnabled}, mode=${validated.config.eligibilityMode})`;
+
+    const auditFields: Record<string, FirestoreRestValue> = {
+      adminUid: encodeFirestoreValue(user.uid),
+      adminEmail: encodeFirestoreValue((user.email || '').slice(0, 254)),
+      action: encodeFirestoreValue(featureParam === 'vrRealityCall' ? 'update_vr_config' : 'update_vr_workspace_config'),
+      targetType: encodeFirestoreValue('vr_config'),
+      targetId: encodeFirestoreValue(featureParam),
+      summary: encodeFirestoreValue(summary.slice(0, 300)),
+    };
+
+    const commitUrl = `${firestoreDocBase()}:commit`;
+    try {
+      const resp = await fetch(commitUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          writes: [
+            {
+              update: {
+                name: firestoreDocName(`appConfig/${featureParam}`),
+                fields: configFields,
+              },
+              updateTransforms: [
+                { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+              ],
+            },
+            {
+              update: {
+                name: firestoreDocName(`adminAuditLogs/${auditId}`),
+                fields: auditFields,
+              },
+              currentDocument: { exists: false },
+              updateTransforms: [
+                { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+              ],
+            },
+          ],
+        }),
+      });
+
+      if (!resp.ok) {
+        const status = resp.status === 403 ? 403 : resp.status === 400 ? 400 : 503;
+        const errText = await resp.text().catch(() => '');
+        recordServerError(`/api/admin/vr/config/${featureParam}`, status, errText.slice(0, 140) || 'Firestore commit rejected');
+        res.status(status).json({
+          error:
+            status === 403
+              ? 'Firestore Security Rules rejected this VR configuration update.'
+              : 'Failed to persist VR configuration to Firestore.',
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        feature: featureParam,
+        config: validated.config,
+        auditLogId: auditId,
+      });
+    } catch {
+      recordServerError(`/api/admin/vr/config/${featureParam}`, 503, 'Firestore REST unreachable');
+      res.status(503).json({ error: 'Unable to reach Firestore to save VR configuration.' });
+    }
+  }));
 
   // Clean JSON 404 for unknown API routes (never return index.html for /api/*)
   app.use('/api', (_req, res) => {

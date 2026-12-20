@@ -7,6 +7,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   where,
@@ -18,7 +19,11 @@ import { db, handleFirestoreError, OperationType } from '../core/firebase';
 import { PointWallet, ReferralRecord } from '../models/types';
 import { recordAdminAuditLog } from './adminAuthService';
 import { trackAnalyticsEvent } from './analyticsService';
-import { EMPTY_POINT_WALLET } from './pointsService';
+import {
+  applyReferralVerificationToWallet,
+  buildReferralApprovedTxId,
+  normalizeWallet,
+} from './walletLedger';
 
 const PENDING_REF_STORAGE_KEY = 'zapp_pending_ref_code_v1';
 
@@ -199,77 +204,120 @@ export async function fetchAllReferralsAdmin(): Promise<ReferralRecord[]> {
 }
 
 /**
- * Admin-only referral verification:
+ * Admin-only atomic referral verification using runTransaction:
  * Initial rule: 1 successful verified invitation = 1 Invite Point (redeemable for 1 eligible VR Trial).
- * Guards against duplicate point awards and self-referrals.
+ * Re-reads referral, code ownership, wallet, and idempotent transaction doc inside the transaction
+ * to prevent duplicate point awards, race conditions, and self-referrals.
  */
 export async function reviewReferralAdmin(params: {
   referral: ReferralRecord;
   decision: 'verified' | 'rejected' | 'flagged';
   fraudFlag?: string;
 }): Promise<void> {
-  if (params.referral.inviterUid === params.referral.inviteeUid) {
-    throw new Error('Self-referral cannot be approved.');
-  }
-  if (params.referral.invitePointAwarded && params.decision === 'verified') {
-    throw new Error('Invite Point was already awarded for this referral.');
-  }
+  const referralRef = doc(db, COLLECTIONS.REFERRALS, params.referral.id);
+  const txId = buildReferralApprovedTxId(params.referral.inviteeUid);
+  const txRef = doc(db, COLLECTIONS.POINT_TRANSACTIONS, txId);
 
-  const now = serverTimestamp();
-  const nextFlags = params.fraudFlag
-    ? Array.from(new Set([...(params.referral.fraudFlags || []), params.fraudFlag.slice(0, 40)])).slice(0, 8)
-    : params.referral.fraudFlags || [];
+  let awardedNow = false;
+  let refCode = params.referral.code;
+  let inviteeName = params.referral.inviteeName;
 
-  const batch = writeBatch(db);
-  const awardNow = params.decision === 'verified' && !params.referral.invitePointAwarded;
+  await runTransaction(db, async (tx) => {
+    const [refSnap, txSnap] = await Promise.all([tx.get(referralRef), tx.get(txRef)]);
+    if (!refSnap.exists()) {
+      throw new Error('Referral record was not found.');
+    }
+    const liveRef = {
+      id: refSnap.id,
+      ...(refSnap.data() as Omit<ReferralRecord, 'id'>),
+    };
+    refCode = liveRef.code;
+    inviteeName = liveRef.inviteeName;
 
-  batch.update(doc(db, COLLECTIONS.REFERRALS, params.referral.id), {
-    status: params.decision,
-    invitePointAwarded: params.referral.invitePointAwarded || awardNow,
-    fraudFlags: nextFlags,
-    updatedAt: now,
+    if (liveRef.inviterUid === liveRef.inviteeUid) {
+      throw new Error('Self-referral cannot be approved.');
+    }
+    if (liveRef.status !== 'pending' && liveRef.status !== 'flagged') {
+      throw new Error('This referral has already been finalized.');
+    }
+    if (liveRef.invitePointAwarded || txSnap.exists()) {
+      throw new Error('Invite Point was already awarded for this referral.');
+    }
+
+    const now = serverTimestamp();
+    const nextFlags = params.fraudFlag
+      ? Array.from(new Set([...(liveRef.fraudFlags || []), params.fraudFlag.slice(0, 40)])).slice(0, 8)
+      : liveRef.fraudFlags || [];
+
+    const awardNow = params.decision === 'verified';
+    if (awardNow) {
+      const codeRef = doc(db, COLLECTIONS.REFERRAL_CODES, liveRef.code);
+      const walletRef = doc(db, COLLECTIONS.POINT_WALLETS, liveRef.inviterUid);
+      const [codeSnap, walletSnap] = await Promise.all([tx.get(codeRef), tx.get(walletRef)]);
+
+      if (!codeSnap.exists() || String(codeSnap.data()?.uid || '') !== liveRef.inviterUid) {
+        throw new Error('Referral code ownership could not be verified.');
+      }
+
+      const curWallet = normalizeWallet(
+        liveRef.inviterUid,
+        walletSnap.exists() ? (walletSnap.data() as PointWallet) : null,
+      );
+      const nextWallet = applyReferralVerificationToWallet(curWallet);
+
+      if (walletSnap.exists()) {
+        tx.update(walletRef, {
+          totalEarned: nextWallet.totalEarned,
+          pendingPoints: nextWallet.pendingPoints,
+          approvedPoints: nextWallet.approvedPoints,
+          redeemedPoints: nextWallet.redeemedPoints,
+          invitePoints: nextWallet.invitePoints,
+          redeemedVrTrials: nextWallet.redeemedVrTrials,
+          updatedAt: now,
+        });
+      } else {
+        tx.set(walletRef, {
+          uid: liveRef.inviterUid,
+          totalEarned: nextWallet.totalEarned,
+          pendingPoints: nextWallet.pendingPoints,
+          approvedPoints: nextWallet.approvedPoints,
+          redeemedPoints: nextWallet.redeemedPoints,
+          invitePoints: nextWallet.invitePoints,
+          redeemedVrTrials: nextWallet.redeemedVrTrials,
+          updatedAt: now,
+        });
+      }
+
+      const inviterTxRef = doc(db, COLLECTIONS.POINT_TRANSACTIONS, buildReferralApprovedTxId(liveRef.inviteeUid));
+      tx.set(inviterTxRef, {
+        userUid: liveRef.inviterUid,
+        sourceType: 'referral_invite',
+        sourceId: liveRef.inviteeUid,
+        points: 0,
+        invitePointsDelta: 1,
+        status: 'approved',
+        title: `Verified invitation: ${liveRef.inviteeName}`.slice(0, 140),
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    tx.update(referralRef, {
+      status: params.decision,
+      invitePointAwarded: awardNow,
+      fraudFlags: nextFlags,
+      updatedAt: now,
+    });
+    awardedNow = awardNow;
   });
 
-  if (awardNow) {
-    const walletRef = doc(db, COLLECTIONS.POINT_WALLETS, params.referral.inviterUid);
-    const walletSnap = await getDoc(walletRef);
-    const cur: PointWallet = walletSnap.exists()
-      ? (walletSnap.data() as PointWallet)
-      : EMPTY_POINT_WALLET(params.referral.inviterUid);
-
-    batch.set(walletRef, {
-      uid: params.referral.inviterUid,
-      totalEarned: cur.totalEarned,
-      pendingPoints: cur.pendingPoints,
-      approvedPoints: cur.approvedPoints,
-      redeemedPoints: cur.redeemedPoints,
-      invitePoints: cur.invitePoints + 1,
-      redeemedVrTrials: cur.redeemedVrTrials,
-      updatedAt: now,
-    });
-
-    const txId = `tx_ref_${params.referral.inviteeUid}`;
-    batch.set(doc(db, COLLECTIONS.POINT_TRANSACTIONS, txId), {
-      userUid: params.referral.inviterUid,
-      sourceType: 'referral_invite',
-      sourceId: params.referral.inviteeUid,
-      points: 0,
-      invitePointsDelta: 1,
-      status: 'approved',
-      title: `Verified invitation: ${params.referral.inviteeName}`.slice(0, 140),
-      createdAt: now,
-      updatedAt: now,
-    });
-  }
-
-  await batch.commit();
-  if (awardNow) {
+  if (awardedNow) {
     void trackAnalyticsEvent('reward_earned', 'referral_invite');
   }
   await recordAdminAuditLog({
     action: `referral_${params.decision}`,
     targetType: 'referral',
     targetId: params.referral.id,
-    summary: `Marked referral ${params.referral.code} (${params.referral.inviteeName}) as ${params.decision}${awardNow ? ' (+1 Invite Point)' : ''}`,
+    summary: `Marked referral ${refCode} (${inviteeName}) as ${params.decision}${awardedNow ? ' (+1 Invite Point)' : ''}`,
   });
 }

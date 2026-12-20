@@ -23,7 +23,7 @@ export const GamingCategoryView: React.FC<{
   const playableCount = games.filter((g) => isGamePlayable(g)).length;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10 space-y-8 zapp-enter">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-8 zapp-enter">
       {/* Category Header */}
       <div className="space-y-4">
         <button

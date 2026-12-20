@@ -2,24 +2,34 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentData,
+  getDocs,
   limit,
   onSnapshot,
+  orderBy,
   query,
+  Query,
+  QueryDocumentSnapshot,
+  QuerySnapshot,
   serverTimestamp,
   setDoc,
+  startAfter,
+  updateDoc,
   where,
   Unsubscribe,
 } from 'firebase/firestore';
 import { CALL_LIMITS, COLLECTIONS } from '../core/constants';
-import { db, handleFirestoreError, OperationType } from '../core/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../core/firebase';
 import {
   AbuseReport,
   AbuseReportContext,
+  AbuseReportStatus,
   BlockedUserLink,
   CallPrivacyMode,
   CallPrivacySettings,
   ReportReason,
 } from '../models/types';
+import { recordAdminAuditLog } from './adminAuthService';
 
 export const DEFAULT_CALL_PRIVACY: CallPrivacySettings = {
   callPrivacy: 'friends',
@@ -321,6 +331,112 @@ export async function submitAbuseReport(params: {
     return reportId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export const ALLOWED_ABUSE_REPORT_STATUSES: ReadonlyArray<AbuseReportStatus> = [
+  'submitted',
+  'reviewing',
+  'resolved',
+  'dismissed',
+];
+
+export function validateAbuseReportAdminUpdate(params: {
+  reportId: string;
+  status: string;
+  resolutionNote?: string;
+}): { ok: true; status: AbuseReportStatus; resolutionNote: string } | { ok: false; error: string } {
+  const reportId = (params.reportId || '').trim();
+  if (!/^[a-zA-Z0-9_-]{4,128}$/.test(reportId)) {
+    return { ok: false, error: 'Invalid abuse report ID.' };
+  }
+  if (!ALLOWED_ABUSE_REPORT_STATUSES.includes(params.status as AbuseReportStatus)) {
+    return { ok: false, error: 'Invalid abuse report status.' };
+  }
+  const cleanNote = String(params.resolutionNote || '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .trim()
+    .slice(0, 500);
+  return {
+    ok: true,
+    status: params.status as AbuseReportStatus,
+    resolutionNote: cleanNote,
+  };
+}
+
+/**
+ * Paginated Super Admin loader for abuse & safety reports.
+ * Firestore rules restrict read/list of other users' reports strictly to isAdmin().
+ */
+export async function fetchAbuseReportsAdmin(maxPages = 10): Promise<AbuseReport[]> {
+  const path = COLLECTIONS.REPORTS;
+  const pageSize = 200;
+  const all: AbuseReport[] = [];
+  let cursor: QueryDocumentSnapshot | null = null;
+  try {
+    for (let page = 0; page < Math.max(1, Math.min(maxPages, 25)); page += 1) {
+      const q: Query<DocumentData> = cursor
+        ? query(
+            collection(db, COLLECTIONS.REPORTS),
+            orderBy('createdAt', 'desc'),
+            startAfter(cursor),
+            limit(pageSize),
+          )
+        : query(
+            collection(db, COLLECTIONS.REPORTS),
+            orderBy('createdAt', 'desc'),
+            limit(pageSize),
+          );
+      const snap: QuerySnapshot<DocumentData> = await getDocs(q);
+      for (const d of snap.docs) {
+        all.push({
+          id: d.id,
+          ...(d.data() as Omit<AbuseReport, 'id'>),
+        });
+      }
+      if (snap.docs.length < pageSize) break;
+      cursor = snap.docs[snap.docs.length - 1];
+    }
+    return all;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+/**
+ * Super Admin review update for an abuse report.
+ * Only modifies status, resolutionNote, reviewedByUid, and updatedAt — original
+ * reporter/reported/reason/details/createdAt fields remain strictly immutable.
+ */
+export async function updateAbuseReportAdmin(params: {
+  reportId: string;
+  status: AbuseReportStatus;
+  resolutionNote?: string;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Authentication required to review abuse reports.');
+  }
+  const check = validateAbuseReportAdminUpdate(params);
+  if (!check.ok) {
+    throw new Error(check.error);
+  }
+  const path = `${COLLECTIONS.REPORTS}/${params.reportId}`;
+  try {
+    await updateDoc(doc(db, COLLECTIONS.REPORTS, params.reportId), {
+      status: check.status,
+      resolutionNote: check.resolutionNote,
+      reviewedByUid: user.uid,
+      updatedAt: serverTimestamp(),
+    });
+    await recordAdminAuditLog({
+      action: 'review_abuse_report',
+      targetType: 'report',
+      targetId: params.reportId,
+      summary: `Updated abuse report ${params.reportId} to ${check.status}${check.resolutionNote ? ` (${check.resolutionNote.slice(0, 120)})` : ''}`,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

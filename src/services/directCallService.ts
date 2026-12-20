@@ -41,6 +41,12 @@ import {
 
 import { CALL_STALE_THRESHOLDS, getDirectCallActivityMs } from './callStateManager';
 import { loadCommSettings } from './commSettingsService';
+import {
+  acquireAudioStreamWithFallback,
+  acquireCallMedia,
+  acquireCameraStreamWithFallback,
+  classifyMediaError,
+} from './mediaPermissions';
 
 export function subscribeMyDirectCalls(
   myUid: string,
@@ -358,53 +364,29 @@ export class DirectCallController {
     let camGranted = this.startWithVideo;
 
     const comm = loadCommSettings();
-    const audioConstraints: MediaTrackConstraints = {
-      echoCancellation: comm.hdAudioProcessing,
-      noiseSuppression: comm.hdAudioProcessing,
-      autoGainControl: comm.hdAudioProcessing,
-    };
-    const videoConstraints: MediaTrackConstraints = comm.lowDataCallMode
-      ? {
-          facingMode: this.facingMode,
-          width: { ideal: 640, max: 960 },
-          height: { ideal: 360, max: 540 },
-          frameRate: { ideal: 20, max: 24 },
-        }
-      : {
-          facingMode: this.facingMode,
-          width: { ideal: 1280, max: 1920 },
-          height: { ideal: 720, max: 1080 },
-          frameRate: { ideal: 30, max: 30 },
-        };
+    const mediaResult = await acquireCallMedia({
+      wantVideo: this.startWithVideo,
+      facingMode: this.facingMode,
+      hdAudio: comm.hdAudioProcessing,
+      lowData: comm.lowDataCallMode,
+    });
 
-    try {
-      this.localStream = await navigator.mediaDevices.getUserMedia({
-        audio: audioConstraints,
-        video: this.startWithVideo ? videoConstraints : false,
-      });
+    this.localStream = mediaResult.stream;
+    micGranted = mediaResult.micGranted;
+    camGranted = mediaResult.camGranted;
+
+    if (this.localStream) {
       this.rawVideoTrack = this.localStream.getVideoTracks()[0] || null;
       this.localStream.getAudioTracks().forEach((t) => this.watchTrackRevocation(t, 'mic'));
       if (this.rawVideoTrack) {
         this.watchTrackRevocation(this.rawVideoTrack, 'cam');
       }
-    } catch {
-      if (this.startWithVideo) {
-        camGranted = false;
-        try {
-          this.localStream = await navigator.mediaDevices.getUserMedia({
-            audio: audioConstraints,
-            video: false,
-          });
-          this.localStream.getAudioTracks().forEach((t) => this.watchTrackRevocation(t, 'mic'));
-          this.callbacks.onError?.('Camera unavailable — continuing with voice audio.');
-        } catch {
-          micGranted = false;
-          this.callbacks.onError?.('Microphone permission denied. Enable mic access to talk.');
-        }
-      } else {
-        micGranted = false;
-        this.callbacks.onError?.('Microphone permission denied. Enable mic access to talk.');
-      }
+    } else {
+      this.rawVideoTrack = null;
+    }
+
+    if (mediaResult.error) {
+      this.callbacks.onError?.(mediaResult.error.message);
     }
 
     this.callbacks.onLocalStream?.(this.localStream);
@@ -673,11 +655,74 @@ export class DirectCallController {
     }
   }
 
-  setMuted(muted: boolean): void {
-    if (this.localStream) {
-      this.localStream.getAudioTracks().forEach((t) => {
-        t.enabled = !muted;
+  async setMuted(muted: boolean): Promise<boolean> {
+    if (muted) {
+      if (this.localStream) {
+        this.localStream.getAudioTracks().forEach((t) => {
+          t.enabled = false;
+        });
+      }
+      return true;
+    }
+
+    const liveAudioTracks = this.localStream
+      ? this.localStream.getAudioTracks().filter((t) => t.readyState === 'live')
+      : [];
+    if (liveAudioTracks.length > 0) {
+      liveAudioTracks.forEach((t) => {
+        t.enabled = true;
       });
+      return false;
+    }
+
+    // No live mic track (initially denied, revoked, or ended mid-call) — re-acquire safely
+    try {
+      const comm = loadCommSettings();
+      const audioStream = await acquireAudioStreamWithFallback(comm.hdAudioProcessing);
+      const newTrack = audioStream.getAudioTracks()[0];
+      if (!newTrack) {
+        this.callbacks.onError?.('No usable microphone was found on this device.');
+        return true;
+      }
+
+      if (!this.localStream) {
+        this.localStream = new MediaStream();
+      }
+      this.localStream.getAudioTracks().forEach((t) => {
+        this.localStream?.removeTrack(t);
+        t.stop();
+      });
+      this.watchTrackRevocation(newTrack, 'mic');
+      this.localStream.addTrack(newTrack);
+
+      if (this.pc) {
+        const audioTransceiver = this.pc.getTransceivers?.().find(
+          (t) => t.sender?.track?.kind === 'audio' || t.receiver?.track?.kind === 'audio',
+        );
+        if (audioTransceiver) {
+          await audioTransceiver.sender.replaceTrack(newTrack);
+          if (audioTransceiver.direction === 'recvonly' || audioTransceiver.direction === 'inactive') {
+            audioTransceiver.direction = 'sendrecv';
+            await this.createAndSendOffer();
+          }
+        } else {
+          const audioSender = findRtcSenderByKind(this.pc, 'audio');
+          if (audioSender) {
+            await audioSender.replaceTrack(newTrack);
+          } else {
+            this.pc.addTrack(newTrack, this.localStream);
+            await this.createAndSendOffer();
+          }
+        }
+      }
+
+      this.callbacks.onError?.('');
+      this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
+      return false;
+    } catch (err) {
+      const classified = classifyMediaError(err, 'microphone');
+      this.callbacks.onError?.(classified.message);
+      return true;
     }
   }
 
@@ -721,16 +766,15 @@ export class DirectCallController {
 
     try {
       const lowData = loadCommSettings().lowDataCallMode;
-      const camStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: this.facingMode,
-          width: lowData ? { ideal: 640, max: 960 } : { ideal: 1280, max: 1920 },
-          height: lowData ? { ideal: 360, max: 540 } : { ideal: 720, max: 1080 },
-          frameRate: lowData ? { ideal: 20, max: 24 } : { ideal: 30, max: 30 },
-        },
+      const camStream = await acquireCameraStreamWithFallback({
+        facingMode: this.facingMode,
+        lowData,
       });
       const newTrack = camStream.getVideoTracks()[0];
-      if (!newTrack) return false;
+      if (!newTrack) {
+        this.callbacks.onError?.('No usable camera was found on this device.');
+        return false;
+      }
       this.watchTrackRevocation(newTrack, 'cam');
 
       if (existingVideo && existingVideo !== this.rawVideoTrack) {
@@ -745,19 +789,32 @@ export class DirectCallController {
       this.localStream.addTrack(newTrack);
 
       if (this.pc) {
-        const videoSender = findRtcSenderByKind(this.pc, 'video');
-        if (videoSender) {
-          await videoSender.replaceTrack(newTrack);
+        const videoTransceiver = this.pc.getTransceivers?.().find(
+          (t) => t.sender?.track?.kind === 'video' || t.receiver?.track?.kind === 'video',
+        );
+        if (videoTransceiver) {
+          await videoTransceiver.sender.replaceTrack(newTrack);
+          if (videoTransceiver.direction === 'recvonly' || videoTransceiver.direction === 'inactive') {
+            videoTransceiver.direction = 'sendrecv';
+            await this.createAndSendOffer();
+          }
         } else {
-          this.pc.addTrack(newTrack, this.localStream);
-          await this.createAndSendOffer();
+          const videoSender = findRtcSenderByKind(this.pc, 'video');
+          if (videoSender) {
+            await videoSender.replaceTrack(newTrack);
+          } else {
+            this.pc.addTrack(newTrack, this.localStream);
+            await this.createAndSendOffer();
+          }
         }
       }
+      this.callbacks.onError?.('');
       this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
       this.callbacks.onRawVideoTrackChange?.(newTrack);
       return true;
-    } catch {
-      this.callbacks.onError?.('Could not access camera — check browser permissions.');
+    } catch (err) {
+      const classified = classifyMediaError(err, 'camera');
+      this.callbacks.onError?.(classified.message);
       return false;
     }
   }
@@ -793,52 +850,116 @@ export class DirectCallController {
   }
 
   async switchCamera(): Promise<'user' | 'environment'> {
-    this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
-    if (!this.localStream) return this.facingMode;
+    const prevFacing = this.facingMode;
+    const targetFacing: 'user' | 'environment' = prevFacing === 'user' ? 'environment' : 'user';
+    if (!this.localStream) {
+      this.facingMode = targetFacing;
+      return this.facingMode;
+    }
 
-    this.callbacks.onRawVideoTrackChange?.(null);
-    const oldVideo = this.localStream.getVideoTracks()[0];
-    if (oldVideo && oldVideo !== this.rawVideoTrack) {
-      this.localStream.removeTrack(oldVideo);
-    }
-    if (this.rawVideoTrack) {
-      this.rawVideoTrack.stop();
-      this.localStream.removeTrack(this.rawVideoTrack);
+    const lowData = loadCommSettings().lowDataCallMode;
+    const oldRawTrack = this.rawVideoTrack;
+    const oldVisibleTrack = this.localStream.getVideoTracks()[0] || null;
+    let releasedOldTrack = false;
+    let nextStream: MediaStream | null = null;
+
+    const releaseOldTrack = () => {
+      if (releasedOldTrack) return;
+      releasedOldTrack = true;
+      this.callbacks.onRawVideoTrackChange?.(null);
+      if (oldVisibleTrack && oldVisibleTrack !== oldRawTrack) {
+        this.localStream?.removeTrack(oldVisibleTrack);
+      }
+      if (oldRawTrack) {
+        oldRawTrack.stop();
+        this.localStream?.removeTrack(oldRawTrack);
+      }
       this.rawVideoTrack = null;
-    }
+    };
 
     try {
-      const lowData = loadCommSettings().lowDataCallMode;
-      const nextStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: this.facingMode,
-          width: lowData ? { ideal: 640, max: 960 } : { ideal: 1280, max: 1920 },
-          height: lowData ? { ideal: 360, max: 540 } : { ideal: 720, max: 1080 },
-          frameRate: lowData ? { ideal: 20, max: 24 } : { ideal: 30, max: 30 },
-        },
-      });
-      const nextTrack = nextStream.getVideoTracks()[0];
-      if (nextTrack) {
-        this.watchTrackRevocation(nextTrack, 'cam');
-        this.rawVideoTrack = nextTrack;
-        this.localStream.addTrack(nextTrack);
-        if (this.pc) {
-          const sender = findRtcSenderByKind(this.pc, 'video');
-          if (sender) {
-            await sender.replaceTrack(nextTrack);
-          } else {
-            this.pc.addTrack(nextTrack, this.localStream);
-            await this.createAndSendOffer();
-          }
+      // First attempt acquiring the target camera before dropping the active one (no black flicker)
+      try {
+        nextStream = await acquireCameraStreamWithFallback({
+          facingMode: targetFacing,
+          lowData,
+          skipGenericFallback: true,
+        });
+      } catch (firstErr) {
+        const firstClass = classifyMediaError(firstErr, 'camera');
+        // Many Android WebViews only allow one active hardware camera at a time
+        if (firstClass.isBusy || firstClass.code === 'unknown') {
+          releaseOldTrack();
+          await new Promise((r) => setTimeout(r, 120));
+          nextStream = await acquireCameraStreamWithFallback({
+            facingMode: targetFacing,
+            lowData,
+            skipGenericFallback: true,
+          });
+        } else {
+          throw firstErr;
         }
-        this.callbacks.onRawVideoTrackChange?.(nextTrack);
       }
+
+      const nextTrack = nextStream.getVideoTracks()[0];
+      if (!nextTrack) {
+        throw new Error('Target camera returned no video track.');
+      }
+
+      releaseOldTrack();
+      this.facingMode = targetFacing;
+      this.watchTrackRevocation(nextTrack, 'cam');
+      this.rawVideoTrack = nextTrack;
+      this.localStream.addTrack(nextTrack);
+
+      if (this.pc) {
+        const sender = findRtcSenderByKind(this.pc, 'video');
+        if (sender) {
+          await sender.replaceTrack(nextTrack);
+        } else {
+          this.pc.addTrack(nextTrack, this.localStream);
+          await this.createAndSendOffer();
+        }
+      }
+      this.callbacks.onRawVideoTrackChange?.(nextTrack);
       this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
-    } catch {
-      this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
-      this.callbacks.onError?.('Secondary camera is not available on this device.');
+      return this.facingMode;
+    } catch (err) {
+      if (nextStream) stopStreamTracks(nextStream);
+      this.facingMode = prevFacing;
+      const classified = classifyMediaError(err, 'camera');
+
+      // If we released the previous camera on Android single-camera hardware, restore it safely
+      if (releasedOldTrack && this.active) {
+        try {
+          const restored = await acquireCameraStreamWithFallback({
+            facingMode: prevFacing,
+            lowData,
+          });
+          const restoredTrack = restored.getVideoTracks()[0];
+          if (restoredTrack) {
+            this.watchTrackRevocation(restoredTrack, 'cam');
+            this.rawVideoTrack = restoredTrack;
+            this.localStream.addTrack(restoredTrack);
+            if (this.pc) {
+              const sender = findRtcSenderByKind(this.pc, 'video');
+              if (sender) await sender.replaceTrack(restoredTrack);
+            }
+            this.callbacks.onRawVideoTrackChange?.(restoredTrack);
+            this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
+          }
+        } catch {
+          this.callbacks.onLocalStream?.(new MediaStream(this.localStream.getTracks()));
+        }
+      }
+
+      this.callbacks.onError?.(
+        classified.isPermissionDenied || classified.isInsecure
+          ? classified.message
+          : 'Secondary camera is unavailable on this device — kept current camera.',
+      );
+      return this.facingMode;
     }
-    return this.facingMode;
   }
 
   getFacingMode(): 'user' | 'environment' {

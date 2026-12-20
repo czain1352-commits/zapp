@@ -1,15 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   Gamepad2,
+  Home,
+  Lock,
   MessageSquare,
   Palette,
+  Phone,
   Plus,
+  Search,
   Settings,
+  Shield,
   Trash2,
   Trophy,
   UserPlus,
   Users,
+  Video,
   X,
 } from 'lucide-react';
 import { WallpaperCanvas } from '../../components/AmbientBackdrop';
@@ -42,15 +49,38 @@ import { dispatchCrossDeviceNotification } from '../../services/notificationServ
 import { loadCommSettings } from '../../services/commSettingsService';
 import { useZappTheme } from '../../theme/ThemeProvider';
 import { ChatComposer } from '../chat/ChatComposer';
-import { ChatWallpaperModal } from '../chat/ChatWallpaperModal';
+const ChatWallpaperModal = React.lazy(() =>
+  import('../chat/ChatWallpaperModal').then((m) => ({ default: m.ChatWallpaperModal })),
+);
 import { MessageBubble } from '../chat/ChatView';
 import { formatZappTextPreview } from '../chat/zappEmojis';
-import { GamesPanel } from '../games/GamesPanel';
+const GamesPanel = React.lazy(() =>
+  import('../games/GamesPanel').then((m) => ({ default: m.GamesPanel })),
+);
 import { ActiveCallStrip, CallPanel } from '../hangout/CallPanel';
 import { SharedWorldControllerProps } from '../hangout/SharedWorldControls';
-import { LeaderboardTab } from '../leaderboard/LeaderboardTab';
+const LeaderboardTab = React.lazy(() =>
+  import('../leaderboard/LeaderboardTab').then((m) => ({ default: m.LeaderboardTab })),
+);
+const BrainGamesHub = React.lazy(() =>
+  import('../roomGames/BrainGamesHub').then((m) => ({ default: m.BrainGamesHub })),
+);
 
-type RoomTab = 'chat' | 'hangout' | 'leaderboard';
+type RoomTab = 'overview' | 'chat' | 'hangout' | 'members' | 'leaderboard' | 'settings';
+
+const ROOM_TABS: readonly {
+  id: RoomTab;
+  label: string;
+  shortLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: 'overview', label: 'Overview', shortLabel: 'Overview', icon: Home },
+  { id: 'chat', label: 'Chat', shortLabel: 'Chat', icon: MessageSquare },
+  { id: 'hangout', label: 'Games & Call', shortLabel: 'Games', icon: Gamepad2 },
+  { id: 'members', label: 'Members', shortLabel: 'Members', icon: Users },
+  { id: 'leaderboard', label: 'Leaderboard', shortLabel: 'Ranks', icon: Trophy },
+  { id: 'settings', label: 'Settings', shortLabel: 'Settings', icon: Settings },
+];
 
 export const RoomsView: React.FC<{
   currentUser: AppUser;
@@ -111,12 +141,13 @@ export const RoomsView: React.FC<{
   sharedWorld,
 }) => {
   const { state } = useZappTheme();
-  const [roomTab, setRoomTab] = useState<RoomTab>('chat');
+  const [roomTab, setRoomTab] = useState<RoomTab>('overview');
+  const [roomSearch, setRoomSearch] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showMembersModal, setShowMembersModal] = useState(false);
   const [showWallpaperModal, setShowWallpaperModal] = useState(false);
   const [composerNotice, setComposerNotice] = useState('');
+  const [isPlayingBrainGame, setIsPlayingBrainGame] = useState(false);
 
   // Create room form state
   const [newRoomName, setNewRoomName] = useState('');
@@ -128,14 +159,38 @@ export const RoomsView: React.FC<{
   const usersMapRef = useRef(usersMap);
   usersMapRef.current = usersMap;
   const checkedSummaryRoomsRef = useRef<Set<string>>(new Set());
+
   const activeRoom = rooms.find((r) => r.id === activeRoomId) || null;
   const activeCallRoom = rooms.find((r) => r.id === activeCallRoomId) || null;
+  const isRoomAdmin = Boolean(activeRoom && activeRoom.adminUid === currentUser.uid);
+
+  const filteredRooms = useMemo(() => {
+    const q = roomSearch.trim().toLowerCase();
+    const list = q ? rooms.filter((r) => r.name.toLowerCase().includes(q)) : rooms;
+    return [...list].sort((a, b) => {
+      if (a.id === activeCallRoomId) return -1;
+      if (b.id === activeCallRoomId) return 1;
+      const aMs = a.updatedAt?.toMillis?.() ?? 0;
+      const bMs = b.updatedAt?.toMillis?.() ?? 0;
+      return bMs - aMs;
+    });
+  }, [rooms, roomSearch, activeCallRoomId]);
+
+  const unjoinedFriends = useMemo(
+    () => (activeRoom ? friends.filter((f) => !activeRoom.members.includes(f.uid)) : []),
+    [activeRoom, friends],
+  );
 
   useEffect(() => {
     if (!composerNotice) return;
     const t = setTimeout(() => setComposerNotice(''), 4000);
     return () => clearTimeout(t);
   }, [composerNotice]);
+
+  useEffect(() => {
+    setRoomTab((prev) => (prev === 'hangout' ? prev : 'overview'));
+    setIsPlayingBrainGame(false);
+  }, [activeRoomId]);
 
   useEffect(() => {
     if (!activeRoomId) {
@@ -151,7 +206,6 @@ export const RoomsView: React.FC<{
     return unsub;
   }, [activeRoomId, currentUser.uid]);
 
-  // Free-tier automatic weekly summary check once per opened room
   useEffect(() => {
     if (!activeRoomId || checkedSummaryRoomsRef.current.has(activeRoomId)) return;
     checkedSummaryRoomsRef.current.add(activeRoomId);
@@ -179,6 +233,7 @@ export const RoomsView: React.FC<{
       setSelectedFriends([]);
       setShowCreateModal(false);
       onSelectRoom(id);
+      setRoomTab('overview');
     } catch (err) {
       setComposerNotice((err as Error)?.message || 'Could not create room.');
     } finally {
@@ -252,85 +307,138 @@ export const RoomsView: React.FC<{
     ? state.chatAppearance.perChatWallpapers[roomWallpaperKey] || state.chatAppearance.defaultWallpaper
     : state.chatAppearance.defaultWallpaper;
 
+  const renderFriendInviteBlock = () => (
+    <div className="space-y-2.5">
+      {unjoinedFriends.length === 0 ? (
+        <p className="text-xs text-[var(--zapp-muted)]">
+          All of your current friends are already members of this room.
+        </p>
+      ) : (
+        <div className="divide-y divide-[var(--zapp-border)] rounded-xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)] overflow-hidden">
+          {unjoinedFriends.map((f) => (
+            <div key={f.uid} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <UserAvatar photoUrl={f.photoUrl} name={f.displayName} size="xs" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium truncate">{f.displayName}</p>
+                  <p className="text-[11px] text-[var(--zapp-muted)] truncate">@{f.username}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void updateRoomMembers(activeRoom!.id, [...activeRoom!.members, f.uid])}
+                className="zapp-btn-primary min-h-[36px] px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                Invite
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="h-[calc(100vh-4rem)] flex zapp-enter">
-      {/* Rooms Sidebar */}
+    <div className="h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)] flex zapp-enter">
+      {/* A. Rooms Home (Sidebar / Mobile list) */}
       <aside
         className={`${
           activeRoomId ? 'hidden md:flex' : 'flex'
-        } zapp-surface w-full md:w-80 lg:w-96 flex-col border-r`}
+        } zapp-surface w-full md:w-72 lg:w-80 shrink-0 flex-col border-r border-[var(--zapp-border)]`}
       >
-        <div className="p-4 border-b border-[var(--zapp-border)] flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-bold tracking-tight">Hangout Rooms</h1>
-            <p className="text-xs text-[var(--zapp-muted)]">
-              Group chat, voice calls & games
-            </p>
+        <div className="p-4 border-b border-[var(--zapp-border)] space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold tracking-tight">My Rooms</h2>
+              <p className="text-xs text-[var(--zapp-muted)] tabular-nums">
+                {rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="zapp-btn-primary min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+            >
+              <Plus className="w-4 h-4" />
+              New Room
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowCreateModal(true)}
-            className="zapp-btn-primary min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Create
-          </button>
+
+          <div className="relative">
+            <Search className="w-4 h-4 text-[var(--zapp-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={roomSearch}
+              onChange={(e) => setRoomSearch(e.target.value)}
+              placeholder="Search rooms..."
+              aria-label="Search rooms"
+              className="zapp-input w-full h-10 pl-9 pr-3 rounded-xl text-sm"
+            />
+          </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-[var(--zapp-border)]">
-          {rooms.length === 0 ? (
-            <div className="p-8 text-center space-y-3">
+        <div className="flex-1 overflow-y-auto p-2 pb-20 lg:pb-3 space-y-1">
+          {filteredRooms.length === 0 ? (
+            <div className="px-5 py-10 text-center space-y-3">
               <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
-                <Users className="w-5 h-5 zapp-icon-accent" />
+                <Users className="w-5 h-5 text-[var(--zapp-accent)]" />
               </div>
               <div className="space-y-1">
-                <p className="text-sm font-semibold">No hangout rooms yet</p>
-                <p className="text-xs text-[var(--zapp-muted)]">
-                  Create a room and invite your friends for voice calls and mini games.
+                <p className="text-sm font-semibold">
+                  {roomSearch ? 'No matching rooms' : 'No rooms yet'}
+                </p>
+                <p className="text-xs text-[var(--zapp-muted)] leading-relaxed">
+                  {roomSearch
+                    ? 'Try a different room name.'
+                    : 'Create a private room to chat, call, and play Brain Games together.'}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(true)}
-                className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold"
-              >
-                Create First Room
-              </button>
+              {!roomSearch && (
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(true)}
+                  className="zapp-btn-primary min-h-[40px] px-4 rounded-xl text-xs font-semibold"
+                >
+                  Create First Room
+                </button>
+              )}
             </div>
           ) : (
-            rooms.map((room) => (
-              <button
-                key={room.id}
-                type="button"
-                onClick={() => onSelectRoom(room.id)}
-                style={
-                  room.id === activeRoomId
-                    ? {
-                        backgroundColor: 'var(--zapp-card)',
-                        borderRight: '3px solid var(--zapp-primary)',
-                      }
-                    : undefined
-                }
-                className="w-full p-4 flex items-center gap-3 text-left transition-colors hover:bg-[var(--zapp-card)]/60"
-              >
-                <RoomIconBadge icon={room.icon} size="md" />
-                <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm truncate">{room.name}</p>
-                  <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
-                    {room.members.length} members{room.id === activeCallRoomId ? ' · Voice live' : ''}
-                  </p>
-                </div>
-              </button>
-            ))
+            filteredRooms.map((room) => {
+              const selected = room.id === activeRoomId;
+              const liveCall = room.id === activeCallRoomId;
+              return (
+                <button
+                  key={room.id}
+                  type="button"
+                  onClick={() => onSelectRoom(room.id)}
+                  className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left transition-colors ${
+                    selected
+                      ? 'bg-[var(--zapp-card)] border border-[var(--zapp-border)]'
+                      : 'border border-transparent hover:bg-[var(--zapp-card)]/55'
+                  }`}
+                >
+                  <RoomIconBadge icon={room.icon} size="md" />
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-sm truncate">{room.name}</p>
+                    <p className="text-xs text-[var(--zapp-muted)] mt-0.5 tabular-nums truncate">
+                      {room.members.length} members
+                      {liveCall ? ' · Call active' : ''}
+                    </p>
+                  </div>
+                </button>
+              );
+            })
           )}
         </div>
       </aside>
 
-      {/* Active Room Workspace */}
+      {/* B. Room Workspace */}
       <section className={`${activeRoomId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0`}>
         {activeRoom ? (
           <>
-            {activeCallRoomId && activeCallRoom && (
+            {activeCallRoomId && activeCallRoom && roomTab !== 'hangout' && (
               <ActiveCallStrip
                 roomName={activeCallRoom.name}
                 participants={callParticipants}
@@ -342,63 +450,26 @@ export const RoomsView: React.FC<{
               />
             )}
 
-            <header className="zapp-nav px-4 sm:px-6 py-3 border-b backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => onSelectRoom(null)}
-                  aria-label="Back to rooms"
-                  className="md:hidden min-h-[40px] min-w-[40px] -ml-2 flex items-center justify-center rounded-xl hover:bg-[var(--zapp-surface)] transition-colors"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                </button>
-                <RoomIconBadge icon={activeRoom.icon} size="sm" />
-                <div className="min-w-0">
-                  <h2 className="font-bold text-sm truncate">{activeRoom.name}</h2>
-                  <p className="text-xs text-[var(--zapp-muted)]">
-                    {activeRoom.members.length} members
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 justify-between sm:justify-end">
-                <div className="zapp-surface inline-flex items-center gap-1 p-1 border rounded-xl">
+            {/* Clean Room Workspace Header + Tab Bar */}
+            <header className="zapp-nav border-b border-[var(--zapp-border)] shrink-0">
+              <div className="px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <button
                     type="button"
-                    onClick={() => setRoomTab('chat')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] ${
-                      roomTab === 'chat'
-                        ? 'zapp-btn-primary'
-                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                    }`}
+                    onClick={() => onSelectRoom(null)}
+                    aria-label="Back to rooms"
+                    className="md:hidden min-h-[40px] min-w-[40px] -ml-2 flex items-center justify-center rounded-xl hover:bg-[var(--zapp-surface)] transition-colors"
                   >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    Chat
+                    <ArrowLeft className="w-5 h-5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setRoomTab('hangout')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] ${
-                      roomTab === 'hangout'
-                        ? 'zapp-btn-primary'
-                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                    }`}
-                  >
-                    <Gamepad2 className="w-3.5 h-3.5" />
-                    Hangout
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRoomTab('leaderboard')}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] ${
-                      roomTab === 'leaderboard'
-                        ? 'zapp-btn-primary'
-                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                    }`}
-                  >
-                    <Trophy className="w-3.5 h-3.5" />
-                    Leaderboard
-                  </button>
+                  <RoomIconBadge icon={activeRoom.icon} size="sm" />
+                  <div className="min-w-0">
+                    <h2 className="font-bold text-sm truncate">{activeRoom.name}</h2>
+                    <p className="text-[11px] text-[var(--zapp-muted)] tabular-nums truncate">
+                      {activeRoom.members.length} members
+                      {isRoomAdmin ? ' · Room Admin' : ''}
+                    </p>
+                  </div>
                 </div>
 
                 {roomTab === 'chat' && (
@@ -406,49 +477,250 @@ export const RoomsView: React.FC<{
                     type="button"
                     onClick={() => setShowWallpaperModal(true)}
                     aria-label="Room chat wallpaper"
-                    className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
+                    className="zapp-btn-secondary min-h-[38px] px-3 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 shrink-0"
                   >
-                    <Palette className="w-4 h-4 zapp-icon-accent" />
+                    <Palette className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Wallpaper</span>
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => setShowMembersModal(true)}
-                  aria-label="Room members and settings"
-                  className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
-                >
-                  <Settings className="w-4 h-4" />
-                </button>
+                {roomTab !== 'chat' && activeCallRoomId !== activeRoom.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRoomTab('hangout');
+                      onJoinCall(activeRoom.id, { video: false });
+                    }}
+                    className="zapp-btn-secondary min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Join Call</span>
+                  </button>
+                )}
               </div>
+
+              <nav
+                aria-label="Room workspace tabs"
+                className="px-3 sm:px-6 flex items-center gap-1 overflow-x-auto border-t border-[var(--zapp-border)]/70"
+              >
+                {ROOM_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const active = roomTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setRoomTab(tab.id)}
+                      className={`relative min-h-[44px] px-3 sm:px-3.5 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
+                        active
+                          ? 'text-[var(--zapp-text)]'
+                          : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
+                      }`}
+                    >
+                      <Icon className={`w-3.5 h-3.5 ${active ? 'text-[var(--zapp-accent)]' : ''}`} />
+                      <span className="sm:hidden">{tab.shortLabel}</span>
+                      <span className="hidden sm:inline">{tab.label}</span>
+                      {active && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute bottom-0 inset-x-2 h-0.5 rounded-full"
+                          style={{ backgroundColor: 'var(--zapp-primary)' }}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
             </header>
 
+            {/* Tab: Overview */}
+            {roomTab === 'overview' && (
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24 lg:pb-8">
+                <div className="max-w-5xl mx-auto space-y-6">
+                  {/* Room Hero Summary */}
+                  <div
+                    className="rounded-2xl border border-[var(--zapp-border)] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5"
+                    style={{
+                      background:
+                        'radial-gradient(circle at 90% 10%, rgba(var(--zapp-primary-rgb), 0.18), transparent 55%), var(--zapp-card)',
+                    }}
+                  >
+                    <div className="flex items-center gap-4 min-w-0">
+                      <RoomIconBadge icon={activeRoom.icon} size="lg" />
+                      <div className="min-w-0 space-y-1">
+                        <h3 className="text-xl sm:text-2xl font-bold tracking-tight truncate">
+                          {activeRoom.name}
+                        </h3>
+                        <p className="text-xs text-[var(--zapp-muted)] tabular-nums">
+                          {activeRoom.members.length} members · Host:{' '}
+                          {usersMap[activeRoom.adminUid]?.displayName || 'Admin'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setRoomTab('hangout')}
+                        className="zapp-btn-primary min-h-[42px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <Gamepad2 className="w-4 h-4" />
+                        Open Games &amp; Call
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRoomTab('chat')}
+                        className="zapp-btn-secondary min-h-[42px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        <MessageSquare className="w-4 h-4" />
+                        Open Chat
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Quick Workspace Actions */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setRoomTab('hangout')}
+                      className="zapp-card rounded-2xl p-4 text-left hover:border-[var(--zapp-primary)] transition-colors space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Gamepad2 className="w-5 h-5 text-[var(--zapp-accent)]" />
+                        <span className="text-[11px] text-[var(--zapp-muted)]">Playable now</span>
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold">Brain Games Hub</p>
+                        <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
+                          Wooden Puzzle live for 2–4 players with calls.
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRoomTab('hangout');
+                        if (activeCallRoomId !== activeRoom.id) {
+                          onJoinCall(activeRoom.id, { video: true });
+                        }
+                      }}
+                      className="zapp-card rounded-2xl p-4 text-left hover:border-[var(--zapp-primary)] transition-colors space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Video className="w-5 h-5 text-[var(--zapp-accent)]" />
+                        <span className="text-[11px] text-[var(--zapp-muted)] tabular-nums">
+                          {activeCallRoomId === activeRoom.id
+                            ? `${callParticipants.length} in call`
+                            : 'Ready'}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold">Voice &amp; Video Call</p>
+                        <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
+                          {activeCallRoomId === activeRoom.id
+                            ? 'You are connected to this room call.'
+                            : 'Start a group voice or video room call.'}
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setRoomTab('leaderboard')}
+                      className="zapp-card rounded-2xl p-4 text-left hover:border-[var(--zapp-primary)] transition-colors space-y-2"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Trophy className="w-5 h-5 text-amber-400" />
+                        <span className="text-[11px] text-[var(--zapp-muted)]">Weekly</span>
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold">Room Leaderboard</p>
+                        <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
+                          Track weekly winners and room rankings.
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* Members Snapshot */}
+                  <div className="zapp-card rounded-2xl p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-sm font-bold">Members</h4>
+                      <button
+                        type="button"
+                        onClick={() => setRoomTab('members')}
+                        className="text-xs font-semibold text-[var(--zapp-accent)] hover:underline"
+                      >
+                        View all
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-3">
+                      {activeRoom.members.slice(0, 12).map((uid) => {
+                        const u = usersMap[uid];
+                        return (
+                          <div key={uid} className="flex items-center gap-2 min-w-0">
+                            <UserAvatar
+                              photoUrl={u?.photoUrl}
+                              name={u?.displayName || 'Member'}
+                              size="sm"
+                            />
+                            <span className="text-xs font-medium truncate max-w-[110px]">
+                              {uid === currentUser.uid ? 'You' : u?.displayName || 'Member'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Tab: Chat */}
             {roomTab === 'chat' && (
               <>
-                <div className="relative flex-1 min-h-0 flex flex-col">
+                <div
+                  className="relative flex-1 min-h-0 flex flex-col"
+                  style={{ backgroundColor: 'var(--zapp-chat-bg)' }}
+                >
                   <WallpaperCanvas
                     config={activeRoomWallpaper}
                     pattern={state.chatAppearance.pattern}
                     scope="absolute"
                   />
                   <div className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
-                    {messages
-                      .filter((msg) => !msg.deletedFor?.includes(currentUser.uid))
-                      .map((msg) => (
-                        <MessageBubble
-                          key={msg.id}
-                          message={msg}
-                          isMine={msg.senderUid === currentUser.uid}
-                          sender={usersMap[msg.senderUid]}
-                          showSenderName
-                          myUid={currentUser.uid}
-                          scopeType="room"
-                          scopeId={activeRoom.id}
-                          onReact={(emoji) => void toggleRoomReaction(activeRoom.id, msg, currentUser.uid, emoji)}
-                          onDelete={() => void deleteRoomMessage(activeRoom.id, msg)}
-                          onDeleteForMe={() => void deleteRoomMessageForMe(activeRoom.id, msg, currentUser.uid)}
-                        />
-                      ))}
+                    {messages.length === 0 ? (
+                      <div className="h-full flex flex-col items-center justify-center text-center py-12 space-y-2">
+                        <MessageSquare className="w-6 h-6 text-[var(--zapp-muted)]" />
+                        <p className="text-sm font-semibold">No messages yet</p>
+                        <p className="text-xs text-[var(--zapp-muted)]">
+                          Say hello to kick off the conversation.
+                        </p>
+                      </div>
+                    ) : (
+                      messages
+                        .filter((msg) => !msg.deletedFor?.includes(currentUser.uid))
+                        .map((msg) => (
+                          <MessageBubble
+                            key={msg.id}
+                            message={msg}
+                            isMine={msg.senderUid === currentUser.uid}
+                            sender={usersMap[msg.senderUid]}
+                            showSenderName
+                            myUid={currentUser.uid}
+                            scopeType="room"
+                            scopeId={activeRoom.id}
+                            onReact={(emoji) =>
+                              void toggleRoomReaction(activeRoom.id, msg, currentUser.uid, emoji)
+                            }
+                            onDelete={() => void deleteRoomMessage(activeRoom.id, msg)}
+                            onDeleteForMe={() =>
+                              void deleteRoomMessageForMe(activeRoom.id, msg, currentUser.uid)
+                            }
+                          />
+                        ))
+                    )}
                     <div ref={bottomRef} />
                   </div>
                 </div>
@@ -459,7 +731,7 @@ export const RoomsView: React.FC<{
                   </div>
                 )}
 
-                <div className="relative z-10 pb-16 md:pb-0">
+                <div className="relative z-10 pb-16 lg:pb-0">
                   <ChatComposer
                     currentUid={currentUser.uid}
                     scopeType="room"
@@ -474,80 +746,355 @@ export const RoomsView: React.FC<{
                 </div>
 
                 {showWallpaperModal && (
-                  <ChatWallpaperModal
-                    chatId={roomWallpaperKey}
-                    chatTitle={`#${activeRoom.name}`}
-                    onClose={() => setShowWallpaperModal(false)}
-                  />
+                  <React.Suspense fallback={null}>
+                    <ChatWallpaperModal
+                      chatId={roomWallpaperKey}
+                      chatTitle={`#${activeRoom.name}`}
+                      onClose={() => setShowWallpaperModal(false)}
+                    />
+                  </React.Suspense>
                 )}
               </>
             )}
 
+            {/* C. Games & Call Studio */}
             {roomTab === 'hangout' && (
-              <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24 md:pb-6 max-w-5xl w-full mx-auto space-y-5">
-                <CallPanel
-                  myUid={currentUser.uid}
-                  participants={activeCallRoomId === activeRoom.id ? callParticipants : []}
-                  usersMap={usersMap}
-                  inThisRoomCall={activeCallRoomId === activeRoom.id}
-                  isJoining={isJoiningCall}
-                  isMuted={isCallMuted}
-                  isVideoOn={isCallVideoOn}
-                  isSpeakerOn={isCallSpeakerOn}
-                  facingMode={callFacingMode}
-                  localStream={localCallStream}
-                  remoteStreams={remoteCallStreams}
-                  micNotice={micNotice}
-                  onJoinVoice={() => onJoinCall(activeRoom.id, { video: false })}
-                  onJoinVideo={() => onJoinCall(activeRoom.id, { video: true })}
-                  onLeave={onLeaveCall}
-                  onToggleMute={onToggleCallMute}
-                  onToggleVideo={onToggleCallVideo}
-                  onSwitchCamera={onSwitchCallCamera}
-                  onToggleSpeaker={onToggleCallSpeaker}
-                  reality={reality}
-                  sharedWorld={activeCallRoomId === activeRoom.id ? sharedWorld : undefined}
-                />
-                <GamesPanel
-                  roomId={activeRoom.id}
-                  myUid={currentUser.uid}
-                  roomAdminUid={activeRoom.adminUid}
-                  usersMap={usersMap}
-                />
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24 lg:pb-8 max-w-6xl w-full mx-auto space-y-5">
+                {!isPlayingBrainGame && (
+                  <CallPanel
+                    myUid={currentUser.uid}
+                    participants={activeCallRoomId === activeRoom.id ? callParticipants : []}
+                    usersMap={usersMap}
+                    inThisRoomCall={activeCallRoomId === activeRoom.id}
+                    isJoining={isJoiningCall}
+                    isMuted={isCallMuted}
+                    isVideoOn={isCallVideoOn}
+                    isSpeakerOn={isCallSpeakerOn}
+                    facingMode={callFacingMode}
+                    localStream={localCallStream}
+                    remoteStreams={remoteCallStreams}
+                    micNotice={micNotice}
+                    onJoinVoice={() => onJoinCall(activeRoom.id, { video: false })}
+                    onJoinVideo={() => onJoinCall(activeRoom.id, { video: true })}
+                    onLeave={onLeaveCall}
+                    onToggleMute={onToggleCallMute}
+                    onToggleVideo={onToggleCallVideo}
+                    onSwitchCamera={onSwitchCallCamera}
+                    onToggleSpeaker={onToggleCallSpeaker}
+                    reality={reality}
+                    sharedWorld={activeCallRoomId === activeRoom.id ? sharedWorld : undefined}
+                  />
+                )}
+
+                <React.Suspense
+                  fallback={
+                    <div className="zapp-card rounded-2xl p-6 text-sm text-[var(--zapp-muted)]">
+                      Loading Brain Games Hub...
+                    </div>
+                  }
+                >
+                  <BrainGamesHub
+                    roomId={activeRoom.id}
+                    roomName={activeRoom.name}
+                    roomMemberUids={activeRoom.members}
+                    myUid={currentUser.uid}
+                    usersMap={usersMap}
+                    callParticipants={activeCallRoomId === activeRoom.id ? callParticipants : []}
+                    isCallMuted={isCallMuted}
+                    isCallVideoOn={isCallVideoOn}
+                    localCallStream={activeCallRoomId === activeRoom.id ? localCallStream : null}
+                    remoteCallStreams={activeCallRoomId === activeRoom.id ? remoteCallStreams : {}}
+                    micNotice={micNotice}
+                    onJoinCall={(opts) => onJoinCall(activeRoom.id, opts)}
+                    onToggleCallMute={onToggleCallMute}
+                    onToggleCallVideo={onToggleCallVideo}
+                    onLeaveCall={onLeaveCall}
+                    onPlayingStateChange={setIsPlayingBrainGame}
+                  />
+                </React.Suspense>
+
+                {!isPlayingBrainGame && (
+                  <details className="zapp-card rounded-2xl p-4">
+                    <summary className="cursor-pointer text-xs font-semibold text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]">
+                      Legacy Room Games (Antakshari, Quiz, Truth &amp; Dare)
+                    </summary>
+                    <div className="pt-4">
+                      <React.Suspense
+                        fallback={
+                          <p className="text-xs text-[var(--zapp-muted)]">Loading legacy games...</p>
+                        }
+                      >
+                        <GamesPanel
+                          roomId={activeRoom.id}
+                          myUid={currentUser.uid}
+                          roomAdminUid={activeRoom.adminUid}
+                          usersMap={usersMap}
+                        />
+                      </React.Suspense>
+                    </div>
+                  </details>
+                )}
               </div>
             )}
 
+            {/* Tab: Members */}
+            {roomTab === 'members' && (
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24 lg:pb-8">
+                <div className="max-w-3xl mx-auto space-y-5">
+                  <div className="zapp-card rounded-2xl overflow-hidden">
+                    <div className="px-5 py-4 border-b border-[var(--zapp-border)] flex items-center justify-between">
+                      <h3 className="text-sm font-bold">Room Members</h3>
+                      <span className="text-xs text-[var(--zapp-muted)] tabular-nums">
+                        {activeRoom.members.length} total
+                      </span>
+                    </div>
+                    <div className="divide-y divide-[var(--zapp-border)]">
+                      {activeRoom.members.map((uid) => {
+                        const u = usersMap[uid];
+                        const isAdmin = uid === activeRoom.adminUid;
+                        const canManage = isRoomAdmin && !isAdmin;
+                        return (
+                          <div key={uid} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <UserAvatar
+                                photoUrl={u?.photoUrl}
+                                name={u?.displayName || 'Member'}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold truncate">
+                                  {uid === currentUser.uid
+                                    ? `${u?.displayName || 'You'} (You)`
+                                    : u?.displayName || 'Member'}
+                                </p>
+                                <p className="text-xs text-[var(--zapp-muted)] truncate">
+                                  {isAdmin ? 'Room Admin' : `@${u?.username || 'zapp'}`}
+                                </p>
+                              </div>
+                            </div>
+                            {canManage && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void updateRoomMembers(
+                                    activeRoom.id,
+                                    activeRoom.members.filter((m) => m !== uid),
+                                  )
+                                }
+                                className="zapp-btn-secondary min-h-[36px] px-3 rounded-lg text-xs font-medium text-rose-400 shrink-0"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {isRoomAdmin && (
+                    <div className="zapp-card rounded-2xl p-5 space-y-3">
+                      <h4 className="text-sm font-bold">Invite Friends to Room</h4>
+                      {renderFriendInviteBlock()}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Tab: Leaderboard */}
             {roomTab === 'leaderboard' && (
-              <div className="flex-1 overflow-y-auto pb-24 md:pb-6">
-                <LeaderboardTab roomId={activeRoom.id} usersMap={usersMap} />
+              <div className="flex-1 overflow-y-auto pb-24 lg:pb-8">
+                <React.Suspense
+                  fallback={
+                    <div className="p-6 text-sm text-[var(--zapp-muted)]">
+                      Loading leaderboard...
+                    </div>
+                  }
+                >
+                  <LeaderboardTab roomId={activeRoom.id} usersMap={usersMap} />
+                </React.Suspense>
+              </div>
+            )}
+
+            {/* Tab: Organized Room Settings (real supported controls only) */}
+            {roomTab === 'settings' && (
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 pb-24 lg:pb-8">
+                <div className="max-w-3xl mx-auto space-y-4">
+                  {/* Room Information */}
+                  <section className="zapp-card rounded-2xl p-5 space-y-3">
+                    <h3 className="text-sm font-bold">Room Information</h3>
+                    <div className="flex items-center gap-3.5">
+                      <RoomIconBadge icon={activeRoom.icon} size="lg" />
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-base font-bold truncate">{activeRoom.name}</p>
+                        <p className="text-xs text-[var(--zapp-muted)] tabular-nums">
+                          {activeRoom.members.length} members · Admin:{' '}
+                          {usersMap[activeRoom.adminUid]?.displayName || 'Admin'}
+                        </p>
+                      </div>
+                    </div>
+                  </section>
+
+                  {/* Privacy */}
+                  <section className="zapp-card rounded-2xl p-5 flex items-start gap-3">
+                    <Lock className="w-4 h-4 text-[var(--zapp-accent)] shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <h4 className="text-sm font-bold">Privacy</h4>
+                      <p className="text-xs text-[var(--zapp-muted)] leading-relaxed">
+                        Private invite-only room. Only listed room members can read messages, join calls, or enter Brain Games sessions under Firestore security rules.
+                      </p>
+                    </div>
+                  </section>
+
+                  {/* Member Permissions */}
+                  <section className="zapp-card rounded-2xl p-5 flex items-start justify-between gap-4">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <Shield className="w-4 h-4 text-[var(--zapp-accent)] shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <h4 className="text-sm font-bold">Member Permissions</h4>
+                        <p className="text-xs text-[var(--zapp-muted)] leading-relaxed">
+                          {isRoomAdmin
+                            ? 'You are the Room Admin and can invite friends, remove members, or delete this room.'
+                            : 'Members can chat, join calls, and play Brain Games. Only the Room Admin can manage membership.'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRoomTab('members')}
+                      className="zapp-btn-secondary min-h-[38px] px-3 rounded-lg text-xs font-semibold shrink-0"
+                    >
+                      Members
+                    </button>
+                  </section>
+
+                  {/* Invitations */}
+                  <section className="zapp-card rounded-2xl p-5 space-y-3">
+                    <h4 className="text-sm font-bold">Invitations</h4>
+                    {isRoomAdmin ? (
+                      renderFriendInviteBlock()
+                    ) : (
+                      <p className="text-xs text-[var(--zapp-muted)]">
+                        Ask the Room Admin to add new friends to this room.
+                      </p>
+                    )}
+                  </section>
+
+                  {/* Notifications */}
+                  <section className="zapp-card rounded-2xl p-5 flex items-start gap-3">
+                    <Bell className="w-4 h-4 text-[var(--zapp-accent)] shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <h4 className="text-sm font-bold">Notifications</h4>
+                      <p className="text-xs text-[var(--zapp-muted)] leading-relaxed">
+                        Room messages, calls, and game invites follow your global alert preferences in Zapp Settings.
+                      </p>
+                    </div>
+                  </section>
+
+                  {/* Voice & Video Preferences */}
+                  <section className="zapp-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <Video className="w-4 h-4 text-[var(--zapp-accent)] shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <h4 className="text-sm font-bold">Voice &amp; Video</h4>
+                        <p className="text-xs text-[var(--zapp-muted)]">
+                          {activeCallRoomId === activeRoom.id
+                            ? `Connected (${callParticipants.length} participants).`
+                            : 'No active call from your device in this room.'}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRoomTab('hangout')}
+                      className="zapp-btn-secondary min-h-[38px] px-3.5 rounded-lg text-xs font-semibold shrink-0"
+                    >
+                      Open Call Controls
+                    </button>
+                  </section>
+
+                  {/* Game Preferences */}
+                  <section className="zapp-card rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <Gamepad2 className="w-4 h-4 text-[var(--zapp-accent)] shrink-0 mt-0.5" />
+                      <div className="space-y-0.5">
+                        <h4 className="text-sm font-bold">Game Preferences</h4>
+                        <p className="text-xs text-[var(--zapp-muted)]">
+                          Wooden Puzzle supports 16/24/30 pieces across 1v1, 3–4P, and 2v2 modes.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setRoomTab('hangout')}
+                      className="zapp-btn-secondary min-h-[38px] px-3.5 rounded-lg text-xs font-semibold shrink-0"
+                    >
+                      Open Games Hub
+                    </button>
+                  </section>
+
+                  {isRoomAdmin && (
+                    <section className="rounded-2xl border border-rose-500/35 bg-rose-500/5 p-5 flex flex-wrap items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <h4 className="text-sm font-bold text-rose-400">Delete Room</h4>
+                        <p className="text-xs text-[var(--zapp-muted)]">
+                          Permanently removes this room workspace for everyone.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void deleteHangoutRoom(activeRoom.id);
+                          onSelectRoom(null);
+                        }}
+                        className="min-h-[40px] px-4 rounded-xl border border-rose-500/45 text-rose-400 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-rose-500/10 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Delete Room
+                      </button>
+                    </section>
+                  )}
+                </div>
               </div>
             )}
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-            <div className="w-14 h-14 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center shadow-sm">
-              <Users className="w-7 h-7 zapp-icon-accent" />
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center">
+              <Users className="w-7 h-7 text-[var(--zapp-accent)]" />
             </div>
-            <h2 className="text-lg font-bold">Select or create a room</h2>
-            <p className="text-sm text-[var(--zapp-muted)] max-w-xs">
-              Rooms bring together group chat, persistent voice calls, mini games, and weekly leaderboards.
-            </p>
+            <div className="space-y-1.5">
+              <h2 className="text-xl font-bold tracking-tight">Select a room to begin</h2>
+              <p className="text-sm text-[var(--zapp-muted)] max-w-sm">
+                Open a room for group chat, live calls, Brain Games Studio, and weekly rankings.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="zapp-btn-primary min-h-[42px] px-5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              Create New Room
+            </button>
           </div>
         )}
       </section>
 
       {/* Create Room Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
           <form
             onSubmit={handleCreateRoom}
-            className="zapp-card w-full max-w-md backdrop-blur-xl rounded-3xl p-6 space-y-5 shadow-2xl zapp-enter"
+            className="zapp-card w-full max-w-md rounded-2xl p-6 space-y-5 shadow-2xl zapp-enter"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold">Create Hangout Room</h3>
+              <h3 className="text-lg font-bold">Create Room</h3>
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
+                aria-label="Close modal"
                 className="zapp-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
@@ -575,14 +1122,14 @@ export const RoomsView: React.FC<{
                     key={icon.id}
                     type="button"
                     onClick={() => setNewRoomIcon(icon.id)}
-                    className={`p-2.5 rounded-xl border flex items-center gap-2 text-xs font-medium transition-all active:scale-[0.97] ${
+                    className={`p-2.5 rounded-xl border flex items-center gap-2 text-xs font-medium transition-colors ${
                       newRoomIcon === icon.id
-                        ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)] ring-2 ring-[var(--zapp-primary)]/25'
-                        : 'border-[var(--zapp-border)] hover:bg-[var(--zapp-surface)]'
+                        ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)] text-[var(--zapp-text)]'
+                        : 'border-[var(--zapp-border)] text-[var(--zapp-muted)] hover:bg-[var(--zapp-surface)]'
                     }`}
                   >
                     <RoomIconBadge icon={icon.id} size="sm" />
-                    <span>{icon.label}</span>
+                    <span className="truncate">{icon.label}</span>
                   </button>
                 ))}
               </div>
@@ -592,7 +1139,7 @@ export const RoomsView: React.FC<{
               <label className="block text-sm font-medium">Invite friends</label>
               {friends.length === 0 ? (
                 <p className="text-xs text-[var(--zapp-muted)]">
-                  Add friends first to invite them right away, or create the room now and invite later.
+                  Add friends first to invite them right away, or create the room now.
                 </p>
               ) : (
                 <div className="max-h-40 overflow-y-auto divide-y divide-[var(--zapp-border)] border border-[var(--zapp-border)] rounded-xl">
@@ -628,110 +1175,6 @@ export const RoomsView: React.FC<{
               {creatingRoom ? 'Creating Room...' : 'Create Room'}
             </button>
           </form>
-        </div>
-      )}
-
-      {/* Room Members / Admin Modal */}
-      {showMembersModal && activeRoom && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="zapp-card w-full max-w-md backdrop-blur-xl rounded-3xl p-6 space-y-5 max-h-[85vh] overflow-y-auto shadow-2xl zapp-enter">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold">Room Members</h3>
-              <button
-                type="button"
-                onClick={() => setShowMembersModal(false)}
-                className="zapp-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="divide-y divide-[var(--zapp-border)]">
-              {activeRoom.members.map((uid) => {
-                const u = usersMap[uid];
-                const isAdmin = uid === activeRoom.adminUid;
-                const canManage = activeRoom.adminUid === currentUser.uid && !isAdmin;
-                return (
-                  <div key={uid} className="py-3 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <UserAvatar photoUrl={u?.photoUrl} name={u?.displayName || 'M'} size="sm" />
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold truncate">{u?.displayName || 'Member'}</p>
-                        <p className="text-xs text-[var(--zapp-muted)]">
-                          {isAdmin ? 'Room Admin' : `@${u?.username || 'zapp'}`}
-                        </p>
-                      </div>
-                    </div>
-                    {canManage && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void updateRoomMembers(
-                            activeRoom.id,
-                            activeRoom.members.filter((m) => m !== uid),
-                          )
-                        }
-                        className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs font-medium text-rose-500"
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {activeRoom.adminUid === currentUser.uid && (
-              <>
-                <div className="space-y-2 pt-2 border-t border-[var(--zapp-border)]">
-                  <p className="text-xs font-bold text-[var(--zapp-muted)]">Add Friends</p>
-                  {friends.filter((f) => !activeRoom.members.includes(f.uid)).length === 0 ? (
-                    <p className="text-xs text-[var(--zapp-muted)]">
-                      All of your friends are already in this room.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      {friends
-                        .filter((f) => !activeRoom.members.includes(f.uid))
-                        .map((f) => (
-                          <div key={f.uid} className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <UserAvatar photoUrl={f.photoUrl} name={f.displayName} size="xs" />
-                              <span className="text-sm truncate">{f.displayName}</span>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void updateRoomMembers(activeRoom.id, [...activeRoom.members, f.uid])
-                              }
-                              className="zapp-btn-primary h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
-                            >
-                              <UserPlus className="w-3.5 h-3.5" />
-                              Add
-                            </button>
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="pt-3 border-t border-[var(--zapp-border)]">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void deleteHangoutRoom(activeRoom.id);
-                      setShowMembersModal(false);
-                      onSelectRoom(null);
-                    }}
-                    className="w-full h-10 rounded-xl border border-rose-400/50 text-rose-500 dark:text-rose-400 text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-rose-500/10 transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    Delete Room
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
         </div>
       )}
     </div>

@@ -7,32 +7,49 @@
     --font-body: 'DM Sans', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', monospace;
 
-    /* Centralized Zapp Theme Tokens (hydrated live by ThemeProvider) */
-    --zapp-primary: #7138E8;
-    --zapp-primary-rgb: 113, 56, 232;
-    --zapp-secondary: #A855F7;
-    --zapp-secondary-rgb: 168, 85, 247;
-    --zapp-accent: #D8C4FF;
-    --zapp-bg: #090812;
-    --zapp-surface: #110C1F;
-    --zapp-card: #171027;
-    --zapp-button: #7138E8;
+    /* Centralized Zapp App Theme Tokens (Midnight Sapphire default) */
+    --zapp-primary: #2563EB;
+    --zapp-primary-rgb: 37, 99, 235;
+    --zapp-secondary: #4F46E5;
+    --zapp-secondary-rgb: 79, 70, 229;
+    --zapp-accent: #93C5FD;
+    --zapp-bg: #080E1E;
+    --zapp-surface: #10182E;
+    --zapp-card: #141F3B;
+    --zapp-button: #2563EB;
     --zapp-button-text: #FFFFFF;
-    --zapp-icon: #D8C4FF;
-    --zapp-nav: #0E0A1B;
-    --zapp-border: #34245C;
-    --zapp-bubble: #7138E8;
-    --zapp-input: #0D0A18;
-    --zapp-glow: #A855F7;
-    --zapp-glow-rgb: 168, 85, 247;
-    --zapp-text: #FFFFFF;
-    --zapp-muted: #BFB0E8;
-    --zapp-received-bubble: #1D1433;
-    --zapp-received-text: #F6F4FC;
-    --zapp-glow-size: 18px;
-    --zapp-glow-opacity: 0.55;
+    --zapp-icon: #93C5FD;
+    --zapp-nav: #0B1326;
+    --zapp-border: #243456;
+    --zapp-bubble: #2563EB;
+    --zapp-input: #0C1428;
+    --zapp-glow: #60A5FA;
+    --zapp-glow-rgb: 96, 165, 250;
+    --zapp-text: #F1F5F9;
+    --zapp-muted: #A3B6D1;
+    --zapp-received-bubble: #1A2746;
+    --zapp-received-text: #F1F5F9;
+    --zapp-glow-size: 16px;
+    --zapp-glow-opacity: 0.34;
     --zapp-glow-speed: 4.2s;
     --zapp-anim-scale: 1;
+
+    /* Scoped Chat Theme Tokens (independent from App Theme) */
+    --zapp-chat-bg: #080E1E;
+    --zapp-chat-header: #0D152B;
+    --zapp-chat-header-text: #F1F5F9;
+    --zapp-chat-header-muted: #9FB3CE;
+    --zapp-chat-input: #0F1830;
+    --zapp-chat-input-text: #F1F5F9;
+    --zapp-chat-input-border: #243456;
+    --zapp-chat-border: #223252;
+    --zapp-chat-accent: #93C5FD;
+    --zapp-chat-timestamp: #9CB0CC;
+    --zapp-chat-out-start: #2563EB;
+    --zapp-chat-out-end: #4338CA;
+    --zapp-chat-out-text: #FFFFFF;
+    --zapp-chat-in-bg: #192542;
+    --zapp-chat-in-text: #F1F5F9;
   }
 
   html,
@@ -211,22 +228,23 @@
 }
 
 [data-glow-borders="on"] .zapp-card {
-  box-shadow: 0 12px 34px -18px rgba(var(--zapp-glow-rgb), calc(var(--zapp-glow-opacity) * 0.72));
+  box-shadow: 0 10px 28px -20px rgba(0, 0, 0, 0.55);
 }
 
 [data-animated-outlines="on"] .zapp-card-featured {
-  animation: zappOutlinePulse var(--zapp-glow-speed) ease-in-out infinite;
+  border-color: rgba(var(--zapp-primary-rgb), 0.42);
+  box-shadow: 0 12px 32px -20px rgba(var(--zapp-primary-rgb), 0.35);
 }
 
 .zapp-nav {
   background-color: var(--zapp-nav);
   border-color: var(--zapp-border);
   color: var(--zapp-text);
-  transition: background-color 240ms ease, border-color 240ms ease, box-shadow 240ms ease;
+  transition: background-color 200ms ease, border-color 200ms ease;
 }
 
 [data-nav-glow="on"] .zapp-nav {
-  box-shadow: 0 4px 24px -12px rgba(var(--zapp-glow-rgb), calc(var(--zapp-glow-opacity) * 0.7));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 
 .zapp-input {
@@ -323,33 +341,7 @@
   filter: drop-shadow(0 0 6px rgba(var(--zapp-glow-rgb), calc(var(--zapp-glow-opacity) * 0.7)));
 }
 
-/* WhatsApp / Telegram style launch splash animations */
-@keyframes zappSplashIcon {
-  0% {
-    opacity: 0;
-    transform: scale3d(0.68, 0.68, 1);
-  }
-  65% {
-    opacity: 1;
-    transform: scale3d(1.06, 1.06, 1);
-  }
-  100% {
-    opacity: 1;
-    transform: scale3d(1, 1, 1);
-  }
-}
-
-@keyframes zappSplashText {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 12px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
+/* Call ringing pulse animation (used by IncomingCallOverlay & ActiveDirectCallModal) */
 @keyframes zappSplashRing {
   0% {
     opacity: 0.6;
@@ -361,40 +353,11 @@
   }
 }
 
-@keyframes zappSplashSlide {
-  0% {
-    transform: translate3d(-100%, 0, 0);
-  }
-  100% {
-    transform: translate3d(200%, 0, 0);
-  }
-}
-
-.zapp-splash-icon {
-  animation: zappSplashIcon 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.zapp-splash-text {
-  animation: zappSplashText 480ms cubic-bezier(0.16, 1, 0.3, 1) 160ms both;
-}
-
-.zapp-splash-sub {
-  animation: zappSplashText 480ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both;
-}
-
 .zapp-splash-ring {
   animation: zappSplashRing 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }
 
-.zapp-splash-bar {
-  animation: zappSplashSlide 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-
-[data-anim="off"] .zapp-splash-icon,
-[data-anim="off"] .zapp-splash-text,
-[data-anim="off"] .zapp-splash-sub,
-[data-anim="off"] .zapp-splash-ring,
-[data-anim="off"] .zapp-splash-bar {
+[data-anim="off"] .zapp-splash-ring {
   animation: none !important;
 }
 

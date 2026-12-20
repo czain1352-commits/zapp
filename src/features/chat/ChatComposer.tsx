@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   Film,
   Image as ImageIcon,
   Loader2,
@@ -7,7 +9,7 @@ import {
   Plus,
   Send,
   Smile,
-  Sparkles,
+  X,
 } from 'lucide-react';
 import {
   ChatAttachment,
@@ -26,9 +28,13 @@ import {
 import { subscribeCustomStickers } from '../../services/stickerService';
 import { loadCommSettings } from '../../services/commSettingsService';
 import { ringtoneService } from '../../services/ringtoneService';
-import { EmojiStickerPicker, PickerTab } from './EmojiStickerPicker';
 import { ComposerMediaMode, MediaComposerModal } from './MediaComposerModal';
 import { RecordedVoicePayload, VoiceRecorderControl } from './VoiceRecorderBar';
+import type { PickerTab } from './EmojiStickerPicker';
+
+const EmojiStickerPicker = React.lazy(() =>
+  import('./EmojiStickerPicker').then((m) => ({ default: m.EmojiStickerPicker })),
+);
 
 interface ChatComposerProps {
   currentUid: string;
@@ -74,8 +80,21 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStatusText, setUploadStatusText] = useState('');
+  const [uploadError, setUploadError] = useState('');
+  const [uploadSuccess, setUploadSuccess] = useState(false);
   const [voiceUploading, setVoiceUploading] = useState(false);
   const [voiceUploadProgress, setVoiceUploadProgress] = useState(0);
+  const [voiceUploadError, setVoiceUploadError] = useState('');
+  const [voiceUploadSuccess, setVoiceUploadSuccess] = useState(false);
+  const closeModalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const voiceSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeModalTimerRef.current) clearTimeout(closeModalTimerRef.current);
+      if (voiceSuccessTimerRef.current) clearTimeout(voiceSuccessTimerRef.current);
+    };
+  }, []);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
@@ -133,6 +152,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const handleSendVoice = async (payload: RecordedVoicePayload) => {
     setVoiceUploading(true);
     setVoiceUploadProgress(10);
+    setVoiceUploadError('');
+    setVoiceUploadSuccess(false);
     try {
       const ext = payload.mimeType.includes('mp4')
         ? '.m4a'
@@ -156,8 +177,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         waveform: payload.waveform,
       });
       ringtoneService.playChatSendPop();
+      setVoiceUploadSuccess(true);
+      if (voiceSuccessTimerRef.current) clearTimeout(voiceSuccessTimerRef.current);
+      voiceSuccessTimerRef.current = setTimeout(() => setVoiceUploadSuccess(false), 1800);
     } catch (err) {
-      onNotice?.((err as Error)?.message || 'Could not send voice message.');
+      const msg = (err as Error)?.message || 'Could not send voice message.';
+      setVoiceUploadError(msg);
+      onNotice?.(msg);
     } finally {
       setVoiceUploading(false);
       setVoiceUploadProgress(0);
@@ -179,6 +205,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     }
     if (valid.length === 0) return;
     const limit = mode === 'video' ? 1 : mode === 'photos' ? 6 : 4;
+    setUploadError('');
+    setUploadSuccess(false);
     setPendingMode(mode);
     setPendingFiles(valid.slice(0, limit));
   };
@@ -187,6 +215,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
     if (!pendingMode || pendingFiles.length === 0 || uploading) return;
     setUploading(true);
     setUploadProgress(2);
+    setUploadError('');
+    setUploadSuccess(false);
 
     try {
       const uploadedAttachments: ChatAttachment[] = [];
@@ -270,10 +300,18 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       });
       ringtoneService.playChatSendPop();
 
-      setPendingFiles([]);
-      setPendingMode(null);
+      setUploadSuccess(true);
+      if (closeModalTimerRef.current) clearTimeout(closeModalTimerRef.current);
+      closeModalTimerRef.current = setTimeout(() => {
+        setPendingFiles([]);
+        setPendingMode(null);
+        setUploadSuccess(false);
+        setUploadError('');
+      }, 650);
     } catch (err) {
-      onNotice?.((err as Error)?.message || 'Failed to upload media.');
+      const msg = (err as Error)?.message || 'Failed to upload media.';
+      setUploadError(msg);
+      onNotice?.(msg);
     } finally {
       setUploading(false);
       setUploadProgress(0);
@@ -284,7 +322,13 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const hasText = text.trim().length > 0;
 
   return (
-    <div className="px-3 sm:px-4 py-2.5 border-t border-[var(--zapp-border)] zapp-card-surface">
+    <div
+      className="px-3 sm:px-4 py-2.5 border-t"
+      style={{
+        backgroundColor: 'var(--zapp-chat-header)',
+        borderColor: 'var(--zapp-chat-border)',
+      }}
+    >
       {/* Hidden native file inputs */}
       <input
         ref={photoInputRef}
@@ -319,7 +363,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         className="hidden"
       />
 
-      {/* Compact voice upload progress pill */}
+      {/* Compact voice upload progress / success / error status */}
       {voiceUploading && (
         <div className="mb-2 px-3 py-1.5 rounded-xl bg-[var(--zapp-surface-2)] border border-[var(--zapp-border)] flex items-center gap-2 text-xs">
           <Loader2 className="w-3.5 h-3.5 animate-spin zapp-accent-text shrink-0" />
@@ -334,24 +378,54 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
         </div>
       )}
 
-      {/* Zapp Emoji & Sticker Picker Panel */}
+      {!voiceUploading && voiceUploadSuccess && (
+        <div className="mb-2 px-3 py-1.5 rounded-xl bg-emerald-500/12 border border-emerald-500/30 flex items-center gap-2 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+          <span>Voice message sent!</span>
+        </div>
+      )}
+
+      {!voiceUploading && voiceUploadError && (
+        <div className="mb-2 px-3 py-2 rounded-xl bg-rose-500/12 border border-rose-500/30 flex items-center gap-2 text-xs text-rose-600 dark:text-rose-400">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span className="flex-1 min-w-0">{voiceUploadError}</span>
+          <button
+            type="button"
+            onClick={() => setVoiceUploadError('')}
+            aria-label="Dismiss voice upload error"
+            className="p-0.5 rounded hover:bg-rose-500/20"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Zapp Emoji & Sticker Picker Panel (lazy-loaded on demand from chat emoji icon) */}
       {pickerTab && (
-        <EmojiStickerPicker
-          currentUid={currentUid}
-          initialTab={pickerTab}
-          customStickers={customStickers}
-          onSelectEmoji={handleInsertEmoji}
-          onSelectSticker={(meta) => {
-            void onSendSticker(meta)
-              .then(() => {
-                ringtoneService.playChatSendPop();
-              })
-              .catch((err) => {
-                onNotice?.((err as Error)?.message || 'Could not send sticker.');
-              });
-          }}
-          onClose={() => setPickerTab(null)}
-        />
+        <React.Suspense
+          fallback={
+            <div className="mb-2 h-24 rounded-2xl zapp-card-surface border border-[var(--zapp-border)] flex items-center justify-center text-xs text-[var(--zapp-text-muted)]">
+              Loading Zapp Studio...
+            </div>
+          }
+        >
+          <EmojiStickerPicker
+            currentUid={currentUid}
+            initialTab={pickerTab}
+            customStickers={customStickers}
+            onSelectEmoji={handleInsertEmoji}
+            onSelectSticker={(meta) => {
+              void onSendSticker(meta)
+                .then(() => {
+                  ringtoneService.playChatSendPop();
+                })
+                .catch((err) => {
+                  onNotice?.((err as Error)?.message || 'Could not send sticker.');
+                });
+            }}
+            onClose={() => setPickerTab(null)}
+          />
+        </React.Suspense>
       )}
 
       {/* Main Composer Row */}
@@ -409,25 +483,19 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                     </span>
                     Document / Audio
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAttachMenuOpen(false);
-                      setPickerTab('sticker');
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-surface-2)] transition text-left"
-                  >
-                    <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-500 flex items-center justify-center">
-                      <Sparkles className="w-4 h-4" />
-                    </span>
-                    Zapp Stickers
-                  </button>
                 </div>
               )}
             </div>
 
             {/* Text Input + Inline Emoji Toggle */}
-            <div className="flex-1 flex items-center bg-[var(--zapp-surface-2)] border border-[var(--zapp-border)] rounded-2xl px-2 focus-within:ring-2 focus-within:ring-[var(--zapp-accent)] transition">
+            <div
+              className="flex-1 flex items-center border rounded-2xl px-2 focus-within:ring-2 transition"
+              style={{
+                backgroundColor: 'var(--zapp-chat-input)',
+                borderColor: 'var(--zapp-chat-input-border)',
+                color: 'var(--zapp-chat-input-text)',
+              }}
+            >
               <button
                 type="button"
                 disabled={disabled || voiceUploading}
@@ -436,11 +504,10 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   setPickerTab((prev) => (prev ? null : 'emoji'));
                 }}
                 aria-label="Open Zapp Emojis and Stickers"
-                className={`w-9 h-9 rounded-xl flex items-center justify-center transition shrink-0 ${
-                  pickerTab
-                    ? 'zapp-accent-text bg-[var(--zapp-accent-soft)]'
-                    : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
-                }`}
+                className="w-9 h-9 rounded-xl flex items-center justify-center transition shrink-0 opacity-85 hover:opacity-100"
+                style={{
+                  color: pickerTab ? 'var(--zapp-chat-accent)' : 'var(--zapp-chat-input-text)',
+                }}
               >
                 <Smile className="w-5 h-5" />
               </button>
@@ -458,7 +525,8 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 }}
                 placeholder={placeholder}
                 maxLength={2000}
-                className="flex-1 bg-transparent px-2 py-2.5 text-sm outline-none min-w-0"
+                className="flex-1 bg-transparent px-2 py-2.5 text-sm outline-none min-w-0 placeholder:opacity-60"
+                style={{ color: 'var(--zapp-chat-input-text)' }}
               />
             </div>
           </>
@@ -470,7 +538,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
             type="submit"
             disabled={sendingText || disabled}
             aria-label="Send message"
-            className="w-11 h-11 rounded-2xl zapp-accent-bg text-white flex items-center justify-center shrink-0 shadow-sm hover:opacity-95 active:scale-95 disabled:opacity-40 transition"
+            className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm hover:opacity-95 active:scale-95 disabled:opacity-40 transition"
+            style={{
+              backgroundColor: 'var(--zapp-chat-out-start)',
+              color: 'var(--zapp-chat-out-text)',
+            }}
           >
             <Send className="w-4 h-4" />
           </button>
@@ -498,12 +570,18 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           uploading={uploading}
           uploadProgress={uploadProgress}
           uploadStatusText={uploadStatusText}
+          uploadError={uploadError}
+          uploadSuccess={uploadSuccess}
           onAddMorePhotos={
             pendingMode === 'photos'
-              ? (more) => setPendingFiles((prev) => [...prev, ...more].slice(0, 6))
+              ? (more) => {
+                  setUploadError('');
+                  setPendingFiles((prev) => [...prev, ...more].slice(0, 6));
+                }
               : undefined
           }
           onRemoveFile={(idx) => {
+            setUploadError('');
             setPendingFiles((prev) => {
               const next = prev.filter((_, i) => i !== idx);
               if (next.length === 0) setPendingMode(null);
@@ -513,8 +591,11 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
           onSend={(caption) => void handleSendPendingMedia(caption)}
           onCancel={() => {
             if (!uploading) {
+              if (closeModalTimerRef.current) clearTimeout(closeModalTimerRef.current);
               setPendingFiles([]);
               setPendingMode(null);
+              setUploadError('');
+              setUploadSuccess(false);
             }
           }}
         />

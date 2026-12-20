@@ -5,15 +5,35 @@ import {
   setDoc,
   Unsubscribe,
 } from 'firebase/firestore';
-import { COLLECTIONS, VR_CONFIG_DOC_ID } from '../core/constants';
+import { resolveApiUrl } from '../core/apiOrigin';
+import {
+  COLLECTIONS,
+  VR_CONFIG_DOC_ID,
+  VR_WORKSPACE_CONFIG_DOC_ID,
+} from '../core/constants';
 import { auth, db, handleFirestoreError, OperationType } from '../core/firebase';
+import {
+  DEFAULT_VR_REALITY_PACKAGES,
+  DEFAULT_VR_REALITY_POLICY,
+  DEFAULT_VR_WORKSPACE_POLICY,
+  validateVrRealityConfigPatch,
+  validateVrWorkspaceConfigPatch,
+  VR_FUTURE_COMPATIBILITY_SPEC,
+} from '../core/vrFeaturePolicy';
+import type {
+  VrAccessDecision,
+  VrFeatureKey,
+} from '../core/vrFeaturePolicy';
 import {
   VrHeadsetTierId,
   VrPackageOption,
   VrRealityConfig,
   VrUserAccess,
+  VrWorkspaceConfig,
 } from '../models/types';
 import { recordAdminAuditLog } from './adminAuthService';
+
+export { VR_FUTURE_COMPATIBILITY_SPEC };
 
 export interface VrTierSpecification {
   id: VrHeadsetTierId;
@@ -34,7 +54,7 @@ export const VR_TIER_SPECS: ReadonlyArray<VrTierSpecification> = [
       'Compatible 360-degree immersive backdrops',
     ],
     honestLimitation:
-      'Uses standard 2D camera feed with background segmentation where supported; does not generate volumetric 3D bodies.',
+      'Uses standard 2D camera feed with background segmentation where supported; does not generate volumetric 3D bodies. Not yet hardware-tested.',
   },
   {
     id: 'vr_plus',
@@ -46,7 +66,7 @@ export const VR_TIER_SPECS: ReadonlyArray<VrTierSpecification> = [
       'Spatial directional audio where supported by headset',
     ],
     honestLimitation:
-      'Life-size planar video presence with segmentation; true volumetric capture requires dedicated depth sensors.',
+      'Life-size planar video presence with segmentation; true volumetric capture requires dedicated depth sensors. Not yet hardware-tested.',
   },
   {
     id: 'vr_ultimate',
@@ -58,55 +78,35 @@ export const VR_TIER_SPECS: ReadonlyArray<VrTierSpecification> = [
       'Spatial audio and custom comfortable viewer distance scaling',
     ],
     honestLimitation:
-      'True volumetric live human reconstruction requires specialized multi-camera capture hardware outside standard phones.',
+      'True volumetric live human reconstruction requires specialized multi-camera capture hardware outside standard phones. Not yet hardware-tested.',
   },
 ];
 
-export const DEFAULT_VR_PACKAGES: VrPackageOption[] = [
-  {
-    id: 'pkg_vr_lite_30',
-    name: 'VR Lite Monthly',
-    tier: 'vr_lite',
-    priceUsd: 4.99,
-    durationDays: 30,
-    features: ['Smartphone VR viewer mode', '360° Forest, Beach & Mountain scenes', 'Manual renewal only (no auto-charge)'],
-    active: true,
-  },
-  {
-    id: 'pkg_vr_plus_30',
-    name: 'VR Plus Monthly',
-    tier: 'vr_plus',
-    priceUsd: 9.99,
-    durationDays: 30,
-    features: ['All VR Lite capabilities', 'Spatial audio where supported', 'Full realistic environment library'],
-    active: true,
-  },
-  {
-    id: 'pkg_vr_ultimate_30',
-    name: 'VR Ultimate Monthly',
-    tier: 'vr_ultimate',
-    priceUsd: 16.99,
-    durationDays: 30,
-    features: ['Standalone headset WebXR mode', '6DoF positional environments', 'Priority quality & comfort controls'],
-    active: true,
-  },
-];
+export const DEFAULT_VR_PACKAGES: VrPackageOption[] = DEFAULT_VR_REALITY_PACKAGES.map((p) => ({
+  ...p,
+  features: [...p.features],
+}));
 
 /**
- * STRICT DEFAULT: VR Reality Call starts LOCKED and HIDDEN from ordinary users.
+ * STRICT DEFAULT-OFF: VR Reality Call starts LOCKED and HIDDEN from ordinary users.
  */
 export const DEFAULT_VR_REALITY_CONFIG: VrRealityConfig = {
-  enabled: false,
-  showComingSoonPreview: false,
-  freeAccessEnabled: false,
-  trialDurationDays: 7,
-  invitePointsForTrial: 1,
-  zappPointsForTrial: 250,
-  enabledTiers: ['vr_lite', 'vr_plus', 'vr_ultimate'],
-  availableEnvironments: ['Forest', 'Beach', 'Mountains', 'Modern Room', 'Alpine Lake', 'Starlit Terrace'],
-  packages: DEFAULT_VR_PACKAGES,
-  paymentProviderReady: false,
-  updatedByUid: '',
+  ...DEFAULT_VR_REALITY_POLICY,
+  enabledTiers: [...DEFAULT_VR_REALITY_POLICY.enabledTiers],
+  availableEnvironments: [...DEFAULT_VR_REALITY_POLICY.availableEnvironments],
+  packages: DEFAULT_VR_PACKAGES.map((p) => ({ ...p, features: [...p.features] })),
+  allowedUids: [],
+};
+
+/**
+ * STRICT DEFAULT-OFF: VR Workspace starts LOCKED and HIDDEN from ordinary users.
+ */
+export const DEFAULT_VR_WORKSPACE_CONFIG: VrWorkspaceConfig = {
+  ...DEFAULT_VR_WORKSPACE_POLICY,
+  enabledTiers: [...DEFAULT_VR_WORKSPACE_POLICY.enabledTiers],
+  availableEnvironments: [...DEFAULT_VR_WORKSPACE_POLICY.availableEnvironments],
+  packages: DEFAULT_VR_WORKSPACE_POLICY.packages.map((p) => ({ ...p, features: [...p.features] })),
+  allowedUids: [],
 };
 
 export const EMPTY_VR_USER_ACCESS = (uid: string): VrUserAccess => ({
@@ -120,10 +120,84 @@ export const EMPTY_VR_USER_ACCESS = (uid: string): VrUserAccess => ({
   purchaseHistoryCount: 0,
 });
 
+function normalizeRealityConfig(raw: Partial<VrRealityConfig> | undefined): VrRealityConfig {
+  if (!raw) return { ...DEFAULT_VR_REALITY_CONFIG };
+  return {
+    ...DEFAULT_VR_REALITY_CONFIG,
+    ...raw,
+    enabled: raw.enabled === true,
+    showComingSoonPreview: raw.showComingSoonPreview === true,
+    freeAccessEnabled: raw.freeAccessEnabled === true,
+    trialEnabled: raw.trialEnabled === true,
+    rewardAccessEnabled: raw.rewardAccessEnabled === true,
+    eligibilityMode:
+      raw.eligibilityMode === 'none' ||
+      raw.eligibilityMode === 'admins_only' ||
+      raw.eligibilityMode === 'allowlist' ||
+      raw.eligibilityMode === 'trial_or_paid' ||
+      raw.eligibilityMode === 'all_users'
+        ? raw.eligibilityMode
+        : 'none',
+    allowedUids: Array.isArray(raw.allowedUids)
+      ? raw.allowedUids.filter((u): u is string => typeof u === 'string').slice(0, 200)
+      : [],
+    enabledTiers: Array.isArray(raw.enabledTiers)
+      ? raw.enabledTiers
+      : DEFAULT_VR_REALITY_CONFIG.enabledTiers,
+    availableEnvironments: Array.isArray(raw.availableEnvironments)
+      ? raw.availableEnvironments
+      : DEFAULT_VR_REALITY_CONFIG.availableEnvironments,
+    packages: Array.isArray(raw.packages)
+      ? raw.packages
+      : DEFAULT_VR_REALITY_CONFIG.packages,
+    paymentProviderReady: raw.paymentProviderReady === true,
+  };
+}
+
+function normalizeWorkspaceConfig(raw: Partial<VrWorkspaceConfig> | undefined): VrWorkspaceConfig {
+  if (!raw) return { ...DEFAULT_VR_WORKSPACE_CONFIG };
+  return {
+    ...DEFAULT_VR_WORKSPACE_CONFIG,
+    ...raw,
+    enabled: raw.enabled === true,
+    showComingSoonPreview: raw.showComingSoonPreview === true,
+    freeAccessEnabled: raw.freeAccessEnabled === true,
+    trialEnabled: raw.trialEnabled === true,
+    rewardAccessEnabled: raw.rewardAccessEnabled === true,
+    eligibilityMode:
+      raw.eligibilityMode === 'none' ||
+      raw.eligibilityMode === 'admins_only' ||
+      raw.eligibilityMode === 'allowlist' ||
+      raw.eligibilityMode === 'trial_or_paid' ||
+      raw.eligibilityMode === 'all_users'
+        ? raw.eligibilityMode
+        : 'none',
+    allowedUids: Array.isArray(raw.allowedUids)
+      ? raw.allowedUids.filter((u): u is string => typeof u === 'string').slice(0, 200)
+      : [],
+    screenSharingEnabled: raw.screenSharingEnabled === true,
+    spatialAudioEnabled: raw.spatialAudioEnabled === true,
+    webXrRequired: raw.webXrRequired !== false,
+    maxParticipants:
+      typeof raw.maxParticipants === 'number' && Number.isFinite(raw.maxParticipants)
+        ? Math.max(2, Math.min(16, Math.round(raw.maxParticipants)))
+        : DEFAULT_VR_WORKSPACE_CONFIG.maxParticipants,
+    enabledTiers: Array.isArray(raw.enabledTiers)
+      ? raw.enabledTiers
+      : DEFAULT_VR_WORKSPACE_CONFIG.enabledTiers,
+    availableEnvironments: Array.isArray(raw.availableEnvironments)
+      ? raw.availableEnvironments
+      : DEFAULT_VR_WORKSPACE_CONFIG.availableEnvironments,
+    packages: Array.isArray(raw.packages)
+      ? raw.packages
+      : DEFAULT_VR_WORKSPACE_CONFIG.packages,
+    paymentProviderReady: raw.paymentProviderReady === true,
+  };
+}
+
 export function subscribeVrRealityConfig(
   onData: (config: VrRealityConfig) => void,
 ): Unsubscribe {
-  const path = `${COLLECTIONS.APP_CONFIG}/${VR_CONFIG_DOC_ID}`;
   return onSnapshot(
     doc(db, COLLECTIONS.APP_CONFIG, VR_CONFIG_DOC_ID),
     (snap) => {
@@ -131,27 +205,30 @@ export function subscribeVrRealityConfig(
         onData({ ...DEFAULT_VR_REALITY_CONFIG });
         return;
       }
-      const raw = snap.data() as Partial<VrRealityConfig>;
-      onData({
-        ...DEFAULT_VR_REALITY_CONFIG,
-        ...raw,
-        enabled: raw.enabled === true,
-        showComingSoonPreview: raw.showComingSoonPreview === true,
-        freeAccessEnabled: raw.freeAccessEnabled === true,
-        enabledTiers: Array.isArray(raw.enabledTiers)
-          ? raw.enabledTiers
-          : DEFAULT_VR_REALITY_CONFIG.enabledTiers,
-        availableEnvironments: Array.isArray(raw.availableEnvironments)
-          ? raw.availableEnvironments
-          : DEFAULT_VR_REALITY_CONFIG.availableEnvironments,
-        packages: Array.isArray(raw.packages)
-          ? raw.packages
-          : DEFAULT_VR_REALITY_CONFIG.packages,
-      });
+      onData(normalizeRealityConfig(snap.data() as Partial<VrRealityConfig>));
     },
     () => {
       // Fail closed (locked & hidden) if unreadable
       onData({ ...DEFAULT_VR_REALITY_CONFIG });
+    },
+  );
+}
+
+export function subscribeVrWorkspaceConfig(
+  onData: (config: VrWorkspaceConfig) => void,
+): Unsubscribe {
+  return onSnapshot(
+    doc(db, COLLECTIONS.APP_CONFIG, VR_WORKSPACE_CONFIG_DOC_ID),
+    (snap) => {
+      if (!snap.exists()) {
+        onData({ ...DEFAULT_VR_WORKSPACE_CONFIG });
+        return;
+      }
+      onData(normalizeWorkspaceConfig(snap.data() as Partial<VrWorkspaceConfig>));
+    },
+    () => {
+      // Fail closed (locked & hidden) if unreadable
+      onData({ ...DEFAULT_VR_WORKSPACE_CONFIG });
     },
   );
 }
@@ -170,38 +247,157 @@ export function subscribeMyVrAccess(
   );
 }
 
-export async function saveVrRealityConfigAdmin(
-  next: Omit<VrRealityConfig, 'updatedByUid' | 'updatedAt'>,
-): Promise<void> {
+async function saveConfigViaServerOrStaticFallback(params: {
+  feature: VrFeatureKey;
+  payload: Record<string, unknown>;
+  auditAction: string;
+  auditSummary: string;
+}): Promise<{ savedVia: 'server' | 'firestore_direct' }> {
   const user = auth.currentUser;
   if (!user) throw new Error('Sign in required.');
-  const path = `${COLLECTIONS.APP_CONFIG}/${VR_CONFIG_DOC_ID}`;
-  const clean: Omit<VrRealityConfig, 'updatedAt'> = {
-    enabled: Boolean(next.enabled),
-    showComingSoonPreview: Boolean(next.showComingSoonPreview),
-    freeAccessEnabled: Boolean(next.freeAccessEnabled),
-    trialDurationDays: Math.max(1, Math.min(90, Math.round(next.trialDurationDays || 7))),
-    invitePointsForTrial: Math.max(1, Math.min(50, Math.round(next.invitePointsForTrial || 1))),
-    zappPointsForTrial: Math.max(0, Math.min(100_000, Math.round(next.zappPointsForTrial || 250))),
-    enabledTiers: next.enabledTiers.slice(0, 3),
-    availableEnvironments: next.availableEnvironments.slice(0, 20),
-    packages: next.packages.slice(0, 10),
-    paymentProviderReady: Boolean(next.paymentProviderReady),
-    updatedByUid: user.uid,
-  };
 
+  const idToken = await user.getIdToken();
+  const configUrl = resolveApiUrl(`/api/admin/vr/config/${params.feature}`);
+  if (configUrl) {
+    try {
+      const resp = await fetch(configUrl, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(params.payload),
+      });
+
+      if (resp.ok) {
+        return { savedVia: 'server' };
+      }
+
+      // Only fall back to direct Firestore write when running on static hosting where /api is absent (404)
+      if (resp.status !== 404) {
+        const errBody = (await resp.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(
+          errBody?.error || `Server rejected VR configuration update (HTTP ${resp.status}).`,
+        );
+      }
+    } catch (err) {
+      // Re-throw explicit HTTP/validation rejections; only fall back on network absence (static GitHub Pages)
+      if (err instanceof Error && !(err instanceof TypeError)) {
+        throw err;
+      }
+    }
+  }
+
+  const path = `${COLLECTIONS.APP_CONFIG}/${params.feature}`;
   try {
-    await setDoc(doc(db, COLLECTIONS.APP_CONFIG, VR_CONFIG_DOC_ID), {
-      ...clean,
+    await setDoc(doc(db, COLLECTIONS.APP_CONFIG, params.feature), {
+      ...params.payload,
+      updatedByUid: user.uid,
       updatedAt: serverTimestamp(),
     });
     await recordAdminAuditLog({
-      action: 'update_vr_config',
+      action: params.auditAction,
       targetType: 'vr_config',
-      targetId: VR_CONFIG_DOC_ID,
-      summary: `Updated VR Reality Call config (enabled=${clean.enabled}, comingSoon=${clean.showComingSoonPreview}, trialDays=${clean.trialDurationDays})`,
+      targetId: params.feature,
+      summary: params.auditSummary.slice(0, 300),
     });
+    return { savedVia: 'firestore_direct' };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveVrRealityConfigAdmin(
+  next: Omit<VrRealityConfig, 'updatedByUid' | 'updatedAt'>,
+): Promise<{ savedVia: 'server' | 'firestore_direct' }> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sign in required.');
+
+  const validated = validateVrRealityConfigPatch(next, user.uid);
+  if (!validated.ok) {
+    throw new Error(validated.error);
+  }
+
+  const clean = validated.config;
+  return saveConfigViaServerOrStaticFallback({
+    feature: VR_CONFIG_DOC_ID,
+    payload: clean as unknown as Record<string, unknown>,
+    auditAction: 'update_vr_config',
+    auditSummary: `Updated VR Reality Call flags (enabled=${clean.enabled}, trial=${clean.trialEnabled}, rewardAccess=${clean.rewardAccessEnabled}, mode=${clean.eligibilityMode})`,
+  });
+}
+
+export async function saveVrWorkspaceConfigAdmin(
+  next: Omit<VrWorkspaceConfig, 'updatedByUid' | 'updatedAt'>,
+): Promise<{ savedVia: 'server' | 'firestore_direct' }> {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sign in required.');
+
+  const validated = validateVrWorkspaceConfigPatch(next, user.uid);
+  if (!validated.ok) {
+    throw new Error(validated.error);
+  }
+
+  const clean = validated.config;
+  return saveConfigViaServerOrStaticFallback({
+    feature: VR_WORKSPACE_CONFIG_DOC_ID,
+    payload: clean as unknown as Record<string, unknown>,
+    auditAction: 'update_vr_workspace_config',
+    auditSummary: `Updated VR Workspace flags (enabled=${clean.enabled}, trial=${clean.trialEnabled}, rewardAccess=${clean.rewardAccessEnabled}, mode=${clean.eligibilityMode})`,
+  });
+}
+
+export async function checkVrSessionAuthorizationServer(
+  feature: VrFeatureKey,
+): Promise<VrAccessDecision & { mode?: string; sessionCreated?: boolean }> {
+  const user = auth.currentUser;
+  if (!user) {
+    return {
+      allowed: false,
+      code: 'ineligible',
+      reason: 'Sign in required.',
+      sessionCreated: false,
+    };
+  }
+
+  const authUrl = resolveApiUrl('/api/vr/session/authorize');
+  if (!authUrl) {
+    return {
+      allowed: false,
+      code: 'feature_disabled',
+      reason: 'Backend HTTPS origin (VITE_API_BASE_URL) is not configured; VR remains locked.',
+      sessionCreated: false,
+    };
+  }
+
+  try {
+    const idToken = await user.getIdToken();
+    const resp = await fetch(authUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ feature }),
+    });
+    const body = (await resp.json().catch(() => null)) as
+      | (VrAccessDecision & { mode?: string; sessionCreated?: boolean })
+      | null;
+    if (body && typeof body.allowed === 'boolean') {
+      return body;
+    }
+    return {
+      allowed: false,
+      code: 'feature_disabled',
+      reason: 'Unable to verify VR authorization from server; access remains locked.',
+      sessionCreated: false,
+    };
+  } catch {
+    return {
+      allowed: false,
+      code: 'feature_disabled',
+      reason: 'Server authorization endpoint unavailable; access remains locked.',
+      sessionCreated: false,
+    };
   }
 }

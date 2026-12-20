@@ -16,6 +16,7 @@ import { COLLECTIONS, AVATAR_PRESETS } from '../core/constants';
 import { db, handleFirestoreError, OperationType } from '../core/firebase';
 import { isValidUsernameFormat, normalizeUsername } from '../core/utils';
 import { AppUser, UserPresence } from '../models/types';
+import { trackAnalyticsEvent } from './analyticsService';
 
 export const PRESENCE_STALE_MS = 150_000;
 
@@ -123,6 +124,29 @@ export function subscribeUserProfile(
   );
 }
 
+export function subscribeUserProfileWithMeta(
+  uid: string,
+  onData: (user: AppUser | null, meta: { fromCache: boolean }) => void,
+  onError?: (error: unknown) => void,
+): Unsubscribe {
+  const path = `${COLLECTIONS.USERS}/${uid}`;
+  return onSnapshot(
+    doc(db, COLLECTIONS.USERS, uid),
+    (snap) => {
+      onData(snap.exists() ? (snap.data() as AppUser) : null, {
+        fromCache: snap.metadata.fromCache,
+      });
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+        return;
+      }
+      handleFirestoreError(error, OperationType.GET, path);
+    },
+  );
+}
+
 export async function createUserProfile(params: {
   uid: string;
   email: string;
@@ -182,6 +206,7 @@ export async function createUserProfile(params: {
 
   try {
     await batch.commit();
+    void trackAnalyticsEvent('session_start', 'registration');
     return {
       uid: params.uid,
       displayName,

@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { trackAnalyticsEvent } from '../services/analyticsService';
 
 interface State {
   hasError: boolean;
@@ -14,6 +15,10 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
 
   static getDerivedStateFromError(error: Error): State {
     return { hasError: true, message: error.message || 'Something went wrong.' };
+  }
+
+  componentDidCatch() {
+    void trackAnalyticsEvent('client_error', 'react_boundary');
   }
 
   render() {

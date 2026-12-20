@@ -118,6 +118,18 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPushSubscription(data, uid, deviceId) {
+      return data.keys().hasAll(['ownerUid', 'deviceId', 'endpoint', 'p256dh', 'auth', 'userAgent', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'deviceId', 'endpoint', 'p256dh', 'auth', 'userAgent', 'updatedAt'])
+        && data.ownerUid is string && data.ownerUid == uid && isValidId(data.ownerUid)
+        && data.deviceId is string && data.deviceId == deviceId && data.deviceId.size() >= 4 && data.deviceId.size() <= 80 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.endpoint is string && data.endpoint.size() >= 16 && data.endpoint.size() <= 2048 && data.endpoint.matches('^https://.+')
+        && data.p256dh is string && data.p256dh.size() >= 16 && data.p256dh.size() <= 256
+        && data.auth is string && data.auth.size() >= 16 && data.auth.size() <= 256
+        && data.userAgent is string && data.userAgent.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
     function isValidCallPrivacy(data) {
       return data.keys().hasAll(['callPrivacy', 'silenceUnknownCallers', 'relayOnlyIce', 'updatedAt'])
         && data.keys().hasOnly(['callPrivacy', 'silenceUnknownCallers', 'relayOnlyIce', 'updatedAt'])
@@ -161,6 +173,23 @@ service cloud.firestore {
         && data.blockRequested is bool
         && data.status == 'submitted'
         && data.createdAt is timestamp;
+    }
+
+    function isValidAbuseReportAdminUpdate(data) {
+      return data.keys().hasAll([
+          'reporterUid', 'reportedUid', 'contextType', 'contextId',
+          'reason', 'details', 'blockRequested', 'status', 'createdAt',
+          'resolutionNote', 'reviewedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'reporterUid', 'reportedUid', 'contextType', 'contextId',
+          'reason', 'details', 'blockRequested', 'status', 'createdAt',
+          'resolutionNote', 'reviewedByUid', 'updatedAt'
+        ])
+        && data.status in ['submitted', 'reviewing', 'resolved', 'dismissed']
+        && data.resolutionNote is string && data.resolutionNote.size() <= 500
+        && data.reviewedByUid is string && isValidId(data.reviewedByUid)
+        && data.updatedAt is timestamp;
     }
 
     function isValidUsernameClaim(data) {
@@ -281,6 +310,25 @@ service cloud.firestore {
         && data.size is int && data.size >= 1 && data.size <= 600000
         && data.dataUrl is string && data.dataUrl.size() >= 16 && data.dataUrl.size() <= 780000
         && data.createdAt is timestamp;
+    }
+
+    function isValidChatMediaStorageRef(data, scopeType, scopeId, mediaId) {
+      return data.keys().hasAll(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'storagePath', 'storageBackend', 'createdAt'])
+        && data.keys().hasOnly(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'storagePath', 'storageBackend', 'createdAt'])
+        && data.mediaId is string && data.mediaId == mediaId && isValidId(data.mediaId) && data.mediaId.size() <= 64
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
+        && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 100
+        && data.size is int && data.size >= 1 && data.size <= 26214400
+        && data.storageBackend == 'firebase_storage'
+        && data.storagePath is string
+        && data.storagePath == ('zapp-media/' + scopeType + '/' + scopeId + '/' + data.ownerUid + '/' + mediaId)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatMediaDoc(data, scopeType, scopeId, mediaId) {
+      return isValidChatMediaStorageRef(data, scopeType, scopeId, mediaId)
+        || isValidChatMediaBackup(data, mediaId);
     }
 
     function isValidMessage(data, maxSeen) {
@@ -444,6 +492,223 @@ service cloud.firestore {
         && data.text is string && data.text.size() >= 3 && data.text.size() <= 200
         && data.createdByUid is string && isValidId(data.createdByUid)
         && data.createdAt is timestamp;
+    }
+
+    function isValidBrainGameId(id) {
+      return id in [
+        'wooden_puzzle',
+        'memory_master',
+        'word_builder',
+        'math_battle',
+        'hidden_object',
+        'pattern_master',
+        'shape_builder',
+        'detective_challenge',
+        'geography_challenge',
+        'scientific_challenge',
+        'tower_builder',
+        'route_master',
+        'chess_strategy',
+        'build_the_machine',
+        'observation_master',
+        'emergency_decision_challenge'
+      ];
+    }
+
+    function isValidBrainConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll(['mode', 'difficulty', 'maxPlayers', 'roundCount', 'turnSeconds', 'privateOnly', 'seed'])
+        && cfg.keys().hasOnly(['mode', 'difficulty', 'maxPlayers', 'roundCount', 'turnSeconds', 'privateOnly', 'seed'])
+        && cfg.mode in ['1v1', '2v2', 'ffa']
+        && cfg.difficulty in ['easy', 'medium', 'hard', 'expert']
+        && cfg.maxPlayers is int && cfg.maxPlayers >= 2 && cfg.maxPlayers <= 4
+        && cfg.roundCount is int && cfg.roundCount >= 1 && cfg.roundCount <= 20
+        && cfg.turnSeconds is int && cfg.turnSeconds >= 5 && cfg.turnSeconds <= 180
+        && cfg.privateOnly is bool
+        && cfg.seed is int && cfg.seed >= 1 && cfg.seed <= 2147483647;
+    }
+
+    function isValidBrainFinalResultRef(res) {
+      return res == null || (
+        res is map
+        && res.keys().hasAll(['resultVersion', 'winnerUids', 'winnerTeam', 'isDraw', 'summaryCode', 'finalScores', 'teamScores'])
+        && res.keys().hasOnly(['resultVersion', 'winnerUids', 'winnerTeam', 'isDraw', 'summaryCode', 'finalScores', 'teamScores'])
+        && res.resultVersion is int && res.resultVersion >= 1 && res.resultVersion <= 10
+        && res.winnerUids is list && res.winnerUids.size() <= 4
+        && (res.winnerUids.size() == 0 || (res.winnerUids[0] is string && isValidId(res.winnerUids[0])))
+        && res.winnerTeam in ['', 'alpha', 'beta', 'solo']
+        && res.isDraw is bool
+        && res.summaryCode is string && res.summaryCode.size() >= 1 && res.summaryCode.size() <= 48
+        && res.finalScores is map && res.finalScores.size() <= 4
+        && res.teamScores is map
+        && res.teamScores.keys().hasAll(['alpha', 'beta'])
+        && res.teamScores.keys().hasOnly(['alpha', 'beta'])
+        && res.teamScores.alpha is int && res.teamScores.alpha >= 0 && res.teamScores.alpha <= 400000
+        && res.teamScores.beta is int && res.teamScores.beta >= 0 && res.teamScores.beta <= 400000
+      );
+    }
+
+    function isValidBrainSession(data, roomId, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'roomId', 'gameId', 'hostUid', 'playerUids', 'invitedUids',
+          'teamAssignments', 'status', 'currentTurnUid', 'turnOrder', 'turnIndex',
+          'turnEndsAtMs', 'roundIndex', 'revision', 'lastActionId', 'pointsAwarded',
+          'config', 'finalResultRef', 'createdAt', 'startedAt', 'completedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'roomId', 'gameId', 'hostUid', 'playerUids', 'invitedUids',
+          'teamAssignments', 'status', 'currentTurnUid', 'turnOrder', 'turnIndex',
+          'turnEndsAtMs', 'roundIndex', 'revision', 'lastActionId', 'pointsAwarded',
+          'config', 'finalResultRef', 'createdAt', 'startedAt', 'completedAt', 'updatedAt'
+        ])
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
+        && isValidBrainGameId(data.gameId)
+        && data.hostUid is string && isValidId(data.hostUid)
+        && data.playerUids is list && data.playerUids.size() <= 4
+        && (data.playerUids.size() == 0 || (data.playerUids[0] is string && isValidId(data.playerUids[0])))
+        && data.invitedUids is list && data.invitedUids.size() <= 16
+        && (data.invitedUids.size() == 0 || (data.invitedUids[0] is string && isValidId(data.invitedUids[0])))
+        && data.teamAssignments is map && data.teamAssignments.size() <= 4
+        && data.status in ['lobby', 'ready', 'active', 'paused', 'completed', 'cancelled']
+        && (data.status == 'cancelled' || (data.playerUids.size() >= 1 && data.hostUid in data.playerUids))
+        && data.currentTurnUid is string && data.currentTurnUid.size() <= 128
+        && data.turnOrder is list && data.turnOrder.size() <= 4
+        && (data.turnOrder.size() == 0 || (data.turnOrder[0] is string && isValidId(data.turnOrder[0])))
+        && data.turnIndex is int && data.turnIndex >= 0 && data.turnIndex <= 4
+        && data.turnEndsAtMs is int && data.turnEndsAtMs >= 0
+        && data.roundIndex is int && data.roundIndex >= 0 && data.roundIndex <= 20
+        && data.revision is int && data.revision >= 1 && data.revision <= 1000000
+        && data.lastActionId is string && data.lastActionId.size() <= 96
+        && data.pointsAwarded is bool
+        && isValidBrainConfig(data.config)
+        && isValidBrainFinalResultRef(data.finalResultRef)
+        && data.createdAt is timestamp
+        && (data.startedAt == null || data.startedAt is timestamp)
+        && (data.completedAt == null || data.completedAt is timestamp)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBrainPlayerState(data, roomId, sessionId, playerId) {
+      return data.keys().hasAll([
+          'playerId', 'sessionId', 'roomId', 'role', 'team', 'ready', 'connected',
+          'connectionState', 'score', 'streak', 'progressPct', 'movesCount',
+          'lastActionId', 'lastActionSeq', 'lastHeartbeatAtMs', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'playerId', 'sessionId', 'roomId', 'role', 'team', 'ready', 'connected',
+          'connectionState', 'score', 'streak', 'progressPct', 'movesCount',
+          'lastActionId', 'lastActionSeq', 'lastHeartbeatAtMs', 'joinedAt', 'updatedAt'
+        ])
+        && data.playerId is string && data.playerId == playerId && isValidId(data.playerId)
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
+        && data.role in ['host', 'player']
+        && data.team in ['alpha', 'beta', 'solo']
+        && data.ready is bool
+        && data.connected is bool
+        && data.connectionState in ['connected', 'reconnecting', 'disconnected']
+        && data.score is int && data.score >= 0 && data.score <= 100000
+        && data.streak is int && data.streak >= 0 && data.streak <= 500
+        && data.progressPct is int && data.progressPct >= 0 && data.progressPct <= 100
+        && data.movesCount is int && data.movesCount >= 0 && data.movesCount <= 10000
+        && data.lastActionId is string && data.lastActionId.size() <= 96
+        && data.lastActionSeq is int && data.lastActionSeq >= 1 && data.lastActionSeq <= 100000
+        && data.lastHeartbeatAtMs is int && data.lastHeartbeatAtMs >= 0
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBrainEvent(data, roomId, sessionId, eventId) {
+      return data.keys().hasAll([
+          'eventId', 'actionId', 'sessionId', 'roomId', 'actorUid', 'type',
+          'roundIndex', 'revision', 'summary', 'payloadJson', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'actionId', 'sessionId', 'roomId', 'actorUid', 'type',
+          'roundIndex', 'revision', 'summary', 'payloadJson', 'createdAt'
+        ])
+        && data.eventId is string && data.eventId == eventId && isValidId(data.eventId) && eventId.size() <= 96
+        && data.actionId is string && data.actionId == eventId && isValidId(data.actionId) && data.actionId.size() <= 96
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
+        && data.actorUid is string && isValidId(data.actorUid)
+        && data.type in [
+          'session_created', 'player_joined', 'player_left', 'player_ready',
+          'teams_updated', 'host_migrated', 'match_started', 'turn_advanced',
+          'player_action', 'player_reconnected', 'match_paused', 'match_resumed',
+          'match_completed', 'match_cancelled', 'points_awarded'
+        ]
+        && data.roundIndex is int && data.roundIndex >= 0 && data.roundIndex <= 20
+        && data.revision is int && data.revision >= 1 && data.revision <= 1000000
+        && data.summary is string && data.summary.size() <= 160
+        && data.payloadJson is string && data.payloadJson.size() <= 4000
+        && data.createdAt is timestamp;
+    }
+
+    function isBrainSessionMember(roomId, sessionId) {
+      return isRoomMember(roomId)
+        && exists(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId))
+        && request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId)).data.playerUids;
+    }
+
+    function isBrainSessionHost(roomId, sessionId) {
+      return isRoomMember(roomId)
+        && exists(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId))
+        && get(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId)).data.hostUid == request.auth.uid;
+    }
+
+    function isValidWoodenPuzzleBoard(data, roomId, sessionId) {
+      return data.keys().hasAll([
+          'boardId', 'sessionId', 'roomId', 'puzzleSize', 'cols', 'rows',
+          'categoryId', 'itemId', 'playStyle', 'status', 'seed', 'slots',
+          'lockedBySlot', 'placedCount', 'movesCount', 'lastMoveFromSlot',
+          'lastMoveToSlot', 'lastMoveByUid', 'lastActionId', 'activeTurnUid',
+          'turnOrder', 'turnIndex', 'previewEndsAtMs', 'matchEndsAtMs',
+          'startedAtMs', 'completedAtMs', 'winnerUid', 'winnerTeam',
+          'isDraw', 'revision', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'boardId', 'sessionId', 'roomId', 'puzzleSize', 'cols', 'rows',
+          'categoryId', 'itemId', 'playStyle', 'status', 'seed', 'slots',
+          'lockedBySlot', 'placedCount', 'movesCount', 'lastMoveFromSlot',
+          'lastMoveToSlot', 'lastMoveByUid', 'lastActionId', 'activeTurnUid',
+          'turnOrder', 'turnIndex', 'previewEndsAtMs', 'matchEndsAtMs',
+          'startedAtMs', 'completedAtMs', 'winnerUid', 'winnerTeam',
+          'isDraw', 'revision', 'updatedAt'
+        ])
+        && data.boardId == 'main'
+        && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
+        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
+        && data.puzzleSize in [16, 24, 30]
+        && data.cols is int && data.rows is int && (data.cols * data.rows == data.puzzleSize)
+        && data.categoryId in ['pictures', 'numbers', 'alphabet', 'shapes', 'diagrams']
+        && data.itemId is string && isValidId(data.itemId) && data.itemId.size() <= 64
+        && data.playStyle in ['speed_battle', 'turn_based']
+        && data.status in ['preview', 'active', 'solved', 'expired']
+        && data.seed is int && data.seed >= 1 && data.seed <= 2147483647
+        && data.slots is list && data.slots.size() == data.puzzleSize
+        && data.slots[0] is int
+        && data.lockedBySlot is map && data.lockedBySlot.size() <= data.puzzleSize
+        && data.placedCount is int && data.placedCount >= 0 && data.placedCount <= data.puzzleSize
+        && data.movesCount is int && data.movesCount >= 0 && data.movesCount <= 50000
+        && data.lastMoveFromSlot is int && data.lastMoveFromSlot >= -1 && data.lastMoveFromSlot < data.puzzleSize
+        && data.lastMoveToSlot is int && data.lastMoveToSlot >= -1 && data.lastMoveToSlot < data.puzzleSize
+        && data.lastMoveByUid is string && data.lastMoveByUid.size() <= 128
+        && data.lastActionId is string && data.lastActionId.size() <= 96
+        && data.activeTurnUid is string && data.activeTurnUid.size() <= 128
+        && data.turnOrder is list && data.turnOrder.size() <= 4
+        && (data.turnOrder.size() == 0 || (data.turnOrder[0] is string && isValidId(data.turnOrder[0])))
+        && data.turnIndex is int && data.turnIndex >= 0 && data.turnIndex <= 4
+        && data.previewEndsAtMs is int && data.previewEndsAtMs >= 0
+        && data.matchEndsAtMs is int && data.matchEndsAtMs >= data.previewEndsAtMs
+        && data.startedAtMs is int && data.startedAtMs >= 0
+        && data.completedAtMs is int && data.completedAtMs >= 0
+        && data.winnerUid is string && data.winnerUid.size() <= 128
+        && data.winnerTeam in ['', 'alpha', 'beta', 'solo']
+        && data.isDraw is bool
+        && data.revision is int && data.revision >= 1 && data.revision <= 1000000
+        && data.updatedAt is timestamp;
     }
 
     function isValidWorld3dCamera(cam) {
@@ -938,6 +1203,15 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(stickerId);
       }
+
+      match /pushSubscriptions/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(deviceId);
+        allow list: if isOwner(userId) && isValidId(userId);
+        allow create, update: if isOwner(userId) && isValidId(userId) && isValidId(deviceId)
+          && isValidPushSubscription(incoming(), userId, deviceId)
+          && incoming().updatedAt == request.time;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(deviceId);
+      }
     }
 
     match /usernames/{username} {
@@ -1055,7 +1329,7 @@ service cloud.firestore {
             get(/databases/$(database)/documents/chats/$(chatId)).data.members[0],
             get(/databases/$(database)/documents/chats/$(chatId)).data.members[1]
           )
-          && isValidChatMediaBackup(incoming(), mediaId)
+          && isValidChatMediaDoc(incoming(), 'chat', chatId, mediaId)
           && incoming().ownerUid == request.auth.uid
           && incoming().createdAt == request.time;
         allow update: if false;
@@ -1257,7 +1531,7 @@ service cloud.firestore {
         allow list: if false;
         allow create: if isSignedIn() && isValidId(roomId) && isValidId(mediaId)
           && isRoomMember(roomId)
-          && isValidChatMediaBackup(incoming(), mediaId)
+          && isValidChatMediaDoc(incoming(), 'room', roomId, mediaId)
           && incoming().ownerUid == request.auth.uid
           && incoming().createdAt == request.time;
         allow update: if false;
@@ -1313,23 +1587,50 @@ service cloud.firestore {
         allow list: if isSignedIn() && isValidId(roomId) && isRoomMember(roomId);
         allow create: if isSignedIn() && isValidId(roomId) && isValidId(gameId)
           && isRoomMember(roomId)
+          && isNotBlockedByRoomAdmin(roomId)
           && isValidGame(incoming())
           && incoming().hostUid == request.auth.uid
+          && incoming().status == 'lobby'
+          && incoming().players.size() == 1
+          && incoming().players[0] == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
         allow update: if isSignedIn() && isValidId(roomId) && isValidId(gameId)
           && isRoomMember(roomId)
+          && isNotBlockedByRoomAdmin(roomId)
           && isValidGame(incoming())
           && existing().status != 'finished'
           && incoming().hostUid == existing().hostUid
           && incoming().type == existing().type
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'players', 'eliminated', 'currentTurnUid', 'turnEndsAt',
-            'currentPrompt', 'currentOptions', 'correctIndex', 'words',
-            'questionIndex', 'roundAnswers', 'scores', 'loserUid', 'loserTask', 'updatedAt'
-          ]);
+          && (
+            // Self-join in lobby only (cannot add/remove other users)
+            (existing().status == 'lobby'
+              && !(request.auth.uid in existing().players)
+              && request.auth.uid in incoming().players
+              && incoming().players.hasAll(existing().players)
+              && incoming().players.size() == existing().players.size() + 1
+              && incoming().diff(existing()).affectedKeys().hasOnly(['players', 'scores', 'updatedAt']))
+            // Active game or lobby host/turn-player transitions
+            || (request.auth.uid == existing().hostUid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'players', 'eliminated', 'currentTurnUid', 'turnEndsAt',
+                'currentPrompt', 'currentOptions', 'correctIndex', 'words',
+                'questionIndex', 'roundAnswers', 'scores', 'loserUid', 'loserTask', 'updatedAt'
+              ]))
+            || (existing().status == 'active'
+              && request.auth.uid in existing().players
+              && request.auth.uid == existing().currentTurnUid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'eliminated', 'currentTurnUid', 'turnEndsAt',
+                'currentPrompt', 'words', 'scores', 'loserUid', 'loserTask', 'updatedAt'
+              ]))
+            || (existing().status == 'active'
+              && existing().type == 'quiz'
+              && request.auth.uid in existing().players
+              && incoming().diff(existing()).affectedKeys().hasOnly(['roundAnswers', 'scores', 'updatedAt']))
+          );
         allow delete: if false;
       }
 
@@ -1340,14 +1641,41 @@ service cloud.firestore {
           && weekId.matches('^[0-9]{4}-W[0-9]{2}$')
           && isRoomMember(roomId)
           && isValidPlayerScore(incoming(), uid)
-          && incoming().updatedAt == request.time;
+          && incoming().updatedAt == request.time
+          && (
+            // Owner initializes own weekly score doc with bounded starting values
+            (request.auth.uid == uid
+              && incoming().points <= 1000
+              && incoming().messagesSent <= 1
+              && incoming().laughReactionsReceived <= 1)
+            // Another room member may only initialize a doc when reacting with 😂
+            || (request.auth.uid != uid
+              && incoming().points == 0
+              && incoming().messagesSent == 0
+              && incoming().laughReactionsReceived == 1)
+          );
         allow update: if isSignedIn() && isValidId(roomId) && isValidId(weekId) && isValidId(uid)
           && weekId.matches('^[0-9]{4}-W[0-9]{2}$')
           && isRoomMember(roomId)
           && isValidPlayerScore(incoming(), uid)
           && incoming().uid == existing().uid
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'laughReactionsReceived', 'messagesSent', 'updatedAt']);
+          && (
+            // Owner: strictly bounded increments (prevents massive single-write forgery)
+            (request.auth.uid == uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['points', 'laughReactionsReceived', 'messagesSent', 'updatedAt'])
+              && incoming().points >= existing().points
+              && incoming().points <= existing().points + 1000
+              && incoming().messagesSent >= existing().messagesSent
+              && incoming().messagesSent <= existing().messagesSent + 1
+              && incoming().laughReactionsReceived >= existing().laughReactionsReceived - 1
+              && incoming().laughReactionsReceived <= existing().laughReactionsReceived + 1)
+            // Non-owner: may ONLY toggle laughReactionsReceived by ±1 (never touch points or messagesSent)
+            || (request.auth.uid != uid
+              && incoming().diff(existing()).affectedKeys().hasOnly(['laughReactionsReceived', 'updatedAt'])
+              && incoming().laughReactionsReceived >= existing().laughReactionsReceived - 1
+              && incoming().laughReactionsReceived <= existing().laughReactionsReceived + 1)
+          );
         allow delete: if false;
       }
 
@@ -1374,6 +1702,212 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidId(roomId) && isValidId(taskId)
           && isRoomMember(roomId)
           && (existing().createdByUid == request.auth.uid || isRoomAdmin(roomId));
+      }
+
+      match /brainGames/{sessionId} {
+        allow get: if isSignedIn() && isValidId(roomId) && isValidId(sessionId) && isRoomMember(roomId);
+        allow list: if isSignedIn() && isValidId(roomId) && isRoomMember(roomId);
+        allow create: if isSignedIn() && isValidId(roomId) && isValidId(sessionId)
+          && isRoomMember(roomId)
+          && isNotBlockedByRoomAdmin(roomId)
+          && isValidBrainSession(incoming(), roomId, sessionId)
+          && incoming().hostUid == request.auth.uid
+          && incoming().playerUids.size() == 1
+          && incoming().playerUids[0] == request.auth.uid
+          && incoming().status == 'lobby'
+          && incoming().revision == 1
+          && incoming().pointsAwarded == false
+          && incoming().finalResultRef == null
+          && incoming().startedAt == null
+          && incoming().completedAt == null
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn() && isValidId(roomId) && isValidId(sessionId)
+          && isRoomMember(roomId)
+          && isNotBlockedByRoomAdmin(roomId)
+          && isValidBrainSession(incoming(), roomId, sessionId)
+          && existing().status != 'completed'
+          && existing().status != 'cancelled'
+          && incoming().sessionId == existing().sessionId
+          && incoming().roomId == existing().roomId
+          && incoming().gameId == existing().gameId
+          && incoming().config.seed == existing().config.seed
+          && incoming().createdAt == existing().createdAt
+          && incoming().revision == existing().revision + 1
+          && incoming().updatedAt == request.time
+          && (existing().pointsAwarded == false || incoming().pointsAwarded == true)
+          && (
+            // 1. Self-join during lobby/ready (cannot exceed maxPlayers or alter teams of others)
+            (existing().status in ['lobby', 'ready']
+              && !(request.auth.uid in existing().playerUids)
+              && request.auth.uid in incoming().playerUids
+              && incoming().playerUids.hasAll(existing().playerUids)
+              && incoming().playerUids.size() == existing().playerUids.size() + 1
+              && incoming().playerUids.size() <= existing().config.maxPlayers
+              && incoming().hostUid == existing().hostUid
+              && (existing().config.privateOnly == false
+                || existing().invitedUids.size() == 0
+                || request.auth.uid in existing().invitedUids)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'playerUids', 'teamAssignments', 'status', 'revision', 'lastActionId', 'updatedAt'
+              ]))
+            // 2. Self-leave with safe host migration (cannot remove another player)
+            || (request.auth.uid in existing().playerUids
+              && !(request.auth.uid in incoming().playerUids)
+              && existing().playerUids.hasAll(incoming().playerUids)
+              && incoming().playerUids.size() == existing().playerUids.size() - 1
+              && (request.auth.uid != existing().hostUid || incoming().playerUids.size() == 0 || incoming().hostUid in incoming().playerUids)
+              && (request.auth.uid == existing().hostUid || incoming().hostUid == existing().hostUid)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'playerUids', 'hostUid', 'teamAssignments', 'turnOrder', 'currentTurnUid',
+                'status', 'completedAt', 'revision', 'lastActionId', 'updatedAt'
+              ]))
+            // 3. Host-only lifecycle, invites, teams, completion, and one-way pointsAwarded lock
+            || (request.auth.uid == existing().hostUid
+              && incoming().hostUid == existing().hostUid
+              && incoming().playerUids == existing().playerUids
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'invitedUids', 'teamAssignments', 'status', 'turnOrder', 'turnIndex',
+                'currentTurnUid', 'turnEndsAtMs', 'roundIndex', 'startedAt', 'completedAt',
+                'finalResultRef', 'pointsAwarded', 'revision', 'lastActionId', 'updatedAt'
+              ]))
+            // 4. Current turn owner advancing turn during active play
+            || (existing().status == 'active'
+              && request.auth.uid in existing().playerUids
+              && request.auth.uid == existing().currentTurnUid
+              && incoming().hostUid == existing().hostUid
+              && incoming().playerUids == existing().playerUids
+              && incoming().teamAssignments == existing().teamAssignments
+              && incoming().status == 'active'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'turnIndex', 'currentTurnUid', 'turnEndsAtMs', 'roundIndex',
+                'revision', 'lastActionId', 'updatedAt'
+              ]))
+          );
+        allow delete: if false;
+
+        match /playerStates/{playerId} {
+          allow get: if isSignedIn() && isValidId(roomId) && isValidId(sessionId) && isValidId(playerId) && isRoomMember(roomId);
+          allow list: if isSignedIn() && isValidId(roomId) && isValidId(sessionId) && isRoomMember(roomId);
+          allow create: if isSignedIn() && isValidId(roomId) && isValidId(sessionId) && isValidId(playerId)
+            && isRoomMember(roomId)
+            && isNotBlockedByRoomAdmin(roomId)
+            && request.auth.uid == playerId
+            && isValidBrainPlayerState(incoming(), roomId, sessionId, playerId)
+            && incoming().score == 0
+            && incoming().movesCount == 0
+            && incoming().progressPct == 0
+            && incoming().lastActionSeq == 1
+            && incoming().joinedAt == request.time
+            && incoming().updatedAt == request.time
+            && (
+              (incoming().role == 'host'
+                && getAfter(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId)).data.hostUid == playerId)
+              || (incoming().role == 'player'
+                && playerId in getAfter(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId)).data.playerUids)
+            );
+          allow update: if isSignedIn() && isValidId(roomId) && isValidId(sessionId) && isValidId(playerId)
+            && isRoomMember(roomId)
+            && isNotBlockedByRoomAdmin(roomId)
+            && isValidBrainPlayerState(incoming(), roomId, sessionId, playerId)
+            && incoming().playerId == existing().playerId
+            && incoming().sessionId == existing().sessionId
+            && incoming().roomId == existing().roomId
+            && incoming().joinedAt == existing().joinedAt
+            && incoming().updatedAt == request.time
+            && (
+              // Owner updates own state (strictly monotonic seq & bounded score delta)
+              (request.auth.uid == playerId
+                && isBrainSessionMember(roomId, sessionId)
+                && incoming().role == existing().role
+                && incoming().team == existing().team
+                && incoming().lastActionSeq >= existing().lastActionSeq
+                && incoming().score >= existing().score
+                && incoming().score <= existing().score + 2000
+                && incoming().progressPct >= existing().progressPct
+                && incoming().movesCount >= existing().movesCount
+                && incoming().movesCount <= existing().movesCount + 1
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'ready', 'connected', 'connectionState', 'score', 'streak',
+                  'progressPct', 'movesCount', 'lastActionId', 'lastActionSeq',
+                  'lastHeartbeatAtMs', 'updatedAt'
+                ]))
+              // Host migration role promotion only when outgoing host updates session hostUid to playerId
+              || (isBrainSessionHost(roomId, sessionId)
+                && getAfter(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId)).data.hostUid == playerId
+                && incoming().role == 'host'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt']))
+            );
+          allow delete: if false;
+        }
+
+        match /events/{eventId} {
+          allow get: if isSignedIn() && isValidId(roomId) && isValidId(sessionId) && isValidId(eventId) && isRoomMember(roomId);
+          allow list: if isSignedIn() && isValidId(roomId) && isValidId(sessionId) && isRoomMember(roomId);
+          allow create: if isSignedIn() && isValidId(roomId) && isValidId(sessionId) && isValidId(eventId)
+            && isRoomMember(roomId)
+            && isNotBlockedByRoomAdmin(roomId)
+            && isValidBrainEvent(incoming(), roomId, sessionId, eventId)
+            && incoming().actorUid == request.auth.uid
+            && incoming().createdAt == request.time
+            && !exists(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId)/events/$(eventId))
+            && (
+              request.auth.uid in getAfter(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId)).data.playerUids
+              || (isBrainSessionMember(roomId, sessionId)
+                && (incoming().type == 'player_left' || incoming().type == 'host_migrated'))
+            );
+          allow update, delete: if false;
+        }
+
+        match /boards/{boardId} {
+          allow get: if isSignedIn() && isValidId(roomId) && isValidId(sessionId)
+            && boardId == 'main' && isRoomMember(roomId);
+          allow list: if false;
+          allow create: if isSignedIn() && isValidId(roomId) && isValidId(sessionId)
+            && boardId == 'main'
+            && isRoomMember(roomId)
+            && isNotBlockedByRoomAdmin(roomId)
+            && isBrainSessionHost(roomId, sessionId)
+            && isValidWoodenPuzzleBoard(incoming(), roomId, sessionId)
+            && incoming().status == 'preview'
+            && incoming().revision == 1
+            && incoming().placedCount == 0
+            && incoming().movesCount == 0
+            && incoming().updatedAt == request.time;
+          allow update: if isSignedIn() && isValidId(roomId) && isValidId(sessionId)
+            && boardId == 'main'
+            && isRoomMember(roomId)
+            && isNotBlockedByRoomAdmin(roomId)
+            && isBrainSessionMember(roomId, sessionId)
+            && isValidWoodenPuzzleBoard(incoming(), roomId, sessionId)
+            && existing().status != 'solved'
+            && existing().status != 'expired'
+            && incoming().boardId == existing().boardId
+            && incoming().sessionId == existing().sessionId
+            && incoming().roomId == existing().roomId
+            && incoming().puzzleSize == existing().puzzleSize
+            && incoming().cols == existing().cols
+            && incoming().rows == existing().rows
+            && incoming().categoryId == existing().categoryId
+            && incoming().itemId == existing().itemId
+            && incoming().playStyle == existing().playStyle
+            && incoming().seed == existing().seed
+            && incoming().previewEndsAtMs == existing().previewEndsAtMs
+            && incoming().matchEndsAtMs == existing().matchEndsAtMs
+            && incoming().startedAtMs == existing().startedAtMs
+            && incoming().revision == existing().revision + 1
+            && incoming().placedCount >= existing().placedCount
+            && incoming().movesCount >= existing().movesCount
+            && incoming().movesCount <= existing().movesCount + 1
+            && incoming().updatedAt == request.time
+            && (
+              existing().playStyle != 'turn_based'
+              || incoming().status == 'expired'
+              || request.auth.uid == existing().activeTurnUid
+              || !(existing().activeTurnUid in getAfter(/databases/$(database)/documents/rooms/$(roomId)/brainGames/$(sessionId)).data.playerUids)
+            );
+          allow delete: if false;
+        }
       }
 
       match /sharedWorld/{sessionId} {
@@ -1441,7 +1975,19 @@ service cloud.firestore {
         && incoming().status == 'submitted'
         && incoming().createdAt == request.time
         && exists(/databases/$(database)/documents/users/$(incoming().reportedUid));
-      allow update, delete: if false;
+      allow update: if isAdmin() && isValidId(reportId)
+        && isValidAbuseReportAdminUpdate(incoming())
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().reportedUid == existing().reportedUid
+        && incoming().contextType == existing().contextType
+        && incoming().contextId == existing().contextId
+        && incoming().reason == existing().reason
+        && incoming().details == existing().details
+        && incoming().blockRequested == existing().blockRequested
+        && incoming().createdAt == existing().createdAt
+        && incoming().reviewedByUid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
     }
 
     // -------------------------------------------------------------------------
@@ -1831,7 +2377,7 @@ service cloud.firestore {
         && data.adminUid is string && isValidId(data.adminUid)
         && data.adminEmail is string && data.adminEmail.size() <= 254
         && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
-        && data.targetType in ['product', 'affiliate', 'points', 'reward', 'referral', 'vr_config', 'analytics', 'admin']
+        && data.targetType in ['product', 'affiliate', 'points', 'reward', 'referral', 'vr_config', 'analytics', 'admin', 'report']
         && data.targetId is string && data.targetId.size() <= 128
         && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
         && data.createdAt is timestamp;
@@ -1914,6 +2460,80 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAffiliatePostback(data, postbackId) {
+      return data.keys().hasAll([
+          'postbackId', 'transactionId', 'network', 'subId', 'orderReference',
+          'amount', 'currency', 'rawStatus', 'purchaseState', 'settlementStatus',
+          'clickId', 'userUid', 'productId', 'awardedPoints', 'isTest',
+          'failureReason', 'source', 'receivedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'postbackId', 'transactionId', 'network', 'subId', 'orderReference',
+          'amount', 'currency', 'rawStatus', 'purchaseState', 'settlementStatus',
+          'clickId', 'userUid', 'productId', 'awardedPoints', 'isTest',
+          'failureReason', 'source', 'receivedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.postbackId is string && data.postbackId == postbackId && isValidId(data.postbackId)
+        && data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 120
+        && data.network is string && data.network.size() >= 1 && data.network.size() <= 60
+        && data.subId is string && data.subId.size() >= 6 && data.subId.size() <= 80 && data.subId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.orderReference is string && data.orderReference.size() <= 100
+        && data.amount is number && data.amount >= 0 && data.amount <= 1000000
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8
+        && data.rawStatus is string && data.rawStatus.size() >= 1 && data.rawStatus.size() <= 40
+        && data.purchaseState in ['pending', 'approved', 'rejected', 'failed']
+        && data.settlementStatus in ['pending_purchase', 'settled', 'rejected_no_reward', 'duplicate', 'needs_review', 'failed', 'ignored_test']
+        && data.clickId is string && data.clickId.size() <= 128
+        && data.userUid is string && data.userUid.size() <= 128
+        && data.productId is string && data.productId.size() <= 128
+        && data.awardedPoints is number && data.awardedPoints >= 0 && data.awardedPoints <= 100000
+        && data.isTest is bool
+        && data.failureReason is string && data.failureReason.size() <= 240
+        && data.source in ['webhook_postback', 'admin_manual']
+        && data.receivedAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAffiliateTxLock(data, txLockId) {
+      return data.keys().hasAll([
+          'txLockId', 'postbackId', 'transactionId', 'network', 'clickId',
+          'userUid', 'outcome', 'awardedPoints', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'txLockId', 'postbackId', 'transactionId', 'network', 'clickId',
+          'userUid', 'outcome', 'awardedPoints', 'createdAt'
+        ])
+        && data.txLockId is string && data.txLockId == txLockId && isValidId(data.txLockId)
+        && data.postbackId is string && isValidId(data.postbackId)
+        && data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 120
+        && data.network is string && data.network.size() >= 1 && data.network.size() <= 60
+        && data.clickId is string && isValidId(data.clickId)
+        && data.userUid is string && isValidId(data.userUid)
+        && data.outcome in ['settled', 'rejected_no_reward']
+        && data.awardedPoints is number && data.awardedPoints >= 0 && data.awardedPoints <= 100000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAffiliatePostbackLog(data) {
+      return data.keys().hasAll([
+          'postbackId', 'transactionId', 'network', 'subId',
+          'level', 'event', 'message', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'postbackId', 'transactionId', 'network', 'subId',
+          'level', 'event', 'message', 'createdAt'
+        ])
+        && data.postbackId is string && data.postbackId.size() <= 128
+        && data.transactionId is string && data.transactionId.size() <= 120
+        && data.network is string && data.network.size() <= 60
+        && data.subId is string && data.subId.size() <= 80
+        && data.level in ['info', 'warn', 'error']
+        && data.event is string && data.event.size() >= 1 && data.event.size() <= 60
+        && data.message is string && data.message.size() <= 240
+        && data.createdAt is timestamp;
+    }
+
     function isValidPointWallet(data, uid) {
       return data.keys().hasAll([
           'uid', 'totalEarned', 'pendingPoints', 'approvedPoints',
@@ -1921,7 +2541,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'uid', 'totalEarned', 'pendingPoints', 'approvedPoints',
-          'redeemedPoints', 'invitePoints', 'redeemedVrTrials', 'updatedAt'
+          'redeemedPoints', 'invitePoints', 'redeemedVrTrials', 'updatedAt',
+          'lastPendingClickId'
         ])
         && data.uid is string && data.uid == uid && isValidId(data.uid)
         && data.totalEarned is number && data.totalEarned >= 0 && data.totalEarned <= 10000000
@@ -1930,6 +2551,7 @@ service cloud.firestore {
         && data.redeemedPoints is number && data.redeemedPoints >= 0 && data.redeemedPoints <= 10000000
         && data.invitePoints is number && data.invitePoints >= 0 && data.invitePoints <= 100000
         && data.redeemedVrTrials is number && data.redeemedVrTrials >= 0 && data.redeemedVrTrials <= 10000
+        && (!('lastPendingClickId' in data) || (data.lastPendingClickId is string && isValidId(data.lastPendingClickId)))
         && data.updatedAt is timestamp;
     }
 
@@ -2036,14 +2658,65 @@ service cloud.firestore {
           'enabled', 'showComingSoonPreview', 'freeAccessEnabled', 'trialDurationDays',
           'invitePointsForTrial', 'zappPointsForTrial', 'enabledTiers',
           'availableEnvironments', 'packages', 'paymentProviderReady',
+          'updatedByUid', 'updatedAt',
+          'trialEnabled', 'rewardAccessEnabled', 'eligibilityMode', 'allowedUids'
+        ])
+        && data.enabled is bool
+        && data.showComingSoonPreview is bool
+        && data.freeAccessEnabled is bool
+        && (!('trialEnabled' in data) || data.trialEnabled is bool)
+        && (!('rewardAccessEnabled' in data) || data.rewardAccessEnabled is bool)
+        && (!('eligibilityMode' in data) || data.eligibilityMode in ['none', 'admins_only', 'allowlist', 'trial_or_paid', 'all_users'])
+        && (!('allowedUids' in data) || (
+          data.allowedUids is list
+          && data.allowedUids.size() <= 200
+          && (data.allowedUids.size() == 0 || data.allowedUids[0] is string)
+        ))
+        && data.trialDurationDays is number && data.trialDurationDays >= 1 && data.trialDurationDays <= 90
+        && data.invitePointsForTrial is number && data.invitePointsForTrial >= 1 && data.invitePointsForTrial <= 50
+        && data.zappPointsForTrial is number && data.zappPointsForTrial >= 0 && data.zappPointsForTrial <= 100000
+        && data.enabledTiers is list && data.enabledTiers.size() <= 3
+        && (data.enabledTiers.size() == 0 || data.enabledTiers[0] is string)
+        && data.availableEnvironments is list && data.availableEnvironments.size() <= 20
+        && (data.availableEnvironments.size() == 0 || data.availableEnvironments[0] is string)
+        && data.packages is list && data.packages.size() <= 10
+        && data.paymentProviderReady is bool
+        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVrWorkspaceConfig(data) {
+      return data.keys().hasAll([
+          'enabled', 'showComingSoonPreview', 'freeAccessEnabled', 'trialEnabled',
+          'rewardAccessEnabled', 'eligibilityMode', 'allowedUids',
+          'trialDurationDays', 'invitePointsForWorkspace', 'zappPointsForWorkspace',
+          'screenSharingEnabled', 'spatialAudioEnabled', 'webXrRequired', 'maxParticipants',
+          'enabledTiers', 'availableEnvironments', 'packages', 'paymentProviderReady',
+          'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'enabled', 'showComingSoonPreview', 'freeAccessEnabled', 'trialEnabled',
+          'rewardAccessEnabled', 'eligibilityMode', 'allowedUids',
+          'trialDurationDays', 'invitePointsForWorkspace', 'zappPointsForWorkspace',
+          'screenSharingEnabled', 'spatialAudioEnabled', 'webXrRequired', 'maxParticipants',
+          'enabledTiers', 'availableEnvironments', 'packages', 'paymentProviderReady',
           'updatedByUid', 'updatedAt'
         ])
         && data.enabled is bool
         && data.showComingSoonPreview is bool
         && data.freeAccessEnabled is bool
+        && data.trialEnabled is bool
+        && data.rewardAccessEnabled is bool
+        && data.eligibilityMode in ['none', 'admins_only', 'allowlist', 'trial_or_paid', 'all_users']
+        && data.allowedUids is list && data.allowedUids.size() <= 200
+        && (data.allowedUids.size() == 0 || data.allowedUids[0] is string)
         && data.trialDurationDays is number && data.trialDurationDays >= 1 && data.trialDurationDays <= 90
-        && data.invitePointsForTrial is number && data.invitePointsForTrial >= 1 && data.invitePointsForTrial <= 50
-        && data.zappPointsForTrial is number && data.zappPointsForTrial >= 0 && data.zappPointsForTrial <= 100000
+        && data.invitePointsForWorkspace is number && data.invitePointsForWorkspace >= 1 && data.invitePointsForWorkspace <= 50
+        && data.zappPointsForWorkspace is number && data.zappPointsForWorkspace >= 0 && data.zappPointsForWorkspace <= 100000
+        && data.screenSharingEnabled is bool
+        && data.spatialAudioEnabled is bool
+        && data.webXrRequired is bool
+        && data.maxParticipants is number && data.maxParticipants >= 2 && data.maxParticipants <= 16
         && data.enabledTiers is list && data.enabledTiers.size() <= 3
         && (data.enabledTiers.size() == 0 || data.enabledTiers[0] is string)
         && data.availableEnvironments is list && data.availableEnvironments.size() <= 20
@@ -2079,6 +2752,23 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/appConfig/vrRealityCall).data.enabled == true;
     }
 
+    function isVrRewardAccessEnabled() {
+      return isVrRealityCallEnabled()
+        && ('rewardAccessEnabled' in get(/databases/$(database)/documents/appConfig/vrRealityCall).data)
+        && get(/databases/$(database)/documents/appConfig/vrRealityCall).data.rewardAccessEnabled == true;
+    }
+
+    function isVrTrialEnabled() {
+      return isVrRealityCallEnabled()
+        && ('trialEnabled' in get(/databases/$(database)/documents/appConfig/vrRealityCall).data)
+        && get(/databases/$(database)/documents/appConfig/vrRealityCall).data.trialEnabled == true;
+    }
+
+    function isVrWorkspaceEnabled() {
+      return exists(/databases/$(database)/documents/appConfig/vrWorkspace)
+        && get(/databases/$(database)/documents/appConfig/vrWorkspace).data.enabled == true;
+    }
+
     function matchesPublishedShopProduct(data, product) {
       return product.published == true
         && data.expectedPoints == product.rewardPoints;
@@ -2092,8 +2782,55 @@ service cloud.firestore {
           || isVrRealityCallEnabled()
         )
         && (
+          !(catalog.requiresVrEnabled == true || catalog.category in ['vr_trial', 'vr_access'])
+          || isVrRewardAccessEnabled()
+        )
+        && (
+          catalog.category != 'vr_trial'
+          || isVrTrialEnabled()
+        )
+        && (
           (catalog.costPoints > 0 && data.costPoints == catalog.costPoints && data.costInvitePoints == 0)
           || (catalog.costInvitePoints > 0 && data.costInvitePoints == catalog.costInvitePoints && data.costPoints == 0)
+        );
+    }
+
+    function matchesPendingAffiliateTransition(uid, clickBefore, clickAfter, expectedDelta) {
+      return clickBefore.userUid == uid
+        && clickBefore.status == 'clicked'
+        && clickAfter.userUid == uid
+        && clickAfter.status == 'pending_verification'
+        && clickAfter.expectedPoints == clickBefore.expectedPoints
+        && expectedDelta == clickBefore.expectedPoints;
+    }
+
+    function isValidOwnerPendingAffiliateCreate(data, userId) {
+      return isOwner(userId)
+        && data.totalEarned == 0
+        && data.approvedPoints == 0
+        && data.redeemedPoints == 0
+        && data.invitePoints == 0
+        && data.redeemedVrTrials == 0
+        && 'lastPendingClickId' in data
+        && exists(/databases/$(database)/documents/affiliateClicks/$(data.lastPendingClickId))
+        && matchesPendingAffiliateTransition(
+          userId,
+          get(/databases/$(database)/documents/affiliateClicks/$(data.lastPendingClickId)).data,
+          getAfter(/databases/$(database)/documents/affiliateClicks/$(data.lastPendingClickId)).data,
+          data.pendingPoints
+        );
+    }
+
+    function isValidOwnerPendingAffiliateUpdate(data, prev, userId) {
+      return isOwner(userId)
+        && data.diff(prev).affectedKeys().hasOnly(['pendingPoints', 'lastPendingClickId', 'updatedAt'])
+        && 'lastPendingClickId' in data
+        && exists(/databases/$(database)/documents/affiliateClicks/$(data.lastPendingClickId))
+        && matchesPendingAffiliateTransition(
+          userId,
+          get(/databases/$(database)/documents/affiliateClicks/$(data.lastPendingClickId)).data,
+          getAfter(/databases/$(database)/documents/affiliateClicks/$(data.lastPendingClickId)).data,
+          data.pendingPoints - prev.pendingPoints
         );
     }
 
@@ -2177,7 +2914,7 @@ service cloud.firestore {
         && (
           (
             isAdmin()
-            && existing().status != 'verified'
+            && existing().status in ['clicked', 'pending_verification']
             && incoming().status in ['verified', 'rejected']
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'purchaseAmount', 'expectedPoints', 'adminNote', 'updatedAt'
@@ -2192,6 +2929,40 @@ service cloud.firestore {
           )
         );
       allow delete: if isAdmin() && isValidId(clickId);
+    }
+
+    match /affiliatePostbacks/{postbackId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(postbackId)
+        && isValidAffiliatePostback(incoming(), postbackId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(postbackId)
+        && isValidAffiliatePostback(incoming(), postbackId)
+        && incoming().postbackId == existing().postbackId
+        && incoming().transactionId == existing().transactionId
+        && incoming().network == existing().network
+        && incoming().subId == existing().subId
+        && incoming().isTest == existing().isTest
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /affiliateTransactions/{txLockId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(txLockId)
+        && isValidAffiliateTxLock(incoming(), txLockId)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /affiliatePostbackLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId)
+        && isValidAffiliatePostbackLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
     }
 
     // -------------------------------------------------------------------------
@@ -2213,12 +2984,15 @@ service cloud.firestore {
             && incoming().redeemedPoints == 0
             && incoming().invitePoints == 0
             && incoming().redeemedVrTrials == 0
+            && !('lastPendingClickId' in incoming())
           )
+          || isValidOwnerPendingAffiliateCreate(incoming(), userId)
         );
-      allow update: if isAdmin() && isValidId(userId)
+      allow update: if isSignedIn() && isValidId(userId)
         && isValidPointWallet(incoming(), userId)
         && incoming().uid == existing().uid
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (isAdmin() || isValidOwnerPendingAffiliateUpdate(incoming(), existing(), userId));
       allow delete: if false;
     }
 
@@ -2283,7 +3057,22 @@ service cloud.firestore {
         && incoming().costInvitePoints == existing().costInvitePoints
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+        && (
+          incoming().status != 'fulfilled'
+          || !(existing().category in ['vr_trial', 'vr_access'])
+          || isVrRealityCallEnabled()
+        )
+        && (
+          incoming().status != 'fulfilled'
+          || !(existing().category in ['vr_trial', 'vr_access'])
+          || isVrRewardAccessEnabled()
+        )
+        && (
+          incoming().status != 'fulfilled'
+          || existing().category != 'vr_trial'
+          || isVrTrialEnabled()
+        );
       allow delete: if false;
     }
 
@@ -2364,13 +3153,16 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // Zapp VR Reality Call (Locked Future Feature & Per-User Access State)
+    // Zapp VR Reality Call & VR Workspace (Locked Future Features & Access)
     // -------------------------------------------------------------------------
     match /appConfig/{configId} {
-      allow get: if isSignedIn() && configId == 'vrRealityCall';
+      allow get: if isSignedIn() && configId in ['vrRealityCall', 'vrWorkspace'];
       allow list: if isAdmin();
-      allow create, update: if isAdmin() && configId == 'vrRealityCall'
-        && isValidVrRealityConfig(incoming())
+      allow create, update: if isAdmin()
+        && (
+          (configId == 'vrRealityCall' && isValidVrRealityConfig(incoming()))
+          || (configId == 'vrWorkspace' && isValidVrWorkspaceConfig(incoming()))
+        )
         && incoming().updatedByUid == request.auth.uid
         && incoming().updatedAt == request.time;
       allow delete: if false;

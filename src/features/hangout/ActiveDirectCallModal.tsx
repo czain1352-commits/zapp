@@ -21,8 +21,16 @@ import {
 import { AmbientBackdrop } from '../../components/AmbientBackdrop';
 import { UserAvatar } from '../../components/UserAvatar';
 import { AppUser, CallEncryptionInfo, DirectCall } from '../../models/types';
+import {
+  attachMediaStreamToAudio,
+  attachMediaStreamToVideo,
+  canOpenAndroidAppSettings,
+  openAndroidAppSettings,
+} from '../../services/mediaPermissions';
 import { applyAudioOutputPreference, CallConnectionState, VideoQualityTier } from '../../services/rtcConfig';
-import { RealityStudioSheet } from '../reality/RealityStudioSheet';
+const RealityStudioSheet = React.lazy(() =>
+  import('../reality/RealityStudioSheet').then((m) => ({ default: m.RealityStudioSheet })),
+);
 import { RealityRuntimeStats, RealitySettings } from '../reality/realityTypes';
 import {
   SharedWorldBanner,
@@ -114,24 +122,30 @@ export const ActiveDirectCallModal: React.FC<{
     call.callType === 'video' || isVideoOn || (peerVideoFlag && hasRemoteVideoTrack);
 
   useEffect(() => {
-    if (remoteAudioRef.current) {
-      remoteAudioRef.current.srcObject = remoteStream;
-      void applyAudioOutputPreference(remoteAudioRef.current, isSpeakerOn);
-      void remoteAudioRef.current.play().catch(() => {});
-    }
+    const audioEl = remoteAudioRef.current;
+    if (!audioEl) return;
+    const cleanup = attachMediaStreamToAudio(audioEl, remoteStream, {
+      volume: isSpeakerOn ? 1.0 : 0.72,
+    });
+    void applyAudioOutputPreference(audioEl, isSpeakerOn);
+    return cleanup;
   }, [remoteStream, isSpeakerOn]);
 
   useEffect(() => {
-    const mainEl = remoteVideoRef.current;
-    const pipEl = localVideoRef.current;
-    if (mainEl) {
-      mainEl.srcObject = swapPreview ? localStream : remoteStream;
-      void mainEl.play().catch(() => {});
-    }
-    if (pipEl) {
-      pipEl.srcObject = swapPreview ? remoteStream : localStream;
-      void pipEl.play().catch(() => {});
-    }
+    const cleanMain = attachMediaStreamToVideo(
+      remoteVideoRef.current,
+      swapPreview ? localStream : remoteStream,
+      { muted: true },
+    );
+    const cleanPip = attachMediaStreamToVideo(
+      localVideoRef.current,
+      swapPreview ? remoteStream : localStream,
+      { muted: true },
+    );
+    return () => {
+      cleanMain();
+      cleanPip();
+    };
   }, [remoteStream, localStream, swapPreview, minimized, showVideoLayout, isVideoOn, peerVideoFlag]);
 
   const statusLabel = (() => {
@@ -271,7 +285,7 @@ export const ActiveDirectCallModal: React.FC<{
                 type="button"
                 onClick={() => setSwapPreview((v) => !v)}
                 aria-label="Swap video view"
-                className="absolute bottom-28 right-4 sm:bottom-32 sm:right-6 z-20 w-28 h-40 sm:w-36 sm:h-52 rounded-2xl overflow-hidden border border-white/25 bg-[#120e22] shadow-2xl transition-transform active:scale-95"
+                className="absolute bottom-24 right-3 sm:bottom-32 sm:right-6 landscape:bottom-20 landscape:right-4 landscape:w-32 landscape:h-24 z-20 w-24 h-36 sm:w-36 sm:h-52 rounded-2xl overflow-hidden border border-white/25 bg-[#120e22] shadow-2xl transition-transform active:scale-95"
               >
                 <video
                   ref={localVideoRef}
@@ -448,9 +462,18 @@ export const ActiveDirectCallModal: React.FC<{
 
           {/* Status / Error Banner */}
           {statusBanner && (
-            <div className="relative z-20 mx-auto px-4">
-              <div className="px-4 py-2 rounded-xl bg-amber-500/90 text-white text-xs font-semibold shadow-lg backdrop-blur-md text-center">
-                {statusBanner}
+            <div className="relative z-20 mx-auto px-4 max-w-md w-full">
+              <div className="px-4 py-2.5 rounded-xl bg-amber-600/95 text-white text-xs font-semibold shadow-lg backdrop-blur-md text-center flex flex-col items-center gap-2">
+                <span>{statusBanner}</span>
+                {canOpenAndroidAppSettings() && /settings|permission/i.test(statusBanner) && (
+                  <button
+                    type="button"
+                    onClick={() => openAndroidAppSettings()}
+                    className="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-bold transition-colors"
+                  >
+                    Open App Settings
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -515,7 +538,7 @@ export const ActiveDirectCallModal: React.FC<{
           {showVideoLayout && <div className="flex-1" />}
 
           {/* Bottom Glassmorphic Control Dock */}
-          <footer className="relative z-20 px-4 pb-8 pt-4 flex justify-center">
+          <footer className="relative z-20 px-4 pb-6 pt-3 landscape:pb-3 landscape:pt-2 sm:pb-8 sm:pt-4 flex justify-center">
             <div
               className={`px-4 py-3.5 rounded-3xl backdrop-blur-xl border flex items-center gap-3 sm:gap-4 shadow-2xl ${
                 showVideoLayout
@@ -616,20 +639,22 @@ export const ActiveDirectCallModal: React.FC<{
         </div>
       )}
 
-      {reality && (
-        <RealityStudioSheet
-          open={showRealitySheet && !minimized}
-          isVideoOn={isVideoOn}
-          facingMode={facingMode}
-          appliedSettings={reality.appliedSettings}
-          stats={reality.stats}
-          onApplySettings={reality.onApplySettings}
-          onBindPreview={reality.onBindPreview}
-          onRequestVlogPermission={reality.onRequestVlogPermission}
-          onResetVlogView={reality.onResetVlogView}
-          onEnableCamera={isVideoOn ? undefined : onToggleVideo}
-          onClose={() => setShowRealitySheet(false)}
-        />
+      {reality && showRealitySheet && !minimized && (
+        <React.Suspense fallback={null}>
+          <RealityStudioSheet
+            open={showRealitySheet && !minimized}
+            isVideoOn={isVideoOn}
+            facingMode={facingMode}
+            appliedSettings={reality.appliedSettings}
+            stats={reality.stats}
+            onApplySettings={reality.onApplySettings}
+            onBindPreview={reality.onBindPreview}
+            onRequestVlogPermission={reality.onRequestVlogPermission}
+            onResetVlogView={reality.onResetVlogView}
+            onEnableCamera={isVideoOn ? undefined : onToggleVideo}
+            onClose={() => setShowRealitySheet(false)}
+          />
+        </React.Suspense>
       )}
     </>
   );

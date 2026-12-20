@@ -357,7 +357,7 @@ export const GamingRoomView: React.FC<{
             : 'Voice chat off';
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10 space-y-6 zapp-enter">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-6 zapp-enter">
       {/* Reconnection Banner */}
       {!networkOnline && (
         <div className="zapp-card rounded-2xl border border-amber-500/40 px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-500">

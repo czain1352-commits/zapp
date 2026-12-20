@@ -6,9 +6,8 @@ import {
   limit,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
-  setDoc,
-  updateDoc,
   writeBatch,
   Unsubscribe,
 } from 'firebase/firestore';
@@ -68,27 +67,32 @@ export async function adjustPlayerStat(
   const path = `${COLLECTIONS.ROOMS}/${roomId}/${COLLECTIONS.SCORES}/${weekId}/${COLLECTIONS.PLAYERS}/${uid}`;
 
   try {
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        uid,
-        points: Math.max(0, Math.round(delta.points || 0)),
-        laughReactionsReceived: Math.max(0, Math.round(delta.laughReactionsReceived || 0)),
-        messagesSent: Math.max(0, Math.round(delta.messagesSent || 0)),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      const current = snap.data() as PlayerWeeklyScore;
-      await updateDoc(ref, {
-        points: Math.max(0, current.points + Math.round(delta.points || 0)),
-        laughReactionsReceived: Math.max(
-          0,
-          current.laughReactionsReceived + Math.round(delta.laughReactionsReceived || 0),
-        ),
-        messagesSent: Math.max(0, current.messagesSent + Math.round(delta.messagesSent || 0)),
-        updatedAt: serverTimestamp(),
-      });
-    }
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const ptsDelta = Math.max(-1000, Math.min(1000, Math.round(delta.points || 0)));
+      const laughDelta = Math.max(-1, Math.min(1, Math.round(delta.laughReactionsReceived || 0)));
+      const msgDelta = Math.max(0, Math.min(1, Math.round(delta.messagesSent || 0)));
+      if (!snap.exists()) {
+        tx.set(ref, {
+          uid,
+          points: Math.max(0, ptsDelta),
+          laughReactionsReceived: Math.max(0, laughDelta),
+          messagesSent: Math.max(0, msgDelta),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const current = snap.data() as PlayerWeeklyScore;
+        tx.update(ref, {
+          points: Math.max(0, Math.min(1_000_000, current.points + ptsDelta)),
+          laughReactionsReceived: Math.max(
+            0,
+            Math.min(1_000_000, current.laughReactionsReceived + laughDelta),
+          ),
+          messagesSent: Math.max(0, Math.min(1_000_000, current.messagesSent + msgDelta)),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

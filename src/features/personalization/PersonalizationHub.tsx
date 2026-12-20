@@ -1,10 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
-  Check,
   ChevronLeft,
   ChevronRight,
-  Edit3,
   Feather,
   HardDrive,
   Heart,
@@ -12,27 +10,19 @@ import {
   Layers,
   LogOut,
   MessageSquare,
-  Monitor,
-  Moon,
   Music,
-  Paintbrush,
   Palette,
   PhoneCall,
   RotateCcw,
-  Save,
   Search,
   Sliders,
   Smartphone,
   Sparkles,
-  Sun,
-  Trash2,
   Upload,
   User as UserIcon,
   Wand2,
   X,
-  Zap,
 } from 'lucide-react';
-import { WallpaperCanvas } from '../../components/AmbientBackdrop';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
 import { UserAvatar } from '../../components/UserAvatar';
 import {
@@ -44,27 +34,28 @@ import {
 import {
   BACKGROUND_CATEGORIES,
   BACKGROUND_PRESETS,
-  CHAT_PATTERNS,
   compressBackgroundImage,
 } from '../../theme/backgroundPresets';
 import {
   DEFAULT_BACKGROUND_CONFIG,
   useZappTheme,
 } from '../../theme/ThemeProvider';
-import { getPresetById, THEME_PRESETS } from '../../theme/themePresets';
 import {
   AnimationIntensity,
   BackgroundCategory,
   BackgroundConfig,
   GlowSpeed,
-  ThemeMode,
-  ZappThemePalette,
 } from '../../theme/themeTypes';
 import { BackupStorageContext, BackupStoragePanel } from './BackupStoragePanel';
 import { CallSettingsPanel } from './CallSettingsPanel';
 import { MessageSettingsPanel } from './MessageSettingsPanel';
 import { NotificationsSettingsPanel } from './NotificationsSettingsPanel';
 import { RingtoneStudioPanel } from './RingtoneStudioPanel';
+import {
+  AppInterfacePreview,
+  AppThemeStudioPanel,
+  ChatThemeStudioPanel,
+} from './ThemeStudioPanels';
 import { ZappVisualStudioPanel } from './ZappVisualStudioPanel';
 import {
   CommSettings,
@@ -107,115 +98,9 @@ interface SettingsGroup {
   items: SettingsMenuItem[];
 }
 
-const COLOR_TOKEN_FIELDS: { key: keyof ZappThemePalette; label: string }[] = [
-  { key: 'primary', label: 'Primary Color' },
-  { key: 'secondary', label: 'Secondary Color' },
-  { key: 'accent', label: 'Accent Color' },
-  { key: 'background', label: 'Background Color' },
-  { key: 'surface', label: 'Surface Color' },
-  { key: 'card', label: 'Card Color' },
-  { key: 'button', label: 'Button Color' },
-  { key: 'buttonText', label: 'Button Text Color' },
-  { key: 'icon', label: 'Icon Color' },
-  { key: 'navigation', label: 'Navigation Color' },
-  { key: 'border', label: 'Border Color' },
-  { key: 'chatBubble', label: 'Chat Bubble Color' },
-  { key: 'input', label: 'Input Field Color' },
-  { key: 'glow', label: 'Glow Color' },
-];
-
 function isValidHex(val: string): boolean {
   return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(val.trim());
 }
-
-const MiniAppPreview: React.FC<{
-  palette: ZappThemePalette;
-  title: string;
-  subtitle?: string;
-  bgConfig?: BackgroundConfig;
-}> = ({ palette, title, subtitle, bgConfig }) => {
-  return (
-    <div
-      className="relative rounded-2xl overflow-hidden border p-3.5 transition-all"
-      style={{
-        backgroundColor: palette.background,
-        borderColor: palette.border,
-        color: palette.text,
-      }}
-    >
-      {bgConfig && <WallpaperCanvas config={bgConfig} scope="absolute" />}
-      <div className="relative z-10 space-y-2.5">
-        <div
-          className="flex items-center justify-between px-3 py-2 rounded-xl border"
-          style={{ backgroundColor: palette.navigation, borderColor: palette.border }}
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
-              style={{
-                background: `linear-gradient(135deg, ${palette.primary}, ${palette.secondary})`,
-                color: palette.buttonText,
-              }}
-            >
-              <Zap className="w-3.5 h-3.5" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-bold truncate" style={{ color: palette.text }}>
-                {title}
-              </p>
-              {subtitle && (
-                <p className="text-[10px] truncate" style={{ color: palette.mutedText }}>
-                  {subtitle}
-                </p>
-              )}
-            </div>
-          </div>
-          <span
-            className="px-2.5 py-1 rounded-lg text-[10px] font-semibold shrink-0"
-            style={{ backgroundColor: palette.button, color: palette.buttonText }}
-          >
-            Active
-          </span>
-        </div>
-
-        <div
-          className="rounded-xl p-2.5 border space-y-2"
-          style={{ backgroundColor: palette.card, borderColor: palette.border }}
-        >
-          <div className="flex justify-start">
-            <span
-              className="px-2.5 py-1.5 rounded-xl rounded-bl-sm text-[11px]"
-              style={{ backgroundColor: palette.receivedBubble, color: palette.receivedText }}
-            >
-              Hey! Loving this vibe ✨
-            </span>
-          </div>
-          <div className="flex justify-end">
-            <span
-              className="px-2.5 py-1.5 rounded-xl rounded-br-sm text-[11px] font-medium"
-              style={{
-                background: `linear-gradient(135deg, ${palette.chatBubble}, ${palette.secondary})`,
-                color: palette.buttonText,
-              }}
-            >
-              Instant theme switch!
-            </span>
-          </div>
-          <div
-            className="h-7 rounded-lg px-2.5 flex items-center text-[10px] border"
-            style={{
-              backgroundColor: palette.input,
-              borderColor: palette.border,
-              color: palette.mutedText,
-            }}
-          >
-            Message friends...
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
 
 export const PersonalizationHub: React.FC<{
   profileCard: {
@@ -254,19 +139,8 @@ export const PersonalizationHub: React.FC<{
   const {
     state,
     palette,
-    isDark,
+    chatTheme,
     activeThemeLabel,
-    setThemeMode,
-    applyThemePreset,
-    toggleFavoriteTheme,
-    restoreDefaultTheme,
-    updateDraftPalette,
-    loadPresetIntoCustomStudio,
-    saveCustomTheme,
-    applyCustomTheme,
-    updateCustomTheme,
-    renameCustomTheme,
-    deleteCustomTheme,
     setAppBackground,
     toggleFavoriteBackground,
     resetAppBackground,
@@ -284,38 +158,11 @@ export const PersonalizationHub: React.FC<{
 
   useEffect(() => subscribeCommSettings(setCommSettings), []);
 
-  // Theme Gallery state
-  const [themeQuery, setThemeQuery] = useState('');
-  const [themeFilter, setThemeFilter] = useState<'all' | 'favorites' | 'dark' | 'light'>('all');
-  const [previewPresetId, setPreviewPresetId] = useState<string | null>(null);
-
-  // Color Studio state
-  const [customThemeName, setCustomThemeName] = useState('');
-  const [editingCustomId, setEditingCustomId] = useState<string | null>(null);
-  const [renamingCustomId, setRenamingCustomId] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState('');
-  const [studioNotice, setStudioNotice] = useState('');
-
   // Background Studio state
   const [bgTarget, setBgTarget] = useState<'app' | 'chat'>('app');
   const [bgCategory, setBgCategory] = useState<BackgroundCategory | 'All' | 'Favorites'>('All');
   const [bgDraft, setBgDraft] = useState<BackgroundConfig | null>(null);
   const [bgError, setBgError] = useState('');
-
-  const previewPreset = previewPresetId ? getPresetById(previewPresetId) : null;
-
-  const filteredPresets = useMemo(() => {
-    const q = themeQuery.trim().toLowerCase();
-    return THEME_PRESETS.filter((preset) => {
-      if (themeFilter === 'favorites' && !state.favoriteThemeIds.includes(preset.id)) return false;
-      if (themeFilter === 'dark' && !preset.isDark) return false;
-      if (themeFilter === 'light' && preset.isDark) return false;
-      if (q && !preset.name.toLowerCase().includes(q) && !preset.tagline.toLowerCase().includes(q)) {
-        return false;
-      }
-      return true;
-    });
-  }, [themeQuery, themeFilter, state.favoriteThemeIds]);
 
   const currentSavedBg: BackgroundConfig =
     bgTarget === 'app' ? state.appBackground : state.chatAppearance.defaultWallpaper;
@@ -368,32 +215,6 @@ export const PersonalizationHub: React.FC<{
       return bg.category === bgCategory;
     });
   }, [bgCategory, state.favoriteBackgroundIds]);
-
-  const handleSaveCustom = () => {
-    if (editingCustomId) {
-      updateCustomTheme(
-        editingCustomId,
-        customThemeName || 'Custom Theme',
-        state.draftCustomPalette,
-      );
-      setStudioNotice('Custom theme updated.');
-      setEditingCustomId(null);
-      setCustomThemeName('');
-    } else {
-      const created = saveCustomTheme(customThemeName);
-      setStudioNotice(`Saved "${created.name}" to your custom themes.`);
-      setCustomThemeName('');
-    }
-  };
-
-  const modeLabel =
-    state.themeMode === 'dark'
-      ? 'Dark'
-      : state.themeMode === 'light'
-        ? 'Light'
-        : state.themeMode === 'system'
-          ? 'System'
-          : 'Custom';
 
   const notifLabel =
     notifPermission === 'granted'
@@ -497,52 +318,31 @@ export const PersonalizationHub: React.FC<{
         ],
       },
       {
-        title: 'Appearance & Themes',
+        title: 'Theme Studios',
         items: [
-          {
-            id: 'appearance',
-            label: 'Appearance Mode',
-            subtitle: `${modeLabel} Mode · ${activeThemeLabel}`,
-            keywords: 'dark light system mode appearance',
-            icon: isDark ? Moon : Sun,
-            tint: 'from-indigo-500 to-blue-600',
-          },
           {
             id: 'themes',
-            label: 'Theme Gallery',
-            subtitle: `${activeThemeLabel} · 25 themes`,
-            keywords: 'themes presets colors palette gallery favorites',
+            label: 'App Theme Studio',
+            subtitle: `${activeThemeLabel} · 10 presets`,
+            keywords: 'app theme studio dark light system mode presets colors palette gallery custom',
             icon: Palette,
-            tint: 'from-fuchsia-500 to-pink-600',
-          },
-          {
-            id: 'colors',
-            label: 'Custom Color Studio',
-            subtitle: `${state.customThemes.length} saved · 14 color tokens`,
-            keywords: 'custom colors hex picker studio builder',
-            icon: Paintbrush,
-            tint: 'from-rose-500 to-red-600',
-          },
-        ],
-      },
-      {
-        title: 'Wallpapers & Chat Style',
-        items: [
-          {
-            id: 'backgrounds',
-            label: 'Background Studio',
-            subtitle: '12 categories · App & chat wallpapers',
-            keywords: 'wallpaper background image upload blur brightness gradient',
-            icon: ImageIcon,
-            tint: 'from-emerald-500 to-teal-600',
+            tint: 'from-blue-600 to-indigo-600',
           },
           {
             id: 'chat',
-            label: 'Chat Appearance',
-            subtitle: `${state.chatAppearance.pattern} pattern · ${state.chatAppearance.useCustomBubbleColors ? 'Custom' : 'Theme'} bubbles`,
-            keywords: 'chat bubbles outgoing incoming pattern gradient',
+            label: 'Chat Theme Studio',
+            subtitle: `${chatTheme.name} · 8 chat themes`,
+            keywords: 'chat theme studio bubbles outgoing incoming pattern gradient messages',
             icon: Layers,
             tint: 'from-cyan-500 to-sky-600',
+          },
+          {
+            id: 'backgrounds',
+            label: 'Background Studio',
+            subtitle: 'App & chat wallpapers',
+            keywords: 'wallpaper background image upload blur brightness gradient',
+            icon: ImageIcon,
+            tint: 'from-emerald-500 to-teal-600',
           },
         ],
       },
@@ -574,16 +374,12 @@ export const PersonalizationHub: React.FC<{
       activeThemeLabel,
       animLabel,
       backupContext,
+      chatTheme.name,
       commSettings.readReceiptsEnabled,
       commSettings.ringTimeoutSec,
       commSettings.ringtoneVolume,
-      isDark,
-      modeLabel,
       notifLabel,
       privacyModeLabel,
-      state.chatAppearance.pattern,
-      state.chatAppearance.useCustomBubbleColors,
-      state.customThemes.length,
       state.glow.enabled,
       state.glow.intensity,
       visualStudio.enabled,
@@ -608,7 +404,13 @@ export const PersonalizationHub: React.FC<{
   }, [settingsGroups, settingsQuery]);
 
   const activePanel: Exclude<StudioSection, 'overview'> =
-    section === 'overview' ? 'ringtones' : section === 'privacy' ? 'call-settings' : section;
+    section === 'overview'
+      ? 'themes'
+      : section === 'privacy'
+        ? 'call-settings'
+        : section === 'appearance' || section === 'colors'
+          ? 'themes'
+          : section;
 
   const activeMeta = useMemo(
     () =>
@@ -776,7 +578,7 @@ export const PersonalizationHub: React.FC<{
       >
         {/* Mobile Sub-page Header */}
         {section !== 'overview' && (
-          <div className="lg:hidden zapp-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 sticky top-[68px] z-20 backdrop-blur-xl">
+          <div className="lg:hidden zapp-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 sticky top-[68px] z-20">
             <button
               type="button"
               onClick={() => setSection('overview')}
@@ -823,536 +625,16 @@ export const PersonalizationHub: React.FC<{
           <BackupStoragePanel context={backupContext} />
         )}
 
-        {/* 1. APPEARANCE */}
-        {activePanel === 'appearance' && (
-          <div className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr] zapp-enter">
-          <div className="zapp-card rounded-3xl p-5 space-y-5">
-            <div>
-              <h2 className="text-lg font-bold tracking-tight">Appearance Mode</h2>
-              <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
-                Active theme: <span className="font-semibold text-[var(--zapp-text)]">{activeThemeLabel}</span>
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              {(
-                [
-                  { id: 'dark', label: 'Dark Mode', desc: 'Deep OLED & midnight palettes', icon: Moon },
-                  { id: 'light', label: 'Light Mode', desc: 'Crisp porcelain & daylight clarity', icon: Sun },
-                  { id: 'system', label: 'System Default', desc: 'Matches your device appearance', icon: Monitor },
-                  { id: 'custom', label: 'Custom Theme', desc: 'Use your Color Studio palette', icon: Paintbrush },
-                ] as { id: ThemeMode; label: string; desc: string; icon: React.ComponentType<{ className?: string }> }[]
-              ).map((m) => {
-                const Icon = m.icon;
-                const active = state.themeMode === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setThemeMode(m.id)}
-                    className={`p-3.5 rounded-2xl border text-left transition-all active:scale-[0.98] ${
-                      active
-                        ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)] ring-2 ring-[var(--zapp-primary)]/25'
-                        : 'border-[var(--zapp-border)] hover:border-[var(--zapp-primary)]/50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                      <Icon className="w-4 h-4 zapp-icon-accent" />
-                      {active && <Check className="w-4 h-4 text-[var(--zapp-primary)]" />}
-                    </div>
-                    <p className="text-sm font-semibold">{m.label}</p>
-                    <p className="text-[11px] text-[var(--zapp-muted)] leading-snug mt-0.5">{m.desc}</p>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setSection('themes')}
-                className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <Palette className="w-4 h-4" />
-                Browse 25+ Themes
-              </button>
-              <button
-                type="button"
-                onClick={() => setSection('backgrounds')}
-                className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <ImageIcon className="w-4 h-4" />
-                Background Studio
-              </button>
-              <button
-                type="button"
-                onClick={restoreDefaultTheme}
-                className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Restore Default
-              </button>
-            </div>
-          </div>
-
-          <div className="zapp-card zapp-card-featured rounded-3xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold">Live Interface Preview</h3>
-              <span className="text-[11px] text-[var(--zapp-muted)]">
-                {isDark ? 'Dark' : 'Light'} · Glow {state.glow.enabled ? `${state.glow.intensity}%` : 'Off'}
-              </span>
-            </div>
-            <MiniAppPreview
-              palette={palette}
-              title={activeThemeLabel}
-              subtitle={`Animation: ${state.animationIntensity}`}
-              bgConfig={state.appBackground}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* 2. THEME GALLERY (25+ PRESETS) */}
-      {activePanel === 'themes' && (
-        <div className="space-y-4 zapp-enter">
-          <div className="zapp-card rounded-3xl p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold tracking-tight">Ultra Theme Gallery</h2>
-                <p className="text-xs text-[var(--zapp-muted)]">
-                  25 curated palettes · Tap a theme to live preview before applying
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  restoreDefaultTheme();
-                  setPreviewPresetId(null);
-                }}
-                className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-auto"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Restore Default Theme
-              </button>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-[var(--zapp-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={themeQuery}
-                  onChange={(e) => setThemeQuery(e.target.value)}
-                  placeholder="Search Royal Purple, Aurora, Cyber Neon..."
-                  className="zapp-input w-full h-10 pl-9 pr-3.5 rounded-xl text-xs"
-                />
-              </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto">
-                {(['all', 'favorites', 'dark', 'light'] as const).map((f) => (
-                  <button
-                    key={f}
-                    type="button"
-                    onClick={() => setThemeFilter(f)}
-                    className={`h-10 px-3.5 rounded-xl text-xs font-semibold capitalize whitespace-nowrap shrink-0 transition-all ${
-                      themeFilter === f ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                    }`}
-                  >
-                    {f === 'favorites' ? `Favorites (${state.favoriteThemeIds.length})` : f}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Live Theme Preview Panel */}
-            {previewPreset && (
-              <div className="p-4 rounded-2xl border border-[var(--zapp-primary)] bg-[var(--zapp-surface)] space-y-3 zapp-enter">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-[var(--zapp-accent)]">Live Theme Preview</p>
-                    <h3 className="text-base font-bold">{previewPreset.name}</h3>
-                    <p className="text-xs text-[var(--zapp-muted)]">{previewPreset.tagline}</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewPresetId(null)}
-                      className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold"
-                    >
-                      Close Preview
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        loadPresetIntoCustomStudio(previewPreset.id);
-                        setSection('colors');
-                        setPreviewPresetId(null);
-                      }}
-                      className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold"
-                    >
-                      Customize
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        applyThemePreset(previewPreset.id);
-                        setPreviewPresetId(null);
-                      }}
-                      className="zapp-btn-primary h-9 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
-                    >
-                      <Check className="w-4 h-4" />
-                      Apply Theme
-                    </button>
-                  </div>
-                </div>
-                <MiniAppPreview
-                  palette={previewPreset.palette}
-                  title={previewPreset.name}
-                  subtitle={previewPreset.isDark ? 'Dark Theme' : 'Light Theme'}
-                />
-              </div>
-            )}
-
-            {/* 25 Preset Cards */}
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredPresets.map((preset) => {
-                const isSelected =
-                  state.themeMode !== 'custom' && state.activePresetId === preset.id;
-                const isPreviewing = previewPresetId === preset.id;
-                const isFav = state.favoriteThemeIds.includes(preset.id);
-
-                return (
-                  <div
-                    key={preset.id}
-                    onClick={() => setPreviewPresetId(preset.id)}
-                    className={`rounded-2xl border p-3.5 cursor-pointer transition-all hover:scale-[1.01] ${
-                      isSelected
-                        ? 'border-[var(--zapp-primary)] ring-2 ring-[var(--zapp-primary)]/30 bg-[var(--zapp-surface)]'
-                        : isPreviewing
-                          ? 'border-[var(--zapp-secondary)] bg-[var(--zapp-surface)]'
-                          : 'border-[var(--zapp-border)] bg-[var(--zapp-card)]'
-                    }`}
-                  >
-                    {/* Gradient swatch bar */}
-                    <div
-                      className="h-14 rounded-xl p-2.5 flex items-end justify-between mb-3 relative overflow-hidden"
-                      style={{
-                        background: `linear-gradient(135deg, ${preset.palette.background} 0%, ${preset.palette.primary} 55%, ${preset.palette.secondary} 100%)`,
-                      }}
-                    >
-                      <div className="flex items-center gap-1">
-                        {[
-                          preset.palette.primary,
-                          preset.palette.secondary,
-                          preset.palette.accent,
-                          preset.palette.card,
-                        ].map((c, idx) => (
-                          <span
-                            key={idx}
-                            className="w-3.5 h-3.5 rounded-full border border-white/40"
-                            style={{ backgroundColor: c }}
-                          />
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        aria-label={isFav ? 'Remove favorite theme' : 'Favorite theme'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleFavoriteTheme(preset.id);
-                        }}
-                        className="w-7 h-7 rounded-lg bg-black/35 backdrop-blur-md flex items-center justify-center text-white hover:bg-black/55"
-                      >
-                        <Heart className={`w-3.5 h-3.5 ${isFav ? 'fill-rose-400 text-rose-400' : ''}`} />
-                      </button>
-                    </div>
-
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold truncate">{preset.name}</p>
-                        <p className="text-[11px] text-[var(--zapp-muted)] line-clamp-1">
-                          {preset.tagline}
-                        </p>
-                      </div>
-                      {isSelected && (
-                        <span className="shrink-0 w-6 h-6 rounded-full bg-[var(--zapp-primary)] text-[var(--zapp-button-text)] flex items-center justify-center">
-                          <Check className="w-3.5 h-3.5" />
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-[var(--zapp-muted)]">
-                        {preset.isDark ? 'Dark' : 'Light'}
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPreviewPresetId(preset.id);
-                          }}
-                          className="zapp-btn-secondary h-8 px-2.5 rounded-lg text-[11px] font-semibold"
-                        >
-                          Preview
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            applyThemePreset(preset.id);
-                            setPreviewPresetId(null);
-                          }}
-                          className="zapp-btn-primary h-8 px-3 rounded-lg text-[11px] font-semibold"
-                        >
-                          {isSelected ? 'Applied' : 'Apply'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 3. CUSTOM COLOR STUDIO */}
-      {activePanel === 'colors' && (
-        <div className="space-y-5 zapp-enter">
-          <div className="grid gap-5 lg:grid-cols-[1.2fr_0.8fr]">
-            <div className="zapp-card rounded-3xl p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-bold tracking-tight">Advanced Color Studio</h2>
-                  <p className="text-xs text-[var(--zapp-muted)]">
-                    Customize every color token live & save unlimited custom themes
-                  </p>
-                </div>
-                <select
-                  aria-label="Start from preset"
-                  defaultValue=""
-                  onChange={(e) => {
-                    if (e.target.value) loadPresetIntoCustomStudio(e.target.value);
-                  }}
-                  className="zapp-input h-9 px-3 rounded-xl text-xs"
-                >
-                  <option value="" disabled>
-                    Load Preset Base...
-                  </option>
-                  {THEME_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                {COLOR_TOKEN_FIELDS.map(({ key, label }) => {
-                  const val = state.draftCustomPalette[key];
-                  return (
-                    <div
-                      key={key}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)]"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <input
-                          type="color"
-                          aria-label={label}
-                          value={isValidHex(val) ? val : '#7138E8'}
-                          onChange={(e) => updateDraftPalette({ [key]: e.target.value.toUpperCase() })}
-                          className="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0 p-0 shrink-0"
-                        />
-                        <span className="text-xs font-medium truncate">{label}</span>
-                      </div>
-                      <input
-                        type="text"
-                        aria-label={`${label} HEX`}
-                        value={val}
-                        onChange={(e) => {
-                          const next = e.target.value;
-                          updateDraftPalette({ [key]: next });
-                        }}
-                        className="zapp-input w-24 h-8 px-2 rounded-lg text-[11px] font-mono uppercase"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Save / Update Custom Theme */}
-              <div className="pt-2 border-t border-[var(--zapp-border)] flex flex-col sm:flex-row gap-2.5">
-                <input
-                  type="text"
-                  value={customThemeName}
-                  onChange={(e) => setCustomThemeName(e.target.value)}
-                  placeholder="Custom theme name (e.g. Neon Sapphire)..."
-                  className="zapp-input flex-1 h-10 px-3.5 rounded-xl text-xs"
-                />
-                {editingCustomId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingCustomId(null);
-                      setCustomThemeName('');
-                    }}
-                    className="zapp-btn-secondary h-10 px-3.5 rounded-xl text-xs font-semibold"
-                  >
-                    Cancel Edit
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleSaveCustom}
-                  className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                >
-                  <Save className="w-4 h-4" />
-                  {editingCustomId ? 'Update Custom Theme' : 'Save Custom Theme'}
-                </button>
-              </div>
-              {studioNotice && (
-                <p className="text-xs text-emerald-400 font-medium">{studioNotice}</p>
-              )}
-            </div>
-
-            <div className="space-y-4">
-              <div className="zapp-card rounded-3xl p-5 space-y-3">
-                <h3 className="text-sm font-bold">Live Custom Studio Preview</h3>
-                <MiniAppPreview
-                  palette={state.draftCustomPalette}
-                  title={customThemeName || 'Custom Studio Theme'}
-                  subtitle="Updates live as you edit colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setThemeMode('custom')}
-                  className="zapp-btn-primary w-full h-10 rounded-xl text-xs font-semibold"
-                >
-                  Use Custom Theme Now
-                </button>
-              </div>
-
-              {/* Saved Custom Themes */}
-              <div className="zapp-card rounded-3xl p-5 space-y-3">
-                <h3 className="text-sm font-bold">
-                  Saved Custom Themes ({state.customThemes.length})
-                </h3>
-                {state.customThemes.length === 0 ? (
-                  <p className="text-xs text-[var(--zapp-muted)]">
-                    No saved custom themes yet. Pick your colors and hit Save Custom Theme.
-                  </p>
-                ) : (
-                  <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                    {state.customThemes.map((ct) => {
-                      const active =
-                        state.themeMode === 'custom' && state.activeCustomThemeId === ct.id;
-                      const isRenaming = renamingCustomId === ct.id;
-                      return (
-                        <div
-                          key={ct.id}
-                          className={`p-3 rounded-2xl border space-y-2 ${
-                            active
-                              ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)]'
-                              : 'border-[var(--zapp-border)]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span
-                                className="w-7 h-7 rounded-lg shrink-0 border border-white/20"
-                                style={{
-                                  background: `linear-gradient(135deg, ${ct.palette.primary}, ${ct.palette.secondary})`,
-                                }}
-                              />
-                              <div className="min-w-0">
-                                <p className="text-xs font-bold truncate">{ct.name}</p>
-                                <p className="text-[10px] text-[var(--zapp-muted)]">
-                                  {ct.isDark ? 'Dark' : 'Light'}
-                                </p>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => applyCustomTheme(ct.id)}
-                                className="zapp-btn-primary h-7 px-2.5 rounded-lg text-[11px] font-semibold"
-                              >
-                                {active ? 'Active' : 'Apply'}
-                              </button>
-                              <button
-                                type="button"
-                                title="Edit theme"
-                                onClick={() => {
-                                  applyCustomTheme(ct.id);
-                                  setEditingCustomId(ct.id);
-                                  setCustomThemeName(ct.name);
-                                }}
-                                className="zapp-btn-secondary w-7 h-7 rounded-lg flex items-center justify-center"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                title="Rename"
-                                onClick={() => {
-                                  setRenamingCustomId(isRenaming ? null : ct.id);
-                                  setRenameDraft(ct.name);
-                                }}
-                                className="zapp-btn-secondary w-7 h-7 rounded-lg text-[10px] font-bold"
-                              >
-                                Aa
-                              </button>
-                              <button
-                                type="button"
-                                title="Delete"
-                                onClick={() => deleteCustomTheme(ct.id)}
-                                className="zapp-btn-secondary w-7 h-7 rounded-lg flex items-center justify-center text-rose-400"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-
-                          {isRenaming && (
-                            <div className="flex items-center gap-1.5 pt-1">
-                              <input
-                                type="text"
-                                value={renameDraft}
-                                onChange={(e) => setRenameDraft(e.target.value)}
-                                placeholder="New theme name..."
-                                className="zapp-input flex-1 h-8 px-2.5 rounded-lg text-xs"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (renameDraft.trim()) {
-                                    renameCustomTheme(ct.id, renameDraft.trim());
-                                  }
-                                  setRenamingCustomId(null);
-                                }}
-                                className="zapp-btn-primary h-8 px-2.5 rounded-lg text-[11px] font-semibold"
-                              >
-                                Save
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setRenamingCustomId(null)}
-                                className="zapp-btn-secondary h-8 px-2 rounded-lg text-[11px]"
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+        {/* 1. APP THEME STUDIO (Separated from Chat Theme Studio) */}
+        {activePanel === 'themes' && (
+          <AppThemeStudioPanel
+            onOpenBackgrounds={() => {
+              setBgTarget('app');
+              setSection('backgrounds');
+            }}
+            onOpenChatStudio={() => setSection('chat')}
+          />
+        )}
 
       {/* 4. ULTRA BACKGROUND STUDIO */}
       {activePanel === 'backgrounds' && (
@@ -1411,11 +693,12 @@ export const PersonalizationHub: React.FC<{
             {/* Live Preview + Sliders */}
             <div className="grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">
               <div className="space-y-3">
-                <MiniAppPreview
+                <AppInterfacePreview
                   palette={palette}
                   title={bgTarget === 'app' ? 'Main App Preview' : 'Chat Wallpaper Preview'}
                   subtitle={bgDraft ? 'Unsaved preview — click Apply' : 'Currently active'}
                   bgConfig={effectiveBgPreview}
+                  compact
                 />
                 {bgDraft && (
                   <div className="flex items-center gap-2">
@@ -1424,7 +707,6 @@ export const PersonalizationHub: React.FC<{
                       onClick={commitBgDraft}
                       className="zapp-btn-primary flex-1 h-10 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                     >
-                      <Check className="w-4 h-4" />
                       Apply Background
                     </button>
                     <button
@@ -1784,7 +1066,11 @@ export const PersonalizationHub: React.FC<{
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-sm font-bold">{lvl.label}</span>
-                    {active && <Check className="w-4 h-4 text-[var(--zapp-primary)]" />}
+                    {active && (
+                      <span className="text-[11px] font-semibold text-[var(--zapp-primary)]">
+                        Active
+                      </span>
+                    )}
                   </div>
                   <p className="text-[11px] text-[var(--zapp-muted)]">{lvl.desc}</p>
                 </button>
@@ -1794,219 +1080,15 @@ export const PersonalizationHub: React.FC<{
         </div>
       )}
 
-      {/* 7. CHAT APPEARANCE */}
+      {/* 7. CHAT THEME STUDIO (Strictly Scoped to Chats) */}
       {activePanel === 'chat' && (
-        <div className="zapp-card rounded-3xl p-5 space-y-5 zapp-enter">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold tracking-tight">Chat Appearance</h2>
-              <p className="text-xs text-[var(--zapp-muted)]">
-                Customize message bubbles, gradients, and background patterns across chats
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setBgTarget('chat');
-                setSection('backgrounds');
-              }}
-              className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
-            >
-              <ImageIcon className="w-3.5 h-3.5" />
-              Set Default Chat Wallpaper
-            </button>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <div className="space-y-4">
-              <button
-                type="button"
-                onClick={() =>
-                  updateChatAppearance({
-                    useCustomBubbleColors: !state.chatAppearance.useCustomBubbleColors,
-                  })
-                }
-                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)]"
-              >
-                <span className="text-xs font-semibold">Custom Bubble Colors</span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${
-                    state.chatAppearance.useCustomBubbleColors
-                      ? 'zapp-btn-primary'
-                      : 'zapp-btn-secondary'
-                  }`}
-                >
-                  {state.chatAppearance.useCustomBubbleColors ? 'Custom' : 'Use Theme'}
-                </span>
-              </button>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="p-3 rounded-xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)] flex items-center justify-between">
-                  <span className="text-xs font-medium">Outgoing Start</span>
-                  <input
-                    type="color"
-                    value={state.chatAppearance.outgoingColor}
-                    onChange={(e) =>
-                      updateChatAppearance({
-                        useCustomBubbleColors: true,
-                        outgoingColor: e.target.value,
-                      })
-                    }
-                    className="w-8 h-8 rounded cursor-pointer bg-transparent"
-                  />
-                </label>
-
-                <label className="p-3 rounded-xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)] flex items-center justify-between">
-                  <span className="text-xs font-medium">Outgoing End</span>
-                  <input
-                    type="color"
-                    value={state.chatAppearance.outgoingGradientEnd}
-                    onChange={(e) =>
-                      updateChatAppearance({
-                        useCustomBubbleColors: true,
-                        outgoingGradientEnd: e.target.value,
-                      })
-                    }
-                    className="w-8 h-8 rounded cursor-pointer bg-transparent"
-                  />
-                </label>
-
-                <label className="p-3 rounded-xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)] flex items-center justify-between">
-                  <span className="text-xs font-medium">Incoming Bubble</span>
-                  <input
-                    type="color"
-                    value={state.chatAppearance.incomingColor}
-                    onChange={(e) =>
-                      updateChatAppearance({
-                        useCustomBubbleColors: true,
-                        incomingColor: e.target.value,
-                      })
-                    }
-                    className="w-8 h-8 rounded cursor-pointer bg-transparent"
-                  />
-                </label>
-
-                <label className="p-3 rounded-xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)] flex items-center justify-between">
-                  <span className="text-xs font-medium">Incoming Text</span>
-                  <input
-                    type="color"
-                    value={state.chatAppearance.incomingTextColor}
-                    onChange={(e) =>
-                      updateChatAppearance({
-                        useCustomBubbleColors: true,
-                        incomingTextColor: e.target.value,
-                      })
-                    }
-                    className="w-8 h-8 rounded cursor-pointer bg-transparent"
-                  />
-                </label>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  updateChatAppearance({
-                    useBubbleGradient: !state.chatAppearance.useBubbleGradient,
-                  })
-                }
-                className="w-full flex items-center justify-between p-3.5 rounded-xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)]"
-              >
-                <span className="text-xs font-semibold">Gradient Outgoing Bubbles</span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${
-                    state.chatAppearance.useBubbleGradient
-                      ? 'zapp-btn-primary'
-                      : 'zapp-btn-secondary'
-                  }`}
-                >
-                  {state.chatAppearance.useBubbleGradient ? 'ON' : 'OFF'}
-                </span>
-              </button>
-
-              <div className="space-y-2">
-                <span className="text-xs font-semibold">Chat Background Pattern</span>
-                <div className="grid grid-cols-3 gap-2">
-                  {CHAT_PATTERNS.map((pat) => (
-                    <button
-                      key={pat.id}
-                      type="button"
-                      onClick={() => updateChatAppearance({ pattern: pat.id })}
-                      className={`h-9 rounded-xl text-xs font-semibold ${
-                        state.chatAppearance.pattern === pat.id
-                          ? 'zapp-btn-primary'
-                          : 'zapp-btn-secondary'
-                      }`}
-                    >
-                      {pat.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Live Chat Preview */}
-            <div
-              className="relative rounded-2xl border border-[var(--zapp-border)] p-4 overflow-hidden flex flex-col justify-between min-h-[260px]"
-              style={{ backgroundColor: palette.background }}
-            >
-              <WallpaperCanvas
-                config={state.chatAppearance.defaultWallpaper}
-                pattern={state.chatAppearance.pattern}
-                scope="absolute"
-              />
-              <div className="relative z-10 space-y-2.5">
-                <div className="flex justify-start">
-                  <div
-                    className="px-3.5 py-2 rounded-2xl rounded-bl-sm text-xs shadow-sm max-w-[75%]"
-                    style={{
-                      backgroundColor: state.chatAppearance.useCustomBubbleColors
-                        ? state.chatAppearance.incomingColor
-                        : palette.receivedBubble,
-                      color: state.chatAppearance.useCustomBubbleColors
-                        ? state.chatAppearance.incomingTextColor
-                        : palette.receivedText,
-                    }}
-                  >
-                    You can set a custom wallpaper for every single chat too!
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <div
-                    className="px-3.5 py-2 rounded-2xl rounded-br-sm text-xs font-medium shadow-sm max-w-[75%]"
-                    style={{
-                      background: state.chatAppearance.useBubbleGradient
-                        ? `linear-gradient(135deg, ${
-                            state.chatAppearance.useCustomBubbleColors
-                              ? state.chatAppearance.outgoingColor
-                              : palette.chatBubble
-                          }, ${
-                            state.chatAppearance.useCustomBubbleColors
-                              ? state.chatAppearance.outgoingGradientEnd
-                              : palette.secondary
-                          })`
-                        : state.chatAppearance.useCustomBubbleColors
-                          ? state.chatAppearance.outgoingColor
-                          : palette.chatBubble,
-                      color: palette.buttonText,
-                    }}
-                  >
-                    Looks super clean and fast!
-                  </div>
-                </div>
-              </div>
-              <div
-                className="relative z-10 mt-4 h-10 px-3.5 rounded-xl border flex items-center text-xs"
-                style={{
-                  backgroundColor: palette.input,
-                  borderColor: palette.border,
-                  color: palette.mutedText,
-                }}
-              >
-                Type a message...
-              </div>
-            </div>
-          </div>
-        </div>
+        <ChatThemeStudioPanel
+          onOpenChatWallpapers={() => {
+            setBgTarget('chat');
+            setSection('backgrounds');
+          }}
+          onOpenAppStudio={() => setSection('themes')}
+        />
       )}
 
       {/* 8. NOTIFICATIONS, APP & RESET */}
@@ -2042,7 +1124,7 @@ export const PersonalizationHub: React.FC<{
                 <div>
                   <p className="text-sm font-semibold">Reset All Personalization</p>
                   <p className="text-xs text-[var(--zapp-muted)]">
-                    Restore Royal Purple theme, default glow, backgrounds & chat bubbles
+                    Restore Midnight Sapphire theme, default glow, backgrounds & chat style
                   </p>
                 </div>
               </div>

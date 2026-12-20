@@ -94,15 +94,71 @@ export interface GlowConfig {
   illuminatedNav: boolean;
 }
 
+export interface ChatThemePreset {
+  id: string;
+  name: string;
+  tagline: string;
+  isDark: boolean;
+  background: string;
+  headerBg: string;
+  headerText: string;
+  headerMuted: string;
+  inputBg: string;
+  inputText: string;
+  inputBorder: string;
+  outgoingStart: string;
+  outgoingEnd: string;
+  outgoingText: string;
+  incomingBubble: string;
+  incomingText: string;
+  timestampColor: string;
+  accent: string;
+  border: string;
+  pattern: ChatPatternType;
+}
+
+export interface ResolvedChatTheme {
+  id: string | null;
+  name: string;
+  isUsingAppTheme: boolean;
+  isDark: boolean;
+  background: string;
+  headerBg: string;
+  headerText: string;
+  headerMuted: string;
+  inputBg: string;
+  inputText: string;
+  inputBorder: string;
+  outgoingStart: string;
+  outgoingEnd: string;
+  outgoingText: string;
+  incomingBubble: string;
+  incomingText: string;
+  timestampColor: string;
+  accent: string;
+  border: string;
+  useGradient: boolean;
+  pattern: ChatPatternType;
+}
+
 export interface ChatAppearanceConfig {
   defaultWallpaper: BackgroundConfig;
   perChatWallpapers: Record<string, BackgroundConfig>;
+  activeChatThemeId?: string | null;
   useCustomBubbleColors: boolean;
   outgoingColor: string;
   outgoingGradientEnd: string;
+  outgoingTextColor?: string;
   useBubbleGradient: boolean;
   incomingColor: string;
   incomingTextColor: string;
+  chatBackgroundColor?: string;
+  headerBg?: string;
+  headerText?: string;
+  inputBg?: string;
+  inputText?: string;
+  timestampColor?: string;
+  accentColor?: string;
   pattern: ChatPatternType;
 }
 

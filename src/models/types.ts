@@ -139,7 +139,9 @@ export interface ChatMediaBackupDoc {
   fileName: string;
   mimeType: string;
   size: number;
-  dataUrl: string;
+  dataUrl?: string;
+  storagePath?: string;
+  storageBackend?: 'firebase_storage' | 'firestore_legacy';
   createdAt?: Timestamp;
 }
 
@@ -318,6 +320,8 @@ export type ReportReason =
 
 export type AbuseReportContext = 'direct_call' | 'group_call' | 'chat' | 'profile';
 
+export type AbuseReportStatus = 'submitted' | 'reviewing' | 'resolved' | 'dismissed';
+
 export interface AbuseReport {
   id: string;
   reporterUid: string;
@@ -327,8 +331,11 @@ export interface AbuseReport {
   reason: ReportReason;
   details: string;
   blockRequested: boolean;
-  status: 'submitted';
+  status: AbuseReportStatus;
+  resolutionNote?: string;
+  reviewedByUid?: string;
   createdAt?: Timestamp;
+  updatedAt?: Timestamp;
 }
 
 export interface CallEncryptionInfo {
@@ -579,7 +586,7 @@ export interface AdminAuditLog {
   adminUid: string;
   adminEmail: string;
   action: string;
-  targetType: 'product' | 'affiliate' | 'points' | 'reward' | 'referral' | 'vr_config' | 'analytics' | 'admin';
+  targetType: 'product' | 'affiliate' | 'points' | 'reward' | 'referral' | 'vr_config' | 'analytics' | 'admin' | 'report';
   targetId: string;
   summary: string;
   createdAt?: Timestamp;
@@ -665,6 +672,62 @@ export interface AffiliateClickRecord {
   adminNote: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export interface AffiliatePostbackRecord {
+  id: string;
+  postbackId: string;
+  transactionId: string;
+  network: string;
+  subId: string;
+  orderReference: string;
+  amount: number;
+  currency: string;
+  rawStatus: string;
+  purchaseState: 'pending' | 'approved' | 'rejected' | 'failed';
+  settlementStatus:
+    | 'pending_purchase'
+    | 'settled'
+    | 'rejected_no_reward'
+    | 'duplicate'
+    | 'needs_review'
+    | 'failed'
+    | 'ignored_test';
+  clickId: string;
+  userUid: string;
+  productId: string;
+  awardedPoints: number;
+  isTest: boolean;
+  failureReason: string;
+  source: 'webhook_postback' | 'admin_manual';
+  receivedAt?: Timestamp;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export interface AffiliateTransactionLock {
+  id: string;
+  txLockId: string;
+  postbackId: string;
+  transactionId: string;
+  network: string;
+  clickId: string;
+  userUid: string;
+  outcome: 'settled' | 'rejected_no_reward';
+  awardedPoints: number;
+  createdAt?: Timestamp;
+}
+
+export interface AffiliatePostbackLog {
+  id: string;
+  postbackId: string;
+  transactionId: string;
+  network: string;
+  subId: string;
+  level: 'info' | 'warn' | 'error';
+  event: string;
+  message: string;
+  createdAt?: Timestamp;
 }
 
 // ---------------------------------------------------------------------------
@@ -770,6 +833,13 @@ export interface ReferralRecord {
 // ---------------------------------------------------------------------------
 export type VrHeadsetTierId = 'vr_lite' | 'vr_plus' | 'vr_ultimate';
 
+export type VrEligibilityMode =
+  | 'none'
+  | 'admins_only'
+  | 'allowlist'
+  | 'trial_or_paid'
+  | 'all_users';
+
 export interface VrPackageOption {
   id: string;
   name: string;
@@ -784,9 +854,36 @@ export interface VrRealityConfig {
   enabled: boolean;
   showComingSoonPreview: boolean;
   freeAccessEnabled: boolean;
+  trialEnabled?: boolean;
+  rewardAccessEnabled?: boolean;
+  eligibilityMode?: VrEligibilityMode;
+  allowedUids?: string[];
   trialDurationDays: number;
   invitePointsForTrial: number;
   zappPointsForTrial: number;
+  enabledTiers: VrHeadsetTierId[];
+  availableEnvironments: string[];
+  packages: VrPackageOption[];
+  paymentProviderReady: boolean;
+  updatedByUid: string;
+  updatedAt?: Timestamp;
+}
+
+export interface VrWorkspaceConfig {
+  enabled: boolean;
+  showComingSoonPreview: boolean;
+  freeAccessEnabled: boolean;
+  trialEnabled: boolean;
+  rewardAccessEnabled: boolean;
+  eligibilityMode: VrEligibilityMode;
+  allowedUids: string[];
+  trialDurationDays: number;
+  invitePointsForWorkspace: number;
+  zappPointsForWorkspace: number;
+  screenSharingEnabled: boolean;
+  spatialAudioEnabled: boolean;
+  webXrRequired: boolean;
+  maxParticipants: number;
   enabledTiers: VrHeadsetTierId[];
   availableEnvironments: string[];
   packages: VrPackageOption[];

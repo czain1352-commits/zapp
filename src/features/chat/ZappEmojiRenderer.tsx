@@ -1,7 +1,9 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
+import { markAssetUrlLoaded, resolveZappAssetUrl } from './catalog/assetUrl';
 import {
   isZappEmojiOnlyMessage,
   parseZappEmojiSegments,
+  STUDIO_RASTER_EMOJI_META,
   ZAPP_EMOJI_BY_ID,
   ZappEmojiDef,
 } from './zappEmojis';
@@ -10,6 +12,7 @@ interface ZappEmojiIconProps {
   emojiId: string;
   size?: number;
   className?: string;
+  preferFullRes?: boolean;
 }
 
 function renderVariantArtwork(emoji: ZappEmojiDef): React.ReactNode {
@@ -369,8 +372,41 @@ function renderVariantArtwork(emoji: ZappEmojiDef): React.ReactNode {
 }
 
 export const ZappEmojiIcon: React.FC<ZappEmojiIconProps> = React.memo(
-  ({ emojiId, size = 24, className = '' }) => {
+  ({ emojiId, size = 24, className = '', preferFullRes = false }) => {
     const uid = useId().replace(/:/g, '');
+    const [failedSrc, setFailedSrc] = useState<string | null>(null);
+    const raster = STUDIO_RASTER_EMOJI_META[emojiId];
+    if (raster) {
+      const useFull = preferFullRes || size > 48;
+      const src = resolveZappAssetUrl(useFull ? raster.fullPath : raster.thumbPath);
+      if (failedSrc === src) {
+        return (
+          <span
+            role="img"
+            aria-label={raster.label}
+            className={`inline-flex shrink-0 items-center justify-center align-middle select-none rounded-lg bg-[var(--zapp-surface-2)] ${className}`}
+            style={{ width: size, height: size, fontSize: Math.max(12, Math.round(size * 0.68)) }}
+          >
+            {raster.previewChar}
+          </span>
+        );
+      }
+      return (
+        <img
+          src={src}
+          alt={raster.label}
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
+          onLoad={() => markAssetUrlLoaded(src)}
+          onError={() => setFailedSrc(src)}
+          className={`inline-block shrink-0 align-middle object-contain select-none ${className}`}
+          style={{ width: size, height: size }}
+        />
+      );
+    }
+
     const emoji = ZAPP_EMOJI_BY_ID[emojiId];
     if (!emoji) return null;
 
@@ -416,7 +452,15 @@ export const ZappMessageText: React.FC<ZappMessageTextProps> = ({ text, classNam
     return (
       <span className={`inline-flex flex-wrap items-center gap-1.5 py-0.5 ${className}`}>
         {segments.map((seg, idx) =>
-          seg.type === 'emoji' ? (
+          seg.type === 'studio_emoji' ? (
+            <ZappEmojiIcon
+              key={`${seg.emoji.id}-${idx}`}
+              emojiId={seg.emoji.id}
+              size={52}
+              preferFullRes
+              className="drop-shadow-md"
+            />
+          ) : seg.type === 'emoji' ? (
             <ZappEmojiIcon
               key={`${seg.emoji.id}-${idx}`}
               emojiId={seg.emoji.id}
@@ -432,7 +476,14 @@ export const ZappMessageText: React.FC<ZappMessageTextProps> = ({ text, classNam
   return (
     <span className={`whitespace-pre-wrap break-words ${className}`}>
       {segments.map((seg, idx) =>
-        seg.type === 'emoji' ? (
+        seg.type === 'studio_emoji' ? (
+          <ZappEmojiIcon
+            key={`${seg.emoji.id}-${idx}`}
+            emojiId={seg.emoji.id}
+            size={24}
+            className="mx-0.5 -mt-0.5"
+          />
+        ) : seg.type === 'emoji' ? (
           <ZappEmojiIcon
             key={`${seg.emoji.id}-${idx}`}
             emojiId={seg.emoji.id}

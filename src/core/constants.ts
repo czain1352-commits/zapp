@@ -25,6 +25,10 @@ export const COLLECTIONS = {
   PLAYERS: 'players',
   WEEKLY_SUMMARIES: 'weeklySummaries',
   LOSER_TASKS: 'loserTasks',
+  BRAIN_GAMES: 'brainGames',
+  PLAYER_STATES: 'playerStates',
+  EVENTS: 'events',
+  BOARDS: 'boards',
   SHARED_WORLD: 'sharedWorld',
   GAMING_ROOMS: 'gamingRooms',
   GAMING_INVITES: 'gamingInvites',
@@ -40,6 +44,9 @@ export const COLLECTIONS = {
   ANALYTICS_EVENTS: 'analyticsEvents',
   SHOP_PRODUCTS: 'shopProducts',
   AFFILIATE_CLICKS: 'affiliateClicks',
+  AFFILIATE_POSTBACKS: 'affiliatePostbacks',
+  AFFILIATE_TRANSACTIONS: 'affiliateTransactions',
+  AFFILIATE_POSTBACK_LOGS: 'affiliatePostbackLogs',
   POINT_WALLETS: 'pointWallets',
   POINT_TRANSACTIONS: 'pointTransactions',
   REWARD_CATALOG: 'rewardCatalog',
@@ -53,6 +60,7 @@ export const COLLECTIONS = {
 
 export const SUPER_ADMIN_EMAIL = 'czain1352@gmail.com';
 export const VR_CONFIG_DOC_ID = 'vrRealityCall';
+export const VR_WORKSPACE_CONFIG_DOC_ID = 'vrWorkspace';
 
 export const SHARED_WORLD_SESSION_ID = 'session';
 

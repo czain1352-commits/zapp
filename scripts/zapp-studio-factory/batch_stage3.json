@@ -1,0 +1,1260 @@
+[
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_spark_fox_laugh_1797759557704.jpg",
+    "id": "spark_fox_laugh",
+    "name": "Spark Fox Laugh",
+    "type": "emoji",
+    "category": "joy_laugh",
+    "secondaryCategories": [
+      "mascots_3d",
+      "forest_critters"
+    ],
+    "family": "spark_fox",
+    "previewChar": "😂",
+    "tags": [
+      "laugh",
+      "rofl",
+      "lol",
+      "funny",
+      "fox",
+      "happy",
+      "joy"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_1"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_nebula_kitty_heart_1797759559508.jpg",
+    "id": "nebula_kitty_heart",
+    "name": "Nebula Kitty Love",
+    "type": "emoji",
+    "category": "love",
+    "secondaryCategories": [
+      "mascots_3d"
+    ],
+    "family": "nebula_kitty",
+    "previewChar": "😍",
+    "tags": [
+      "love",
+      "heart",
+      "cat",
+      "kitty",
+      "cute",
+      "affection",
+      "cosmic"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_1"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_thunder_pup_cool_1797759559953.jpg",
+    "id": "thunder_pup_cool",
+    "name": "Thunder Pup Shades",
+    "type": "emoji",
+    "category": "cool_hype",
+    "secondaryCategories": [
+      "mascots_3d",
+      "vibes"
+    ],
+    "family": "thunder_pup",
+    "previewChar": "😎",
+    "tags": [
+      "cool",
+      "shades",
+      "sunglasses",
+      "pup",
+      "dog",
+      "swagger",
+      "hype"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_1"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_crystal_bear_cry_1797759561374.jpg",
+    "id": "crystal_bear_cry",
+    "name": "Crystal Bear Tears",
+    "type": "emoji",
+    "category": "sad_comfort",
+    "secondaryCategories": [
+      "mascots_3d",
+      "moods"
+    ],
+    "family": "crystal_bear",
+    "previewChar": "😢",
+    "tags": [
+      "sad",
+      "cry",
+      "tears",
+      "comfort",
+      "bear",
+      "crystal"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_1",
+    "convertOptions": {
+      "fuzz": 6
+    }
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_flare_drake_fire_1797759561351.jpg",
+    "id": "flare_drake_fire",
+    "name": "Flare Drake Spicy",
+    "type": "emoji",
+    "category": "angry_spicy",
+    "secondaryCategories": [
+      "fantasy_magic",
+      "vibes"
+    ],
+    "family": "flare_drake",
+    "previewChar": "🔥",
+    "tags": [
+      "angry",
+      "mad",
+      "fire",
+      "spicy",
+      "dragon",
+      "flame",
+      "hot"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_1",
+    "convertOptions": {
+      "fuzz": 6
+    }
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_chroma_bot_think_1797759561310.jpg",
+    "id": "chroma_bot_think",
+    "name": "Chroma Bot Think",
+    "type": "emoji",
+    "category": "thinking_curious",
+    "secondaryCategories": [
+      "robots_tech",
+      "study_work"
+    ],
+    "family": "chroma_bot",
+    "previewChar": "🤔",
+    "tags": [
+      "think",
+      "hmm",
+      "curious",
+      "robot",
+      "bot",
+      "idea"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_1"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_cozy_otter_sleep_1797759559525.jpg",
+    "id": "cozy_otter_sleep",
+    "name": "Cozy Otter Zzz",
+    "type": "emoji",
+    "category": "sleepy_cozy",
+    "secondaryCategories": [
+      "forest_critters",
+      "moods"
+    ],
+    "family": "cozy_otter",
+    "previewChar": "😴",
+    "tags": [
+      "sleep",
+      "sleepy",
+      "zzz",
+      "otter",
+      "cozy",
+      "night"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_1"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_royal_griffin_crown_1797759562711.jpg",
+    "id": "royal_griffin_crown",
+    "name": "Royal Griffin Crown",
+    "type": "emoji",
+    "category": "royal_luxury",
+    "secondaryCategories": [
+      "mascots_3d",
+      "symbols_glow"
+    ],
+    "family": "royal_griffin",
+    "previewChar": "👑",
+    "tags": [
+      "royal",
+      "crown",
+      "gold",
+      "king",
+      "luxury",
+      "griffin"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_1",
+    "convertOptions": {
+      "fuzz": 5
+    }
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_star_trophy_win_1797759588340.jpg",
+    "id": "star_trophy_win",
+    "name": "Star Trophy Win",
+    "type": "emoji",
+    "category": "celebrate",
+    "secondaryCategories": [
+      "sports_fitness",
+      "symbols_glow"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "🏆",
+    "tags": [
+      "trophy",
+      "win",
+      "winner",
+      "champion",
+      "celebrate",
+      "star",
+      "gold"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_2",
+    "convertOptions": {
+      "fuzz": 5
+    }
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_neon_headset_beat_1797759588715.jpg",
+    "id": "neon_headset_beat",
+    "name": "Neon Headset Beats",
+    "type": "emoji",
+    "category": "music_beats",
+    "secondaryCategories": [
+      "vibes",
+      "robots_tech"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "🎧",
+    "tags": [
+      "music",
+      "headphones",
+      "beats",
+      "audio",
+      "neon",
+      "song"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_2"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_cyber_gamepad_pro_1797759591199.jpg",
+    "id": "cyber_gamepad_pro",
+    "name": "Cyber Gamepad Pro",
+    "type": "emoji",
+    "category": "gaming_esports",
+    "secondaryCategories": [
+      "robots_tech",
+      "fun"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "🎮",
+    "tags": [
+      "game",
+      "gaming",
+      "controller",
+      "gamepad",
+      "esports",
+      "play",
+      "gg"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_2"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_chai_cup_cozy_1797759587952.jpg",
+    "id": "chai_cup_cozy",
+    "name": "Cozy Chai Cup",
+    "type": "emoji",
+    "category": "food_drinks",
+    "secondaryCategories": [
+      "fun",
+      "sleepy_cozy"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "☕",
+    "tags": [
+      "chai",
+      "tea",
+      "coffee",
+      "cup",
+      "mug",
+      "warm",
+      "drink",
+      "morning"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_2",
+    "convertOptions": {
+      "fuzz": 5
+    }
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_cosmic_planet_ring_1797759590767.jpg",
+    "id": "cosmic_planet_ring",
+    "name": "Cosmic Ring Planet",
+    "type": "emoji",
+    "category": "space_cosmic",
+    "secondaryCategories": [
+      "symbols_glow"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "🪐",
+    "tags": [
+      "planet",
+      "space",
+      "saturn",
+      "cosmic",
+      "galaxy",
+      "ring",
+      "star"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_2"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_rocket_launch_glow_1797759590843.jpg",
+    "id": "rocket_launch_glow",
+    "name": "Rocket Launch Glow",
+    "type": "emoji",
+    "category": "travel_adventure",
+    "secondaryCategories": [
+      "space_cosmic",
+      "celebrate"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "🚀",
+    "tags": [
+      "rocket",
+      "launch",
+      "travel",
+      "adventure",
+      "blast",
+      "space",
+      "boost"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_2"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_storm_cloud_bolt_1797759593062.jpg",
+    "id": "storm_cloud_bolt",
+    "name": "Storm Cloud Bolt",
+    "type": "emoji",
+    "category": "nature_weather",
+    "secondaryCategories": [
+      "vibes",
+      "symbols_glow"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "⛈️",
+    "tags": [
+      "storm",
+      "cloud",
+      "lightning",
+      "bolt",
+      "weather",
+      "rain",
+      "thunder"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_2"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_fanous_lantern_gold_1797759588517.jpg",
+    "id": "fanous_lantern_gold",
+    "name": "Golden Fanous Lantern",
+    "type": "emoji",
+    "category": "festivals_events",
+    "secondaryCategories": [
+      "royal_luxury",
+      "celebrate"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "🏮",
+    "tags": [
+      "lantern",
+      "fanous",
+      "eid",
+      "ramadan",
+      "festival",
+      "gold",
+      "islamic",
+      "light"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_2",
+    "convertOptions": {
+      "fuzz": 5
+    }
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_starlight_sprite_joy_1797759706367.jpg",
+    "id": "starlight_sprite_joy",
+    "name": "Starlight Sprite Joy",
+    "type": "emoji",
+    "category": "moods",
+    "secondaryCategories": [
+      "mascots_3d",
+      "joy_laugh"
+    ],
+    "family": "starlight_sprite",
+    "previewChar": "🌟",
+    "tags": [
+      "star",
+      "sprite",
+      "joy",
+      "happy",
+      "mood",
+      "glow",
+      "cute"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_5"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_plasma_fire_orb_1797759706753.jpg",
+    "id": "plasma_fire_orb",
+    "name": "Plasma Fire Orb",
+    "type": "emoji",
+    "category": "vibes",
+    "secondaryCategories": [
+      "symbols_glow",
+      "fantasy_magic"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "🔮",
+    "tags": [
+      "plasma",
+      "fire",
+      "orb",
+      "energy",
+      "vibe",
+      "neon",
+      "flame"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_5"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_glossy_wave_hand_1797759702129.jpg",
+    "id": "glossy_wave_hand",
+    "name": "Glossy Wave Hand",
+    "type": "emoji",
+    "category": "gestures",
+    "secondaryCategories": [
+      "moods"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "👋",
+    "tags": [
+      "wave",
+      "hand",
+      "hi",
+      "hello",
+      "bye",
+      "gesture",
+      "gold"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_5"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_arcade_popcorn_box_1797759703140.jpg",
+    "id": "arcade_popcorn_box",
+    "name": "Arcade Popcorn Box",
+    "type": "emoji",
+    "category": "fun",
+    "secondaryCategories": [
+      "food_drinks",
+      "celebrate"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "🍿",
+    "tags": [
+      "popcorn",
+      "movie",
+      "fun",
+      "cinema",
+      "snack",
+      "gold"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_5"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_nebula_kitty_shock_1797759704938.jpg",
+    "id": "nebula_kitty_shock",
+    "name": "Nebula Kitty Shock",
+    "type": "emoji",
+    "category": "shock_surprised",
+    "secondaryCategories": [
+      "mascots_3d",
+      "moods"
+    ],
+    "family": "nebula_kitty",
+    "previewChar": "🤯",
+    "tags": [
+      "shock",
+      "wow",
+      "mindblown",
+      "surprised",
+      "cat",
+      "kitty"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_5"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_crystal_dolphin_leap_1797759706520.jpg",
+    "id": "crystal_dolphin_leap",
+    "name": "Crystal Dolphin Leap",
+    "type": "emoji",
+    "category": "ocean_friends",
+    "secondaryCategories": [
+      "nature_weather"
+    ],
+    "family": "moss_turtle",
+    "previewChar": "🐬",
+    "tags": [
+      "dolphin",
+      "ocean",
+      "water",
+      "crystal",
+      "aqua",
+      "leap",
+      "sea"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_5"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_arcane_potion_vial_1797759722427.jpg",
+    "id": "arcane_potion_vial",
+    "name": "Arcane Potion Vial",
+    "type": "emoji",
+    "category": "fantasy_magic",
+    "secondaryCategories": [
+      "symbols_glow"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "🧪",
+    "tags": [
+      "potion",
+      "magic",
+      "fantasy",
+      "elixir",
+      "crystal",
+      "purple"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_5"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_smart_bulb_idea_1797759708535.jpg",
+    "id": "smart_bulb_idea",
+    "name": "Smart Bulb Idea",
+    "type": "emoji",
+    "category": "study_work",
+    "secondaryCategories": [
+      "thinking_curious",
+      "robots_tech"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "💡",
+    "tags": [
+      "idea",
+      "bulb",
+      "lightbulb",
+      "smart",
+      "study",
+      "work",
+      "think"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_5"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_moss_acorn_buddy_1797759746422.jpg",
+    "id": "moss_acorn_buddy",
+    "name": "Moss Acorn Squirrel",
+    "type": "emoji",
+    "category": "forest_critters",
+    "secondaryCategories": [
+      "nature_weather"
+    ],
+    "family": "moss_turtle",
+    "previewChar": "🐿️",
+    "tags": [
+      "squirrel",
+      "forest",
+      "acorn",
+      "emerald",
+      "nature",
+      "cute"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_6"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_astro_owl_star_1797759744382.jpg",
+    "id": "astro_owl_star",
+    "name": "Astro Owl Star",
+    "type": "emoji",
+    "category": "sky_birds",
+    "secondaryCategories": [
+      "mascots_3d",
+      "space_cosmic"
+    ],
+    "family": "astro_owl",
+    "previewChar": "🦉",
+    "tags": [
+      "owl",
+      "bird",
+      "sky",
+      "fly",
+      "aviator",
+      "star",
+      "cute"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_6"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_holo_chip_core_1797759746346.jpg",
+    "id": "holo_chip_core",
+    "name": "Holo Chip Core",
+    "type": "emoji",
+    "category": "robots_tech",
+    "secondaryCategories": [
+      "gaming_esports",
+      "symbols_glow"
+    ],
+    "family": "chroma_bot",
+    "previewChar": "💾",
+    "tags": [
+      "chip",
+      "cpu",
+      "tech",
+      "ai",
+      "cyber",
+      "circuit",
+      "robot"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_6"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_cyber_soccer_gold_1797759744169.jpg",
+    "id": "cyber_soccer_gold",
+    "name": "Cyber Gold Football",
+    "type": "emoji",
+    "category": "sports_fitness",
+    "secondaryCategories": [
+      "gaming_esports",
+      "royal_luxury"
+    ],
+    "family": "zapp_icons",
+    "previewChar": "⚽",
+    "tags": [
+      "soccer",
+      "football",
+      "sports",
+      "goal",
+      "gold",
+      "champion"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_6"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_nebula_kitty_sleepy_1797759649409.jpg",
+    "id": "nebula_kitty_sleepy",
+    "name": "Nebula Kitty Good Night",
+    "caption": "SLEEP TIGHT",
+    "type": "sticker",
+    "category": "good_night",
+    "packId": "zapp_3d_founders",
+    "family": "nebula_kitty",
+    "tags": [
+      "good night",
+      "sleep",
+      "moon",
+      "kitty",
+      "cat",
+      "cozy"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_3"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_spark_fox_thumbsup_1797759649694.jpg",
+    "id": "spark_fox_thumbsup",
+    "name": "Spark Fox Thumbs Up",
+    "caption": "AWESOME!",
+    "type": "sticker",
+    "category": "congrats_wins",
+    "packId": "spark_fox_emotions",
+    "family": "spark_fox",
+    "tags": [
+      "congrats",
+      "thumbs up",
+      "win",
+      "fox",
+      "awesome",
+      "yes"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_3"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_thunder_pup_sorry_1797759650156.jpg",
+    "id": "thunder_pup_sorry",
+    "name": "Thunder Pup Sorry",
+    "caption": "SO SORRY",
+    "type": "sticker",
+    "category": "sorry_oops",
+    "packId": "zapp_3d_founders",
+    "family": "thunder_pup",
+    "tags": [
+      "sorry",
+      "oops",
+      "puppy",
+      "apology",
+      "cute"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_3"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_chroma_bot_party_1797759648516.jpg",
+    "id": "chroma_bot_party",
+    "name": "Chroma Bot Party",
+    "caption": "PARTY!",
+    "type": "sticker",
+    "category": "party",
+    "packId": "chroma_bot_tech",
+    "family": "chroma_bot",
+    "tags": [
+      "party",
+      "confetti",
+      "celebrate",
+      "robot",
+      "bot",
+      "hype"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_3"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_cozy_otter_chai_1797759651692.jpg",
+    "id": "cozy_otter_chai",
+    "name": "Cozy Otter Chai",
+    "caption": "CHAI TIME",
+    "type": "sticker",
+    "category": "coffee_chai",
+    "packId": "zapp_3d_founders",
+    "family": "cozy_otter",
+    "tags": [
+      "chai",
+      "tea",
+      "coffee",
+      "otter",
+      "warm",
+      "cozy"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_3"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_flare_drake_wow_1797759649292.jpg",
+    "id": "flare_drake_wow",
+    "name": "Flare Drake Wow",
+    "caption": "WHOA!",
+    "type": "sticker",
+    "category": "reactions",
+    "packId": "zapp_3d_founders",
+    "family": "flare_drake",
+    "tags": [
+      "wow",
+      "whoa",
+      "amazed",
+      "dragon",
+      "reaction",
+      "shock"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_3"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_crystal_bear_hug_1797759649425.jpg",
+    "id": "crystal_bear_hug",
+    "name": "Crystal Bear Hug",
+    "caption": "BIG HUG",
+    "type": "sticker",
+    "category": "family_care",
+    "packId": "zapp_3d_founders",
+    "family": "crystal_bear",
+    "tags": [
+      "hug",
+      "care",
+      "family",
+      "love",
+      "bear",
+      "sweet"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_3"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_royal_griffin_salute_1797759651112.jpg",
+    "id": "royal_griffin_salute",
+    "name": "Royal Griffin Salute",
+    "caption": "RESPECT",
+    "type": "sticker",
+    "category": "savage_cool",
+    "packId": "royal_crystal_icons",
+    "family": "royal_griffin",
+    "tags": [
+      "cool",
+      "boss",
+      "salute",
+      "shades",
+      "griffin",
+      "respect"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_3"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_phrase_good_morning_1797759674738.jpg",
+    "id": "phrase_good_morning",
+    "name": "Good Morning Badge",
+    "caption": "Good Morning",
+    "type": "sticker",
+    "category": "good_morning",
+    "packId": "glow_typography_pro",
+    "family": "zapp_icons",
+    "tags": [
+      "good morning",
+      "morning",
+      "coffee",
+      "greeting",
+      "text",
+      "typography"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_4"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_phrase_good_night_1797759676148.jpg",
+    "id": "phrase_good_night",
+    "name": "Good Night Badge",
+    "caption": "Good Night",
+    "type": "sticker",
+    "category": "good_night",
+    "packId": "glow_typography_pro",
+    "family": "zapp_icons",
+    "tags": [
+      "good night",
+      "night",
+      "moon",
+      "sleep",
+      "text",
+      "typography"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_4"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_phrase_thank_you_1797759675921.jpg",
+    "id": "phrase_thank_you",
+    "name": "Thank You Badge",
+    "caption": "Thank You",
+    "type": "sticker",
+    "category": "thanks_gratitude",
+    "packId": "glow_typography_pro",
+    "family": "zapp_icons",
+    "tags": [
+      "thank you",
+      "thanks",
+      "gratitude",
+      "hearts",
+      "text",
+      "typography"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_4"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_phrase_congrats_1797759675854.jpg",
+    "id": "phrase_congrats",
+    "name": "Congrats Badge",
+    "caption": "Congrats!",
+    "type": "sticker",
+    "category": "congrats_wins",
+    "packId": "glow_typography_pro",
+    "family": "zapp_icons",
+    "tags": [
+      "congrats",
+      "congratulations",
+      "win",
+      "trophy",
+      "text",
+      "typography"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_4"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_phrase_salam_1797759678073.jpg",
+    "id": "phrase_salam",
+    "name": "Salam Greeting Badge",
+    "caption": "Salam!",
+    "type": "sticker",
+    "category": "greetings_daily",
+    "packId": "glow_typography_pro",
+    "family": "zapp_icons",
+    "tags": [
+      "salam",
+      "assalam",
+      "islamic",
+      "greeting",
+      "hello",
+      "crescent",
+      "emerald",
+      "typography"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_4"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_phrase_best_friends_1797759677852.jpg",
+    "id": "phrase_best_friends",
+    "name": "Best Friends Badge",
+    "caption": "Best Friends",
+    "type": "sticker",
+    "category": "best_friends",
+    "packId": "glow_typography_pro",
+    "family": "zapp_icons",
+    "tags": [
+      "best friends",
+      "friends",
+      "bff",
+      "squad",
+      "text",
+      "typography"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_4"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_gift_box_spark_1797759677324.jpg",
+    "id": "gift_box_spark",
+    "name": "Royal Gift Box",
+    "caption": "SURPRISE!",
+    "type": "sticker",
+    "category": "birthdays_gifts",
+    "packId": "royal_crystal_icons",
+    "family": "zapp_icons",
+    "tags": [
+      "gift",
+      "birthday",
+      "present",
+      "surprise",
+      "purple",
+      "gold"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_4"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_clover_diamond_luck_1797759679084.jpg",
+    "id": "clover_diamond_luck",
+    "name": "Emerald Luck Clover",
+    "caption": "GOOD LUCK",
+    "type": "sticker",
+    "category": "glossy_icons",
+    "packId": "royal_crystal_icons",
+    "family": "zapp_icons",
+    "tags": [
+      "clover",
+      "luck",
+      "emerald",
+      "gem",
+      "crystal",
+      "icon"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_4"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_spark_fox_love_note_1797759746644.jpg",
+    "id": "spark_fox_love_note",
+    "name": "Spark Fox Crystal Heart",
+    "caption": "LOVE YOU",
+    "type": "sticker",
+    "category": "love_romance",
+    "packId": "spark_fox_emotions",
+    "family": "spark_fox",
+    "tags": [
+      "love",
+      "heart",
+      "fox",
+      "romantic",
+      "sweet",
+      "cute"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_6"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_chroma_bot_gg_1797759746537.jpg",
+    "id": "chroma_bot_gg",
+    "name": "Chroma Bot GG",
+    "caption": "GG WP!",
+    "type": "sticker",
+    "category": "gaming_squad",
+    "packId": "chroma_bot_tech",
+    "family": "chroma_bot",
+    "tags": [
+      "gg",
+      "gaming",
+      "controller",
+      "robot",
+      "bot",
+      "headphones",
+      "squad"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_6"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_phrase_lol_haha_1797759744702.jpg",
+    "id": "phrase_lol_haha",
+    "name": "LOL Glow Badge",
+    "caption": "LOL!",
+    "type": "sticker",
+    "category": "funny_memes",
+    "packId": "glow_typography_pro",
+    "family": "zapp_icons",
+    "tags": [
+      "lol",
+      "haha",
+      "laugh",
+      "funny",
+      "text",
+      "typography"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_6"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_chroma_bot_orbit_v2_1797759774656.jpg",
+    "id": "chroma_bot_orbit",
+    "name": "Chroma Bot Astronaut",
+    "caption": "TO THE STARS",
+    "type": "sticker",
+    "category": "space_scifi",
+    "packId": "chroma_bot_tech",
+    "family": "chroma_bot",
+    "tags": [
+      "space",
+      "astronaut",
+      "planet",
+      "robot",
+      "scifi",
+      "orbit"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_7"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_spark_fox_rocket_boss_1797759769819.jpg",
+    "id": "spark_fox_rocket_boss",
+    "name": "Spark Fox Go Get It",
+    "caption": "LETS GO!",
+    "type": "sticker",
+    "category": "motivation_boss",
+    "packId": "spark_fox_emotions",
+    "family": "spark_fox",
+    "tags": [
+      "motivation",
+      "hero",
+      "boss",
+      "win",
+      "fox",
+      "lets go"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_7"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_cozy_otter_blanket_1797759774224.jpg",
+    "id": "cozy_otter_blanket",
+    "name": "Cozy Otter Blanket",
+    "caption": "SO COZY",
+    "type": "sticker",
+    "category": "cozy",
+    "packId": "zapp_3d_founders",
+    "family": "cozy_otter",
+    "tags": [
+      "cozy",
+      "blanket",
+      "cookie",
+      "otter",
+      "warm",
+      "snug"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_7"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_thunder_pup_dj_1797759774208.jpg",
+    "id": "thunder_pup_dj",
+    "name": "Thunder Pup DJ",
+    "caption": "VIBING!",
+    "type": "sticker",
+    "category": "music_party",
+    "packId": "zapp_3d_founders",
+    "family": "thunder_pup",
+    "tags": [
+      "dj",
+      "music",
+      "party",
+      "turntable",
+      "puppy",
+      "headphones"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_7"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_neon_pizza_slice_1797759771180.jpg",
+    "id": "neon_pizza_slice",
+    "name": "Neon Cheese Pizza",
+    "caption": "PIZZA TIME",
+    "type": "sticker",
+    "category": "foodie_snacks",
+    "packId": "royal_crystal_icons",
+    "family": "zapp_icons",
+    "tags": [
+      "pizza",
+      "food",
+      "foodie",
+      "snack",
+      "cheese",
+      "yummy"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_7"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_astro_owl_compass_1797759774126.jpg",
+    "id": "astro_owl_compass",
+    "name": "Astro Owl Explorer",
+    "caption": "ADVENTURE",
+    "type": "sticker",
+    "category": "travel_vibes",
+    "packId": "zapp_3d_founders",
+    "family": "astro_owl",
+    "tags": [
+      "travel",
+      "compass",
+      "adventure",
+      "owl",
+      "explore"
+    ],
+    "isTrending": false,
+    "batchId": "factory_batch_7"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_flare_drake_spell_1797759773524.jpg",
+    "id": "flare_drake_spell",
+    "name": "Flare Drake Magic",
+    "caption": "MAGIC!",
+    "type": "sticker",
+    "category": "magic_fantasy",
+    "packId": "royal_crystal_icons",
+    "family": "flare_drake",
+    "tags": [
+      "magic",
+      "wizard",
+      "fantasy",
+      "dragon",
+      "spell",
+      "star"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_7"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_royal_griffin_throne_1797759774635.jpg",
+    "id": "royal_griffin_throne",
+    "name": "Royal Griffin Monarch",
+    "caption": "ROYALTY",
+    "type": "sticker",
+    "category": "royal_crowns",
+    "packId": "royal_crystal_icons",
+    "family": "royal_griffin",
+    "tags": [
+      "royal",
+      "crown",
+      "scepter",
+      "throne",
+      "griffin",
+      "luxury"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_7"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_phrase_take_care_1797759798044.jpg",
+    "id": "phrase_take_care",
+    "name": "Take Care Badge",
+    "caption": "Take Care",
+    "type": "sticker",
+    "category": "typography_badges",
+    "packId": "glow_typography_pro",
+    "family": "zapp_icons",
+    "tags": [
+      "take care",
+      "care",
+      "hearts",
+      "text",
+      "typography",
+      "badge"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_8"
+  },
+  {
+    "sourceFile": "app/src/main/res/drawable/zf_moss_turtle_hi_1797759799030.jpg",
+    "id": "moss_turtle_hi",
+    "name": "Moss Turtle Hello",
+    "caption": "HELLO!",
+    "type": "sticker",
+    "category": "zappy",
+    "packId": "zapp_3d_founders",
+    "family": "moss_turtle",
+    "tags": [
+      "hi",
+      "hello",
+      "turtle",
+      "crystal",
+      "wave",
+      "mascot",
+      "zappy"
+    ],
+    "isTrending": true,
+    "batchId": "factory_batch_8"
+  }
+]

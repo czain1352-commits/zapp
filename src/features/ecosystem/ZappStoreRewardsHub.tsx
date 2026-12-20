@@ -54,6 +54,7 @@ import {
   subscribeMyVrAccess,
   VR_TIER_SPECS,
 } from '../../services/vrConfigService';
+import { computeDisplayedPendingPoints } from '../../services/walletLedger';
 
 type HubTab = 'store' | 'rewards' | 'invite' | 'vr_preview';
 
@@ -220,6 +221,8 @@ export const ZappStoreRewardsHub: React.FC<{
         wallet,
         reward,
         vrEnabled: vrConfig.enabled,
+        vrAccess,
+        pendingRedemptions: redemptions,
       });
       onNotify?.(`Redemption requested for "${reward.title}".`);
     } catch (err) {
@@ -259,7 +262,7 @@ export const ZappStoreRewardsHub: React.FC<{
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 md:pb-10 space-y-6 zapp-enter">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 lg:pb-10 space-y-6 zapp-enter">
       {/* Compact Header & Segmented Switcher */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--zapp-border)] pb-4">
         <div>
@@ -572,7 +575,11 @@ export const ZappStoreRewardsHub: React.FC<{
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             {[
               { label: 'Total Earned', value: wallet.totalEarned, suffix: 'pts' },
-              { label: 'Pending Points', value: wallet.pendingPoints + pendingAffiliatePoints, suffix: 'pts' },
+              {
+                label: 'Pending Points',
+                value: computeDisplayedPendingPoints(wallet.pendingPoints, pendingAffiliatePoints),
+                suffix: 'pts',
+              },
               { label: 'Approved Points', value: wallet.approvedPoints, suffix: 'pts' },
               { label: 'Redeemed Points', value: wallet.redeemedPoints, suffix: 'pts' },
               { label: 'Invite Points', value: wallet.invitePoints, suffix: 'VR trials' },
@@ -607,6 +614,10 @@ export const ZappStoreRewardsHub: React.FC<{
                     wallet,
                     reward,
                     vrEnabled: vrConfig.enabled,
+                    vrRewardAccessEnabled: vrConfig.rewardAccessEnabled === true,
+                    vrTrialEnabled: vrConfig.trialEnabled === true,
+                    vrAccess,
+                    pendingRedemptions: redemptions,
                   });
                   return (
                     <div
@@ -674,14 +685,18 @@ export const ZappStoreRewardsHub: React.FC<{
                       </div>
                       <span
                         className={`text-sm font-semibold tabular-nums whitespace-nowrap ${
-                          tx.points < 0 || tx.invitePointsDelta < 0
-                            ? 'text-amber-600 dark:text-amber-400'
-                            : 'text-emerald-600 dark:text-emerald-400'
+                          tx.status === 'rejected'
+                            ? 'text-[var(--zapp-muted)]'
+                            : tx.points < 0 || tx.invitePointsDelta < 0
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
                         }`}
                       >
-                        {tx.invitePointsDelta !== 0
-                          ? `${tx.invitePointsDelta > 0 ? '+' : ''}${tx.invitePointsDelta} Invite Pt`
-                          : `${tx.points > 0 ? '+' : ''}${tx.points} pts`}
+                        {tx.status === 'rejected'
+                          ? '0 pts'
+                          : tx.invitePointsDelta !== 0
+                            ? `${tx.invitePointsDelta > 0 ? '+' : ''}${tx.invitePointsDelta} Invite Pt`
+                            : `${tx.points > 0 ? '+' : ''}${tx.points} pts`}
                       </span>
                     </div>
                   ))

@@ -56,7 +56,9 @@ import {
   WorldAssetCacheEntry,
   World3dCameraPose,
 } from './realityTypes';
-import { World3dExplorerCanvas } from './World3dExplorerCanvas';
+const World3dExplorerCanvas = React.lazy(() =>
+  import('./World3dExplorerCanvas').then((m) => ({ default: m.World3dExplorerCanvas })),
+);
 import { getWorld3dById, WORLDS_3D_PRESETS } from './worlds3dMeta';
 import {
   clearAllCachedWorldAssets,
@@ -637,15 +639,23 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
             ) : (
               activeSettings.mode === 'world3d' && (
                 <div className="relative rounded-2xl overflow-hidden bg-slate-950 aspect-video border border-[var(--zapp-border)]">
-                  <World3dExplorerCanvas
-                    worldId={activeSettings.world3dId}
-                    quality={effectivePreviewQuality}
-                    cameraPose={activeSettings.world3dCamera}
-                    brightnessPct={activeSettings.bgBrightness}
-                    arSettings={activeSettings.ar}
-                    onChangeCamera={handleCameraChange}
-                    onFallbackNotice={(reason) => setExplorerFallbackReason(reason)}
-                  />
+                  <React.Suspense
+                    fallback={
+                      <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
+                        Loading 3D preview...
+                      </div>
+                    }
+                  >
+                    <World3dExplorerCanvas
+                      worldId={activeSettings.world3dId}
+                      quality={effectivePreviewQuality}
+                      cameraPose={activeSettings.world3dCamera}
+                      brightnessPct={activeSettings.bgBrightness}
+                      arSettings={activeSettings.ar}
+                      onChangeCamera={handleCameraChange}
+                      onFallbackNotice={(reason) => setExplorerFallbackReason(reason)}
+                    />
+                  </React.Suspense>
                   {/* Zero backdrop-blur over live WebGL canvas */}
                   <span className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-black/75 text-white text-[11px] font-semibold inline-flex items-center gap-1.5">
                     <Compass className="w-3.5 h-3.5 text-emerald-400" />

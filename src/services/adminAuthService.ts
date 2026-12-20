@@ -11,6 +11,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
+import { resolveApiUrl } from '../core/apiOrigin';
 import { COLLECTIONS } from '../core/constants';
 import { auth, db, handleFirestoreError, OperationType } from '../core/firebase';
 import { isBootstrappedSuperAdminIdentity } from '../core/superAdminPolicy';
@@ -36,35 +37,41 @@ export async function verifySuperAdminStatus(firebaseUser: User | null): Promise
   const email = (firebaseUser.email || '').trim().toLowerCase();
   const uid = firebaseUser.uid;
 
-  try {
-    const token = await firebaseUser.getIdToken();
-    const res = await fetch('/api/admin/verify', {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
-    });
-    if (res.ok) {
-      const data = (await res.json()) as { isAdmin?: boolean };
-      if (data.isAdmin === true) {
-        return { isAdmin: true, verifiedBy: 'server', uid, email };
+  const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+  const verifyUrl = resolveApiUrl('/api/admin/verify');
+  if (isOnline && verifyUrl) {
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch(verifyUrl, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { isAdmin?: boolean };
+        if (data.isAdmin === true) {
+          return { isAdmin: true, verifiedBy: 'server', uid, email };
+        }
+        return { isAdmin: false, verifiedBy: 'server', uid, email };
       }
-      return { isAdmin: false, verifiedBy: 'server', uid, email };
+    } catch {
+      // Static GitHub Pages hosting has no Express API; fall through to Firestore verification
     }
-  } catch {
-    // Static GitHub Pages hosting has no Express API; fall through to Firestore verification
   }
 
   if (isBootstrappedSuperAdminIdentity({ email, emailVerified: firebaseUser.emailVerified })) {
     return { isAdmin: true, verifiedBy: 'firestore', uid, email };
   }
 
-  try {
-    const snap = await getDoc(doc(db, COLLECTIONS.ADMINS, uid));
-    if (snap.exists() && snap.data()?.role === 'super_admin') {
-      return { isAdmin: true, verifiedBy: 'firestore', uid, email };
+  if (isOnline) {
+    try {
+      const snap = await getDoc(doc(db, COLLECTIONS.ADMINS, uid));
+      if (snap.exists() && snap.data()?.role === 'super_admin') {
+        return { isAdmin: true, verifiedBy: 'firestore', uid, email };
+      }
+    } catch {
+      // Non-admin or unreadable
     }
-  } catch {
-    // Non-admin or unreadable
   }
 
   return { isAdmin: false, verifiedBy: 'none', uid, email };

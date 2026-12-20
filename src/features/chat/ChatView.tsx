@@ -104,8 +104,7 @@ export const MessageBubble: React.FC<{
   const [showPicker, setShowPicker] = useState(false);
   const [showDeleteMenu, setShowDeleteMenu] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const { state, palette } = useZappTheme();
-  const chatCfg = state.chatAppearance;
+  const { chatTheme } = useZappTheme();
 
   useEffect(() => {
     if (!showActions && !showPicker && !showDeleteMenu) return;
@@ -277,11 +276,6 @@ export const MessageBubble: React.FC<{
   const myReaction = message.reactions?.[myUid];
   const seenByOthers = message.seenBy.some((uid) => uid !== message.senderUid);
 
-  const outgoingStart = chatCfg.useCustomBubbleColors ? chatCfg.outgoingColor : palette.chatBubble;
-  const outgoingEnd = chatCfg.useCustomBubbleColors ? chatCfg.outgoingGradientEnd : palette.secondary;
-  const incomingBg = chatCfg.useCustomBubbleColors ? chatCfg.incomingColor : palette.receivedBubble;
-  const incomingText = chatCfg.useCustomBubbleColors ? chatCfg.incomingTextColor : palette.receivedText;
-
   const isStickerMsg = !message.deleted && message.messageType === 'sticker' && Boolean(message.stickerMeta);
   const isVoiceMsg = !message.deleted && message.messageType === 'voice' && Boolean(message.voiceMeta);
   const hasAttachments =
@@ -292,16 +286,16 @@ export const MessageBubble: React.FC<{
       ? undefined
       : isMine
         ? {
-            background: chatCfg.useBubbleGradient
-              ? `linear-gradient(135deg, ${outgoingStart}, ${outgoingEnd})`
-              : outgoingStart,
-            color: palette.buttonText,
-            boxShadow: '0 8px 22px -8px rgba(var(--zapp-glow-rgb), 0.5)',
+            background: chatTheme.useGradient
+              ? `linear-gradient(135deg, ${chatTheme.outgoingStart}, ${chatTheme.outgoingEnd})`
+              : chatTheme.outgoingStart,
+            color: chatTheme.outgoingText,
+            boxShadow: '0 4px 14px -6px rgba(0, 0, 0, 0.35)',
           }
         : {
-            backgroundColor: incomingBg,
-            color: incomingText,
-            borderColor: palette.border,
+            backgroundColor: chatTheme.incomingBubble,
+            color: chatTheme.incomingText,
+            borderColor: chatTheme.border,
           };
 
   const canDeleteForEveryone = isMine && !message.deleted;
@@ -433,7 +427,7 @@ export const MessageBubble: React.FC<{
             <div
               className={`zapp-card absolute z-30 bottom-full mb-1.5 ${
                 isMine ? 'right-0' : 'left-0'
-              } flex items-center gap-1 p-1.5 rounded-xl backdrop-blur-md shadow-xl zapp-enter`}
+              } flex items-center gap-1 p-1.5 rounded-xl shadow-xl zapp-enter`}
             >
               {REACTION_EMOJIS.map((emoji) => (
                 <button
@@ -457,7 +451,7 @@ export const MessageBubble: React.FC<{
             <div
               className={`zapp-card absolute z-30 bottom-full mb-1.5 ${
                 isMine ? 'right-0' : 'left-0'
-              } w-48 p-1.5 rounded-xl border shadow-xl backdrop-blur-md zapp-enter flex flex-col gap-1`}
+              } w-48 p-1.5 rounded-xl border shadow-xl zapp-enter flex flex-col gap-1`}
             >
               {canDeleteForEveryone && (
                 <button
@@ -512,13 +506,16 @@ export const MessageBubble: React.FC<{
         </div>
       )}
 
-      <div className="flex items-center gap-1.5 mt-1 px-1 text-[11px] text-[var(--zapp-muted)]">
+      <div
+        className="flex items-center gap-1.5 mt-1 px-1 text-[11px]"
+        style={{ color: chatTheme.timestampColor }}
+      >
         <span>{formatMessageTime(message.time)}</span>
         {isMine && !message.deleted && (
           seenByOthers ? (
-            <CheckCheck className="w-3.5 h-3.5 zapp-icon-accent" />
+            <CheckCheck className="w-3.5 h-3.5" style={{ color: chatTheme.accent }} />
           ) : (
-            <Check className="w-3.5 h-3.5 opacity-70" />
+            <Check className="w-3.5 h-3.5 opacity-75" />
           )
         )}
       </div>
@@ -894,9 +891,9 @@ export const ChatView: React.FC<{
   const showSearchDropdown = searchOpen && trimmedQuery.length > 0;
 
   return (
-    <div className="h-[calc(100vh-4rem)] flex flex-col zapp-enter">
+    <div className="h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)] flex flex-col zapp-enter">
       {/* Unified Premium Chat Dashboard Header */}
-      <header className="zapp-nav h-14 sm:h-15 px-3 sm:px-5 border-b border-[var(--zapp-border)] backdrop-blur-xl flex items-center justify-between gap-2 sm:gap-4 relative z-30 shrink-0">
+      <header className="zapp-nav h-14 sm:h-15 px-3 sm:px-5 border-b border-[var(--zapp-border)] flex items-center justify-between gap-2 sm:gap-4 relative z-30 shrink-0">
         {/* Left Zone: Mobile Active Chat Identity OR Full Search Bar */}
         {activeChat && !mobileSearchExpanded && (
           <div className="flex md:hidden items-center gap-2 min-w-0 flex-1">
@@ -990,7 +987,7 @@ export const ChatView: React.FC<{
             <div
               role="region"
               aria-label="Search results"
-              className="zapp-card absolute top-full left-0 right-0 mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-[var(--zapp-border)] shadow-2xl backdrop-blur-xl z-50 zapp-enter"
+              className="zapp-card absolute top-full left-0 right-0 mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-[var(--zapp-border)] shadow-2xl z-50 zapp-enter"
             >
               {!hasAnySearchResults && !searchingMessages ? (
                 <div className="p-6 text-center space-y-2">
@@ -1225,7 +1222,7 @@ export const ChatView: React.FC<{
               <div
                 role="menu"
                 aria-label="Chat dashboard options"
-                className="zapp-card absolute right-0 top-full mt-2 w-60 p-1.5 rounded-2xl border border-[var(--zapp-border)] shadow-2xl backdrop-blur-xl z-50 zapp-enter"
+                className="zapp-card absolute right-0 top-full mt-2 w-60 p-1.5 rounded-2xl border border-[var(--zapp-border)] shadow-2xl z-50 zapp-enter"
               >
                 <button
                   type="button"
@@ -1309,7 +1306,7 @@ export const ChatView: React.FC<{
             </span>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 space-y-0.5 pb-20 md:pb-3">
+          <div className="flex-1 overflow-y-auto p-2 space-y-0.5 pb-20 lg:pb-3">
             {chats.length === 0 && friends.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
@@ -1402,7 +1399,14 @@ export const ChatView: React.FC<{
           {activeChat ? (
             <>
               {/* Desktop / Tablet Thread Identity Sub-Header */}
-              <div className="hidden md:flex zapp-surface h-14 px-5 border-b border-[var(--zapp-border)] items-center justify-between gap-3 relative z-10 shrink-0">
+              <div
+                className="hidden md:flex h-14 px-5 border-b items-center justify-between gap-3 relative z-10 shrink-0"
+                style={{
+                  backgroundColor: 'var(--zapp-chat-header)',
+                  borderColor: 'var(--zapp-chat-border)',
+                  color: 'var(--zapp-chat-header-text)',
+                }}
+              >
                 <div className="flex items-center gap-3 min-w-0">
                   <UserAvatar
                     photoUrl={otherUser?.photoUrl}
@@ -1410,15 +1414,24 @@ export const ChatView: React.FC<{
                     size="sm"
                   />
                   <div className="min-w-0">
-                    <p className="font-semibold text-sm truncate">
+                    <p
+                      className="font-semibold text-sm truncate"
+                      style={{ color: 'var(--zapp-chat-header-text)' }}
+                    >
                       {otherUser?.displayName || 'Friend'}
                     </p>
                     {otherTyping ? (
-                      <p className="text-xs font-medium text-[var(--zapp-accent)] truncate">
+                      <p
+                        className="text-xs font-medium truncate"
+                        style={{ color: 'var(--zapp-chat-accent)' }}
+                      >
                         Typing...
                       </p>
                     ) : otherOnline ? (
-                      <p className="text-xs font-medium text-emerald-500 dark:text-emerald-400 truncate">
+                      <p
+                        className="text-xs font-medium truncate"
+                        style={{ color: 'var(--zapp-chat-header-muted)' }}
+                      >
                         Online
                       </p>
                     ) : null}
@@ -1431,12 +1444,15 @@ export const ChatView: React.FC<{
                   aria-label="Customize chat wallpaper"
                   className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
-                  <Palette className="w-3.5 h-3.5 zapp-icon-accent" />
+                  <Palette className="w-3.5 h-3.5" style={{ color: 'var(--zapp-chat-accent)' }} />
                   Wallpaper
                 </button>
               </div>
 
-              <div className="relative flex-1 min-h-0 flex flex-col">
+              <div
+                className="relative flex-1 min-h-0 flex flex-col"
+                style={{ backgroundColor: 'var(--zapp-chat-bg)' }}
+              >
                 <WallpaperCanvas
                   config={activeWallpaper}
                   pattern={state.chatAppearance.pattern}
@@ -1512,7 +1528,7 @@ export const ChatView: React.FC<{
               )}
 
               {isOtherBlocked ? (
-                <div className="zapp-nav relative z-10 p-3 sm:p-4 border-t backdrop-blur-md flex items-center justify-between gap-3 pb-20 md:pb-4">
+                <div className="zapp-nav relative z-10 p-3 sm:p-4 border-t flex items-center justify-between gap-3 pb-20 lg:pb-4">
                   <div className="flex items-center gap-2 text-xs text-rose-400 font-medium min-w-0">
                     <Ban className="w-4 h-4 shrink-0" />
                     <span className="truncate">
@@ -1529,7 +1545,7 @@ export const ChatView: React.FC<{
                   </button>
                 </div>
               ) : (
-                <div className="relative z-10 pb-16 md:pb-0">
+                <div className="relative z-10 pb-20 lg:pb-0">
                   <ChatComposer
                     currentUid={currentUser.uid}
                     scopeType="chat"

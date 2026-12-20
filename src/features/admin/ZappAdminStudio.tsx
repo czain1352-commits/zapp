@@ -15,8 +15,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AbuseReport,
   AdminAuditLog,
   AffiliateClickRecord,
+  AffiliatePostbackLog,
+  AffiliatePostbackRecord,
   AppUser,
   ReferralRecord,
   RewardCatalogItem,
@@ -25,8 +28,8 @@ import {
   ShopAvailability,
   ShopCategoryId,
   ShopProduct,
-  VrHeadsetTierId,
   VrRealityConfig,
+  VrWorkspaceConfig,
 } from '../../models/types';
 import {
   AdminVerifyResult,
@@ -53,8 +56,12 @@ import {
   reviewReferralAdmin,
 } from '../../services/referralService';
 import {
+  AffiliateWebhookStatus,
   deleteShopProductAdmin,
+  fetchAffiliateWebhookStatusAdmin,
   fetchAllAffiliateClicksAdmin,
+  fetchAllAffiliatePostbackLogsAdmin,
+  fetchAllAffiliatePostbacksAdmin,
   reviewAffiliatePurchaseAdmin,
   saveShopProductAdmin,
   seedStarterShopProductsAdmin,
@@ -62,11 +69,15 @@ import {
   subscribeAllShopProductsAdmin,
 } from '../../services/shopService';
 import {
-  saveVrRealityConfigAdmin,
-  VR_TIER_SPECS,
+  DEFAULT_VR_WORKSPACE_CONFIG,
+  subscribeVrWorkspaceConfig,
 } from '../../services/vrConfigService';
+import { fetchAbuseReportsAdmin } from '../../services/safetyService';
 import { compressAvatarImage } from '../../core/utils';
+import { AdminAbuseReportsPanel } from './AdminAbuseReportsPanel';
+import { AdminAffiliateReviewPanel } from './AdminAffiliateReviewPanel';
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
+import { AdminVrControlsPanel } from './AdminVrControlsPanel';
 
 type AdminTab = 'analytics' | 'shopping' | 'rewards' | 'referrals' | 'vr_control' | 'security';
 
@@ -83,6 +94,9 @@ export const ZappAdminStudio: React.FC<{
   // Shopping Studio state
   const [products, setProducts] = useState<ShopProduct[]>([]);
   const [affiliateClicks, setAffiliateClicks] = useState<AffiliateClickRecord[]>([]);
+  const [affiliatePostbacks, setAffiliatePostbacks] = useState<AffiliatePostbackRecord[]>([]);
+  const [affiliateLogs, setAffiliateLogs] = useState<AffiliatePostbackLog[]>([]);
+  const [webhookStatus, setWebhookStatus] = useState<AffiliateWebhookStatus | null>(null);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [pName, setPName] = useState('');
   const [pDesc, setPDesc] = useState('');
@@ -118,45 +132,18 @@ export const ZappAdminStudio: React.FC<{
 
   // Referrals state
   const [referrals, setReferrals] = useState<ReferralRecord[]>([]);
+  const [busyActionKey, setBusyActionKey] = useState<string | null>(null);
 
-  // VR Config draft state
-  const [vrDraft, setVrDraft] = useState<Omit<VrRealityConfig, 'updatedByUid' | 'updatedAt'>>({
-    enabled: vrConfig.enabled,
-    showComingSoonPreview: vrConfig.showComingSoonPreview,
-    freeAccessEnabled: vrConfig.freeAccessEnabled,
-    trialDurationDays: vrConfig.trialDurationDays,
-    invitePointsForTrial: vrConfig.invitePointsForTrial,
-    zappPointsForTrial: vrConfig.zappPointsForTrial,
-    enabledTiers: vrConfig.enabledTiers,
-    availableEnvironments: vrConfig.availableEnvironments,
-    packages: vrConfig.packages,
-    paymentProviderReady: vrConfig.paymentProviderReady,
-  });
-  const [vrEnvInput, setVrEnvInput] = useState(vrConfig.availableEnvironments.join(', '));
-  const [savingVr, setSavingVr] = useState(false);
+  // VR Workspace Config state (admin-only subscription; strictly hidden from ordinary users)
+  const [vrWorkspaceConfig, setVrWorkspaceConfig] = useState<VrWorkspaceConfig>(DEFAULT_VR_WORKSPACE_CONFIG);
 
   // Security & Audit state
   const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
+  const [abuseReports, setAbuseReports] = useState<AbuseReport[]>([]);
   const [delegatedAdmins, setDelegatedAdmins] = useState<
     Array<{ uid: string; role: string; grantedByUid: string }>
   >([]);
   const [newAdminUid, setNewAdminUid] = useState('');
-
-  useEffect(() => {
-    setVrDraft({
-      enabled: vrConfig.enabled,
-      showComingSoonPreview: vrConfig.showComingSoonPreview,
-      freeAccessEnabled: vrConfig.freeAccessEnabled,
-      trialDurationDays: vrConfig.trialDurationDays,
-      invitePointsForTrial: vrConfig.invitePointsForTrial,
-      zappPointsForTrial: vrConfig.zappPointsForTrial,
-      enabledTiers: vrConfig.enabledTiers,
-      availableEnvironments: vrConfig.availableEnvironments,
-      packages: vrConfig.packages,
-      paymentProviderReady: vrConfig.paymentProviderReady,
-    });
-    setVrEnvInput(vrConfig.availableEnvironments.join(', '));
-  }, [vrConfig]);
 
   const refreshAnalytics = useCallback(async () => {
     setAnalyticsLoading(true);
@@ -169,19 +156,27 @@ export const ZappAdminStudio: React.FC<{
   }, []);
 
   const refreshAdminLists = useCallback(async () => {
-    const [clicks, rews, reds, refs, logs, admins] = await Promise.all([
+    const [clicks, postbacks, postbackLogs, whStatus, rews, reds, refs, logs, reports, admins] = await Promise.all([
       fetchAllAffiliateClicksAdmin().catch(() => []),
+      fetchAllAffiliatePostbacksAdmin().catch(() => []),
+      fetchAllAffiliatePostbackLogsAdmin().catch(() => []),
+      fetchAffiliateWebhookStatusAdmin().catch(() => null),
       fetchAllRewardsAdmin().catch(() => []),
       fetchAllRedemptionsAdmin().catch(() => []),
       fetchAllReferralsAdmin().catch(() => []),
       fetchAdminAuditLogs(60).catch(() => []),
+      fetchAbuseReportsAdmin().catch(() => []),
       fetchDelegatedAdmins().catch(() => []),
     ]);
     setAffiliateClicks(clicks);
+    setAffiliatePostbacks(postbacks);
+    setAffiliateLogs(postbackLogs);
+    setWebhookStatus(whStatus);
     setRewards(rews);
     setRedemptions(reds);
     setReferrals(refs);
     setAuditLogs(logs);
+    setAbuseReports(reports);
     setDelegatedAdmins(admins);
   }, []);
 
@@ -190,7 +185,11 @@ export const ZappAdminStudio: React.FC<{
     void refreshAnalytics();
     void refreshAdminLists();
     const unsubProducts = subscribeAllShopProductsAdmin(setProducts);
-    return () => unsubProducts();
+    const unsubWorkspace = subscribeVrWorkspaceConfig(setVrWorkspaceConfig);
+    return () => {
+      unsubProducts();
+      unsubWorkspace();
+    };
   }, [adminStatus.isAdmin, refreshAnalytics, refreshAdminLists]);
 
   // Strict client-side guard (primary security lives in Firestore Rules + Express API)
@@ -287,37 +286,8 @@ export const ZappAdminStudio: React.FC<{
     }
   };
 
-  const handleSaveVrConfig = async () => {
-    setSavingVr(true);
-    try {
-      const cleanEnvs = vrEnvInput
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 20);
-      await saveVrRealityConfigAdmin({
-        ...vrDraft,
-        availableEnvironments: cleanEnvs.length > 0 ? cleanEnvs : ['Forest', 'Beach', 'Mountains', 'Modern Room'],
-      });
-      onNotify?.('VR Reality Call configuration saved.');
-      void refreshAdminLists();
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : 'Failed to save VR configuration.');
-    } finally {
-      setSavingVr(false);
-    }
-  };
-
-  const toggleTier = (tierId: VrHeadsetTierId) => {
-    setVrDraft((prev) => {
-      const has = prev.enabledTiers.includes(tierId);
-      const next = has ? prev.enabledTiers.filter((t) => t !== tierId) : [...prev.enabledTiers, tierId];
-      return { ...prev, enabledTiers: next.length > 0 ? next : ['vr_lite'] };
-    });
-  };
-
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 md:pb-10 space-y-6 zapp-enter">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 lg:pb-10 space-y-6 zapp-enter">
       {/* Admin Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--zapp-border)] pb-4">
         <div>
@@ -612,6 +582,7 @@ export const ZappAdminStudio: React.FC<{
                             onClick={() =>
                               void saveShopProductAdmin({ ...p, published: !p.published })
                                 .then(() => onNotify?.(p.published ? 'Product hidden.' : 'Product published.'))
+                                .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Update failed.'))
                             }
                             aria-label={p.published ? 'Hide product' : 'Publish product'}
                             className="zapp-btn-secondary h-8 w-8 rounded-lg inline-flex items-center justify-center"
@@ -621,9 +592,9 @@ export const ZappAdminStudio: React.FC<{
                           <button
                             type="button"
                             onClick={() =>
-                              void deleteShopProductAdmin(p.id, p.name).then(() =>
-                                onNotify?.('Product removed.'),
-                              )
+                              void deleteShopProductAdmin(p.id, p.name)
+                                .then(() => onNotify?.('Product removed.'))
+                                .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Delete failed.'))
                             }
                             aria-label="Delete product"
                             className="zapp-btn-secondary h-8 w-8 rounded-lg inline-flex items-center justify-center text-rose-500"
@@ -684,7 +655,9 @@ export const ZappAdminStudio: React.FC<{
                             />
                             <button
                               type="button"
-                              onClick={() =>
+                              disabled={busyActionKey === `aff_${click.id}`}
+                              onClick={() => {
+                                setBusyActionKey(`aff_${click.id}`);
                                 void reviewAffiliatePurchaseAdmin({
                                   click,
                                   decision: 'verified',
@@ -695,24 +668,30 @@ export const ZappAdminStudio: React.FC<{
                                     void refreshAdminLists();
                                   })
                                   .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Failed.'))
-                              }
-                              className="zapp-btn-primary h-8 px-3 rounded-lg text-xs font-semibold"
+                                  .finally(() => setBusyActionKey(null));
+                              }}
+                              className="zapp-btn-primary h-8 px-3 rounded-lg text-xs font-semibold disabled:opacity-50"
                             >
                               Verify &amp; Award {click.expectedPoints} pts
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
+                              disabled={busyActionKey === `aff_${click.id}`}
+                              onClick={() => {
+                                setBusyActionKey(`aff_${click.id}`);
                                 void reviewAffiliatePurchaseAdmin({
                                   click,
                                   decision: 'rejected',
                                   adminNote: 'Not confirmed in affiliate report',
-                                }).then(() => {
-                                  onNotify?.('Claim rejected.');
-                                  void refreshAdminLists();
                                 })
-                              }
-                              className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs"
+                                  .then(() => {
+                                    onNotify?.('Claim rejected.');
+                                    void refreshAdminLists();
+                                  })
+                                  .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Failed.'))
+                                  .finally(() => setBusyActionKey(null));
+                              }}
+                              className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs disabled:opacity-50"
                             >
                               Reject
                             </button>
@@ -723,6 +702,16 @@ export const ZappAdminStudio: React.FC<{
                   )}
                 </div>
               </div>
+
+              <AdminAffiliateReviewPanel
+                postbacks={affiliatePostbacks}
+                logs={affiliateLogs}
+                webhookStatus={webhookStatus}
+                busyActionKey={busyActionKey}
+                setBusyActionKey={setBusyActionKey}
+                onRefresh={() => void refreshAdminLists()}
+                onNotify={onNotify}
+              />
             </div>
           </div>
         </div>
@@ -742,10 +731,12 @@ export const ZappAdminStudio: React.FC<{
               <button
                 type="button"
                 onClick={() =>
-                  void seedStarterRewardsAdmin().then((n) => {
-                    onNotify?.(`Created ${n} starter rewards.`);
-                    void refreshAdminLists();
-                  })
+                  void seedStarterRewardsAdmin()
+                    .then((n) => {
+                      onNotify?.(`Created ${n} starter rewards.`);
+                      void refreshAdminLists();
+                    })
+                    .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Seed failed.'))
                 }
                 className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold"
               >
@@ -768,12 +759,14 @@ export const ZappAdminStudio: React.FC<{
                   requiresVrEnabled: rRequiresVr,
                   active: true,
                   terms: rTerms,
-                }).then(() => {
-                  setRTitle('');
-                  setRDesc('');
-                  onNotify?.('Reward added.');
-                  void refreshAdminLists();
-                });
+                })
+                  .then(() => {
+                    setRTitle('');
+                    setRDesc('');
+                    onNotify?.('Reward added.');
+                    void refreshAdminLists();
+                  })
+                  .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Save failed.'));
               }}
               className="zapp-card rounded-2xl p-5 space-y-3"
             >
@@ -847,6 +840,8 @@ export const ZappAdminStudio: React.FC<{
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (busyActionKey === 'promo_credit') return;
+                setBusyActionKey('promo_credit');
                 void awardPromotionalPointsAdmin({
                   targetUid: promoUid,
                   points: Number(promoPts),
@@ -857,7 +852,8 @@ export const ZappAdminStudio: React.FC<{
                     onNotify?.('Promotional points awarded.');
                     void refreshAdminLists();
                   })
-                  .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Failed.'));
+                  .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Failed.'))
+                  .finally(() => setBusyActionKey(null));
               }}
               className="zapp-card rounded-2xl p-5 space-y-3"
             >
@@ -892,8 +888,12 @@ export const ZappAdminStudio: React.FC<{
                   className="zapp-input h-10 px-3 rounded-xl text-xs"
                 />
               </div>
-              <button type="submit" className="zapp-btn-primary w-full h-10 rounded-xl text-xs font-semibold">
-                Credit Points
+              <button
+                type="submit"
+                disabled={busyActionKey === 'promo_credit'}
+                className="zapp-btn-primary w-full h-10 rounded-xl text-xs font-semibold disabled:opacity-50"
+              >
+                {busyActionKey === 'promo_credit' ? 'Crediting...' : 'Credit Points'}
               </button>
             </form>
           </div>
@@ -919,31 +919,39 @@ export const ZappAdminStudio: React.FC<{
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() =>
+                          disabled={busyActionKey === `red_${red.id}`}
+                          onClick={() => {
+                            setBusyActionKey(`red_${red.id}`);
                             void reviewRedemptionAdmin({ redemption: red, decision: 'fulfilled' })
                               .then(() => {
                                 onNotify?.('Redemption fulfilled & wallet updated.');
                                 void refreshAdminLists();
                               })
                               .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Failed.'))
-                          }
-                          className="zapp-btn-primary h-8 px-3 rounded-lg text-xs font-semibold"
+                              .finally(() => setBusyActionKey(null));
+                          }}
+                          className="zapp-btn-primary h-8 px-3 rounded-lg text-xs font-semibold disabled:opacity-50"
                         >
                           Approve &amp; Deduct
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          disabled={busyActionKey === `red_${red.id}`}
+                          onClick={() => {
+                            setBusyActionKey(`red_${red.id}`);
                             void reviewRedemptionAdmin({
                               redemption: red,
                               decision: 'rejected',
                               adminNote: 'Ineligible or cancelled',
-                            }).then(() => {
-                              onNotify?.('Redemption rejected.');
-                              void refreshAdminLists();
                             })
-                          }
-                          className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs"
+                              .then(() => {
+                                onNotify?.('Redemption rejected.');
+                                void refreshAdminLists();
+                              })
+                              .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Failed.'))
+                              .finally(() => setBusyActionKey(null));
+                          }}
+                          className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs disabled:opacity-50"
                         >
                           Reject
                         </button>
@@ -969,10 +977,12 @@ export const ZappAdminStudio: React.FC<{
                   <button
                     type="button"
                     onClick={() =>
-                      void deleteRewardCatalogItemAdmin(rew.id, rew.title).then(() => {
-                        onNotify?.('Reward deleted.');
-                        void refreshAdminLists();
-                      })
+                      void deleteRewardCatalogItemAdmin(rew.id, rew.title)
+                        .then(() => {
+                          onNotify?.('Reward deleted.');
+                          void refreshAdminLists();
+                        })
+                        .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Delete failed.'))
                     }
                     className="zapp-btn-secondary h-8 px-2.5 rounded-lg text-xs text-rose-500"
                   >
@@ -1014,43 +1024,56 @@ export const ZappAdminStudio: React.FC<{
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() =>
+                        disabled={busyActionKey === `ref_${ref.id}`}
+                        onClick={() => {
+                          setBusyActionKey(`ref_${ref.id}`);
                           void reviewReferralAdmin({ referral: ref, decision: 'verified' })
                             .then(() => {
                               onNotify?.('Referral verified (+1 Invite Point awarded).');
                               void refreshAdminLists();
                             })
                             .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Failed.'))
-                        }
-                        className="zapp-btn-primary h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1"
+                            .finally(() => setBusyActionKey(null));
+                        }}
+                        className="zapp-btn-primary h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1 disabled:opacity-50"
                       >
                         <Check className="w-3.5 h-3.5" /> Verify (+1 Pt)
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        disabled={busyActionKey === `ref_${ref.id}`}
+                        onClick={() => {
+                          setBusyActionKey(`ref_${ref.id}`);
                           void reviewReferralAdmin({
                             referral: ref,
                             decision: 'flagged',
                             fraudFlag: 'manual_review_flag',
-                          }).then(() => {
-                            onNotify?.('Referral flagged.');
-                            void refreshAdminLists();
                           })
-                        }
-                        className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs"
+                            .then(() => {
+                              onNotify?.('Referral flagged.');
+                              void refreshAdminLists();
+                            })
+                            .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Failed.'))
+                            .finally(() => setBusyActionKey(null));
+                        }}
+                        className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs disabled:opacity-50"
                       >
                         Flag
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          void reviewReferralAdmin({ referral: ref, decision: 'rejected' }).then(() => {
-                            onNotify?.('Referral rejected.');
-                            void refreshAdminLists();
-                          })
-                        }
-                        className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs text-rose-500"
+                        disabled={busyActionKey === `ref_${ref.id}`}
+                        onClick={() => {
+                          setBusyActionKey(`ref_${ref.id}`);
+                          void reviewReferralAdmin({ referral: ref, decision: 'rejected' })
+                            .then(() => {
+                              onNotify?.('Referral rejected.');
+                              void refreshAdminLists();
+                            })
+                            .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Failed.'))
+                            .finally(() => setBusyActionKey(null));
+                        }}
+                        className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs text-rose-500 disabled:opacity-50"
                       >
                         Reject
                       </button>
@@ -1063,149 +1086,14 @@ export const ZappAdminStudio: React.FC<{
         </div>
       )}
 
-      {/* TAB 5: VR REALITY CALL ACCESS CONTROL (LOCKED & HIDDEN BY DEFAULT) */}
+      {/* TAB 5: VR REALITY CALL & VR WORKSPACE GOVERNANCE (LOCKED & OFF BY DEFAULT) */}
       {tab === 'vr_control' && (
-        <div className="space-y-6">
-          <div className="zapp-card rounded-2xl p-6 space-y-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold">Zapp VR Reality Call — Feature Governance</h2>
-                <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
-                  Locked and hidden from ordinary users by default. Enable Coming Soon preview or live access only when ready.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={savingVr}
-                onClick={() => void handleSaveVrConfig()}
-                className="zapp-btn-primary h-10 px-5 rounded-xl text-xs font-semibold disabled:opacity-50"
-              >
-                {savingVr ? 'Saving...' : 'Save VR Controls'}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {[
-                {
-                  label: 'Enable VR Reality Call (Live Access)',
-                  desc: 'Keep OFF until live headset calling & server validation are ready.',
-                  checked: vrDraft.enabled,
-                  onChange: (v: boolean) => setVrDraft((p) => ({ ...p, enabled: v })),
-                },
-                {
-                  label: 'Show "Coming Soon" Preview to Users',
-                  desc: 'When OFF, ordinary users see zero VR tabs or menus anywhere in Zapp.',
-                  checked: vrDraft.showComingSoonPreview,
-                  onChange: (v: boolean) => setVrDraft((p) => ({ ...p, showComingSoonPreview: v })),
-                },
-                {
-                  label: 'Free Access Override',
-                  desc: 'Allow eligible accounts to test VR without paid package when enabled.',
-                  checked: vrDraft.freeAccessEnabled,
-                  onChange: (v: boolean) => setVrDraft((p) => ({ ...p, freeAccessEnabled: v })),
-                },
-                {
-                  label: 'Payment Integration Ready',
-                  desc: 'Paid packages remain non-purchasable until a verified payment provider is live.',
-                  checked: vrDraft.paymentProviderReady,
-                  onChange: (v: boolean) => setVrDraft((p) => ({ ...p, paymentProviderReady: v })),
-                },
-              ].map((toggle) => (
-                <label
-                  key={toggle.label}
-                  className="p-4 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-start justify-between gap-3 cursor-pointer"
-                >
-                  <div>
-                    <p className="text-sm font-semibold">{toggle.label}</p>
-                    <p className="text-xs text-[var(--zapp-muted)] mt-0.5">{toggle.desc}</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={toggle.checked}
-                    onChange={(e) => toggle.onChange(e.target.checked)}
-                    className="mt-1 h-4 w-4"
-                  />
-                </label>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Trial Duration (days)</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="90"
-                  value={vrDraft.trialDurationDays}
-                  onChange={(e) =>
-                    setVrDraft((p) => ({ ...p, trialDurationDays: Number(e.target.value) || 7 }))
-                  }
-                  className="zapp-input w-full h-10 px-3 rounded-xl text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Invite Points per Trial</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="50"
-                  value={vrDraft.invitePointsForTrial}
-                  onChange={(e) =>
-                    setVrDraft((p) => ({ ...p, invitePointsForTrial: Number(e.target.value) || 1 }))
-                  }
-                  className="zapp-input w-full h-10 px-3 rounded-xl text-sm"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Zapp Points per Trial</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100000"
-                  value={vrDraft.zappPointsForTrial}
-                  onChange={(e) =>
-                    setVrDraft((p) => ({ ...p, zappPointsForTrial: Number(e.target.value) || 0 }))
-                  }
-                  className="zapp-input w-full h-10 px-3 rounded-xl text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <p className="text-xs font-semibold">Supported Headset Tiers</p>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {VR_TIER_SPECS.map((tier) => {
-                  const selected = vrDraft.enabledTiers.includes(tier.id);
-                  return (
-                    <button
-                      key={tier.id}
-                      type="button"
-                      onClick={() => toggleTier(tier.id)}
-                      className={`p-3.5 rounded-xl border text-left transition-colors ${
-                        selected
-                          ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)]'
-                          : 'border-[var(--zapp-border)] opacity-60'
-                      }`}
-                    >
-                      <p className="text-sm font-bold">{tier.name}</p>
-                      <p className="text-[11px] text-[var(--zapp-muted)] mt-0.5">{tier.hardwareClass}</p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold">Available Environments (comma-separated)</label>
-              <input
-                type="text"
-                value={vrEnvInput}
-                onChange={(e) => setVrEnvInput(e.target.value)}
-                className="zapp-input w-full h-10 px-3 rounded-xl text-xs"
-              />
-            </div>
-          </div>
-        </div>
+        <AdminVrControlsPanel
+          vrConfig={vrConfig}
+          vrWorkspaceConfig={vrWorkspaceConfig}
+          onSaved={() => void refreshAdminLists()}
+          onNotify={onNotify}
+        />
       )}
 
       {/* TAB 6: SUPER ADMIN SECURITY & AUDIT LOG */}
@@ -1253,10 +1141,12 @@ export const ZappAdminStudio: React.FC<{
                     <button
                       type="button"
                       onClick={() =>
-                        void revokeSuperAdminByUid(a.uid).then(() => {
-                          onNotify?.('Admin UID revoked.');
-                          void refreshAdminLists();
-                        })
+                        void revokeSuperAdminByUid(a.uid)
+                          .then(() => {
+                            onNotify?.('Admin UID revoked.');
+                            void refreshAdminLists();
+                          })
+                          .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Revoke failed.'))
                       }
                       className="text-rose-500 font-semibold"
                     >
@@ -1293,6 +1183,14 @@ export const ZappAdminStudio: React.FC<{
               )}
             </div>
           </div>
+
+          <AdminAbuseReportsPanel
+            reports={abuseReports}
+            busyActionKey={busyActionKey}
+            setBusyActionKey={setBusyActionKey}
+            onRefresh={() => void refreshAdminLists()}
+            onNotify={onNotify}
+          />
         </div>
       )}
     </div>

@@ -373,7 +373,7 @@ export const PictureRevealStandaloneView: React.FC<{
   // Mode Hub & Solo Setup Screen
   if (!soloRun) {
     return (
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10 space-y-6 zapp-enter">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-6 zapp-enter">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -508,7 +508,7 @@ export const PictureRevealStandaloneView: React.FC<{
   const canUseHint = soloRun.status === 'playing' && hintsRemaining > 0;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-10 space-y-5 zapp-enter">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-5 zapp-enter">
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button

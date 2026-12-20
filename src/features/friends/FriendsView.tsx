@@ -105,7 +105,7 @@ export const FriendsView: React.FC<{
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-4 sm:p-6 pb-24 md:pb-8 space-y-6 zapp-enter">
+    <div className="max-w-5xl mx-auto p-4 sm:p-6 pb-24 lg:pb-8 space-y-6 zapp-enter">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Friends</h1>

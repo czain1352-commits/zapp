@@ -1,57 +1,35 @@
 import { deleteDoc, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  deleteObject,
+  getBlob,
+  ref,
+  uploadBytesResumable,
+} from 'firebase/storage';
+import { resolveApiUrl } from '../core/apiOrigin';
 import { COLLECTIONS } from '../core/constants';
-import { auth, db } from '../core/firebase';
+import { auth, db, storage } from '../core/firebase';
 import { ChatAttachmentKind, ChatMediaBackupDoc } from '../models/types';
+import {
+  buildChatMediaStoragePath,
+  classifyStorageError,
+  createMediaId,
+  isExpectedStoragePath,
+  isStaticHostedApp,
+  isStoragePermissionError,
+  MAX_CHAT_FILE_BYTES,
+  normalizeUploadMimeType,
+  sanitizeMediaFileName,
+  validateChatUploadFile,
+  type FileValidationResult,
+  type MediaScopeType,
+} from './mediaPolicy';
 
-export type MediaScopeType = 'chat' | 'room';
-
-export const MAX_CHAT_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
-const FIRESTORE_BACKUP_LIMIT_BYTES = 520 * 1024; // 520 KB binary -> ~693 KB dataUrl
-
-const BLOCKED_EXTENSIONS = new Set([
-  '.exe', '.bat', '.cmd', '.sh', '.bash', '.ps1', '.msi', '.dll', '.scr',
-  '.com', '.pif', '.vbs', '.vbe', '.js', '.mjs', '.cjs', '.jsx', '.html',
-  '.htm', '.xhtml', '.svg', '.svgz', '.php', '.asp', '.aspx', '.jsp', '.jar',
-]);
-
-const BLOCKED_MIME_PREFIXES = [
-  'text/html',
-  'application/xhtml',
-  'image/svg',
-  'application/javascript',
-  'text/javascript',
-  'application/x-msdownload',
-  'application/x-sh',
-  'application/x-executable',
-];
-
-export interface FileValidationResult {
-  valid: boolean;
-  error?: string;
-}
-
-export function validateChatUploadFile(file: {
-  name: string;
-  size: number;
-  type: string;
-}): FileValidationResult {
-  if (!file || file.size <= 0) {
-    return { valid: false, error: 'Selected file is empty.' };
-  }
-  if (file.size > MAX_CHAT_FILE_BYTES) {
-    return { valid: false, error: 'File exceeds the 25 MB limit.' };
-  }
-  const dotIdx = file.name.lastIndexOf('.');
-  const ext = dotIdx >= 0 ? file.name.slice(dotIdx).toLowerCase() : '';
-  if (ext && BLOCKED_EXTENSIONS.has(ext)) {
-    return { valid: false, error: `File type ${ext} is not allowed for security reasons.` };
-  }
-  const mime = (file.type || '').toLowerCase();
-  if (BLOCKED_MIME_PREFIXES.some((p) => mime.startsWith(p))) {
-    return { valid: false, error: 'This file type is not allowed for security reasons.' };
-  }
-  return { valid: true };
-}
+export {
+  MAX_CHAT_FILE_BYTES,
+  validateChatUploadFile,
+  type FileValidationResult,
+  type MediaScopeType,
+};
 
 export function inferAttachmentKind(mimeType: string, fileName: string): ChatAttachmentKind {
   const mime = (mimeType || '').toLowerCase();
@@ -287,15 +265,6 @@ export async function extractVideoMetadata(file: File): Promise<VideoMetadataRes
   }
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(new Error('Could not encode media backup.'));
-    reader.readAsDataURL(blob);
-  });
-}
-
 async function dataUrlToBlob(dataUrl: string, fallbackMime: string): Promise<Blob> {
   const res = await fetch(dataUrl);
   const blob = await res.blob();
@@ -303,7 +272,7 @@ async function dataUrlToBlob(dataUrl: string, fallbackMime: string): Promise<Blo
   return new Blob([blob], { type: fallbackMime });
 }
 
-// In-memory LRU Object URL cache (never places auth tokens in URLs)
+// In-memory LRU Object URL cache (never places auth tokens or download tokens in URLs)
 const MAX_CACHE_ENTRIES = 60;
 const mediaObjectUrlCache = new Map<string, { url: string; blob: Blob }>();
 
@@ -335,10 +304,20 @@ export function evictCachedMedia(mediaId: string): void {
   }
 }
 
-async function getIdTokenOrThrow(): Promise<string> {
+function getCurrentUserOrThrow() {
   const user = auth.currentUser;
-  if (!user) throw new Error('You must be signed in to transfer private media.');
+  if (!user) throw new Error('Please sign in again to continue.');
+  return user;
+}
+
+async function getIdTokenOrThrow(): Promise<string> {
+  const user = getCurrentUserOrThrow();
   return user.getIdToken();
+}
+
+function mediaMetadataDocRef(scopeType: MediaScopeType, scopeId: string, mediaId: string) {
+  const rootCol = scopeType === 'chat' ? COLLECTIONS.CHATS : COLLECTIONS.ROOMS;
+  return doc(db, rootCol, scopeId, COLLECTIONS.MEDIA, mediaId);
 }
 
 export interface UploadedPrivateMedia {
@@ -346,6 +325,7 @@ export interface UploadedPrivateMedia {
   fileName: string;
   mimeType: string;
   size: number;
+  storageBackend: 'firebase_storage';
 }
 
 export async function uploadPrivateMedia(params: {
@@ -357,82 +337,142 @@ export async function uploadPrivateMedia(params: {
   ownerUid: string;
   onProgress?: (percent: number) => void;
 }): Promise<UploadedPrivateMedia> {
-  const token = await getIdTokenOrThrow();
-  const safeMime = (params.mimeType || params.blob.type || 'application/octet-stream')
-    .split(';')[0]
-    .trim();
-
-  const uploaded = await new Promise<UploadedPrivateMedia>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/media/upload', true);
-    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-    xhr.setRequestHeader('Content-Type', safeMime);
-    xhr.setRequestHeader('x-zapp-scope-type', params.scopeType);
-    xhr.setRequestHeader('x-zapp-scope-id', params.scopeId);
-    xhr.setRequestHeader('x-zapp-filename', encodeURIComponent(params.fileName));
-    xhr.setRequestHeader('x-zapp-mime', safeMime);
-
-    xhr.upload.onprogress = (evt) => {
-      if (evt.lengthComputable && evt.total > 0) {
-        const pct = Math.min(95, Math.round((evt.loaded / evt.total) * 95));
-        params.onProgress?.(pct);
-      }
-    };
-
-    xhr.onload = () => {
-      try {
-        const json = JSON.parse(xhr.responseText || '{}') as {
-          ok?: boolean;
-          mediaId?: string;
-          fileName?: string;
-          mimeType?: string;
-          size?: number;
-          error?: string;
-        };
-        if (xhr.status >= 200 && xhr.status < 300 && json.ok && json.mediaId) {
-          resolve({
-            mediaId: json.mediaId,
-            fileName: json.fileName || params.fileName,
-            mimeType: json.mimeType || safeMime,
-            size: json.size || params.blob.size,
-          });
-        } else {
-          reject(new Error(json.error || `Upload failed (${xhr.status})`));
-        }
-      } catch {
-        reject(new Error(`Upload failed (${xhr.status})`));
-      }
-    };
-
-    xhr.onerror = () => reject(new Error('Network error while uploading file.'));
-    xhr.send(params.blob);
-  });
-
-  // Persist a private member-only Firestore backup for small media (voice notes, compressed photos, docs <= 520 KB)
-  if (params.blob.size <= FIRESTORE_BACKUP_LIMIT_BYTES) {
-    try {
-      const dataUrl = await blobToDataUrl(params.blob);
-      if (dataUrl.length <= 770_000) {
-        const rootCol = params.scopeType === 'chat' ? COLLECTIONS.CHATS : COLLECTIONS.ROOMS;
-        const backupRef = doc(db, rootCol, params.scopeId, COLLECTIONS.MEDIA, uploaded.mediaId);
-        await setDoc(backupRef, {
-          mediaId: uploaded.mediaId,
-          ownerUid: params.ownerUid,
-          fileName: uploaded.fileName.slice(0, 160),
-          mimeType: uploaded.mimeType.slice(0, 100),
-          size: uploaded.size,
-          dataUrl,
-          createdAt: serverTimestamp(),
-        });
-      }
-    } catch {
-      // Server vault upload already succeeded; backup is best-effort
-    }
+  const user = getCurrentUserOrThrow();
+  if (user.uid !== params.ownerUid) {
+    throw new Error('Account mismatch. Please refresh and sign in again.');
   }
 
-  putCachedMedia(uploaded.mediaId, params.blob);
+  const safeFileName = sanitizeMediaFileName(params.fileName);
+  const safeMime = normalizeUploadMimeType(
+    params.mimeType || params.blob.type,
+    safeFileName,
+  );
+  const validation = validateChatUploadFile({
+    name: safeFileName,
+    size: params.blob.size,
+    type: safeMime,
+  });
+  if (!validation.valid) {
+    throw new Error(validation.error || 'Unsupported file.');
+  }
+
+  const mediaId = createMediaId();
+  const storagePath = buildChatMediaStoragePath({
+    scopeType: params.scopeType,
+    scopeId: params.scopeId,
+    ownerUid: user.uid,
+    mediaId,
+  });
+  const storageRef = ref(storage, storagePath);
+
+  params.onProgress?.(2);
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const task = uploadBytesResumable(storageRef, params.blob, {
+        contentType: safeMime,
+        cacheControl: 'private, max-age=3600',
+        customMetadata: {
+          ownerUid: user.uid,
+          scopeType: params.scopeType,
+          scopeId: params.scopeId,
+          mediaId,
+          fileName: safeFileName,
+        },
+      });
+
+      task.on(
+        'state_changed',
+        (snapshot) => {
+          if (snapshot.totalBytes > 0) {
+            const pct = Math.min(94, Math.max(2, Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 94)));
+            params.onProgress?.(pct);
+          }
+        },
+        (error) => reject(error),
+        () => resolve(),
+      );
+    });
+  } catch (error) {
+    throw new Error(classifyStorageError(error, 'upload'));
+  }
+
+  // Persist compact member-only metadata pointer in Firestore (never stores raw bucket URLs or tokens in messages)
+  try {
+    await setDoc(mediaMetadataDocRef(params.scopeType, params.scopeId, mediaId), {
+      mediaId,
+      ownerUid: user.uid,
+      fileName: safeFileName.slice(0, 160),
+      mimeType: safeMime.slice(0, 100),
+      size: params.blob.size,
+      storagePath,
+      storageBackend: 'firebase_storage',
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // Clean up orphaned Storage object so failed metadata writes do not leave dangling files
+    void deleteObject(storageRef).catch(() => {});
+    throw new Error('Could not save file details. Please verify your chat access and retry.');
+  }
+
+  putCachedMedia(mediaId, params.blob);
   params.onProgress?.(100);
-  return uploaded;
+  return {
+    mediaId,
+    fileName: safeFileName,
+    mimeType: safeMime,
+    size: params.blob.size,
+    storageBackend: 'firebase_storage',
+  };
+}
+
+async function fetchLegacyLocalMediaBlob(
+  mediaId: string,
+  fallbackMime: string,
+  onProgress?: (percent: number) => void,
+): Promise<Blob | null> {
+  const mediaUrl = resolveApiUrl(`/api/media/${encodeURIComponent(mediaId)}`);
+  if (isStaticHostedApp() && !mediaUrl) {
+    // Static hosts (e.g., GitHub Pages under /zapp/) have no Express /api/media backend.
+    return null;
+  }
+  if (!mediaUrl) {
+    return null;
+  }
+
+  const token = await getIdTokenOrThrow();
+  const response = await fetch(mediaUrl, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (response.status === 403 || response.status === 401) {
+    throw new Error('You do not have permission to view this private file.');
+  }
+  if (!response.ok) {
+    return null;
+  }
+
+  const contentLength = Number(response.headers.get('content-length') || '0');
+  if (response.body && contentLength > 0 && onProgress) {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        chunks.push(value);
+        received += value.byteLength;
+        onProgress(Math.min(99, Math.round((received / contentLength) * 100)));
+      }
+    }
+    return new Blob(chunks as BlobPart[], {
+      type: response.headers.get('content-type') || fallbackMime,
+    });
+  }
+
+  return response.blob();
 }
 
 export async function fetchPrivateMediaObjectUrl(params: {
@@ -448,57 +488,76 @@ export async function fetchPrivateMediaObjectUrl(params: {
     return cached;
   }
 
-  const token = await getIdTokenOrThrow();
-  const response = await fetch(`/api/media/${encodeURIComponent(params.mediaId)}`, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  });
+  getCurrentUserOrThrow();
+  params.onProgress?.(10);
 
-  if (response.ok) {
-    const contentLength = Number(response.headers.get('content-length') || '0');
-    let blob: Blob;
-    if (response.body && contentLength > 0 && params.onProgress) {
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          chunks.push(value);
-          received += value.byteLength;
-          params.onProgress(Math.min(99, Math.round((received / contentLength) * 100)));
-        }
-      }
-      blob = new Blob(chunks as BlobPart[], {
-        type: response.headers.get('content-type') || params.mimeType,
-      });
-    } else {
-      blob = await response.blob();
+  let meta: ChatMediaBackupDoc | null = null;
+  try {
+    const snap = await getDoc(mediaMetadataDocRef(params.scopeType, params.scopeId, params.mediaId));
+    if (snap.exists()) {
+      meta = snap.data() as ChatMediaBackupDoc;
     }
+  } catch (err) {
+    const code = typeof (err as { code?: unknown })?.code === 'string'
+      ? (err as { code: string }).code
+      : '';
+    if (code === 'permission-denied') {
+      throw new Error('You do not have permission to view this private file.');
+    }
+  }
+
+  // 1) Primary persistent path: Firebase Storage (works on GitHub Pages /zapp/ & Cloud Run)
+  if (
+    meta?.storagePath &&
+    isExpectedStoragePath(meta.storagePath, {
+      scopeType: params.scopeType,
+      scopeId: params.scopeId,
+      ownerUid: meta.ownerUid,
+      mediaId: params.mediaId,
+    })
+  ) {
+    params.onProgress?.(30);
+    try {
+      const rawBlob = await getBlob(ref(storage, meta.storagePath));
+      const typedBlob = rawBlob.type
+        ? rawBlob
+        : new Blob([rawBlob], { type: meta.mimeType || params.mimeType });
+      const url = putCachedMedia(params.mediaId, typedBlob);
+      params.onProgress?.(100);
+      return { url, blob: typedBlob };
+    } catch (error) {
+      if (isStoragePermissionError(error)) {
+        throw new Error(classifyStorageError(error, 'download'));
+      }
+      // If a legacy inline backup exists on the same doc, fall through to it; otherwise throw classified error
+      if (!meta.dataUrl) {
+        throw new Error(classifyStorageError(error, 'download'));
+      }
+    }
+  }
+
+  // 2) Backward-compatible legacy Firestore small-file backup
+  if (meta?.dataUrl && meta.dataUrl.startsWith('data:')) {
+    params.onProgress?.(60);
+    const blob = await dataUrlToBlob(meta.dataUrl, meta.mimeType || params.mimeType);
     const url = putCachedMedia(params.mediaId, blob);
     params.onProgress?.(100);
     return { url, blob };
   }
 
-  if (response.status === 403 || response.status === 401) {
-    throw new Error('You do not have permission to access this private file.');
-  }
-
-  // Fallback to private Firestore member-only backup if server restarted
-  const rootCol = params.scopeType === 'chat' ? COLLECTIONS.CHATS : COLLECTIONS.ROOMS;
-  const snap = await getDoc(doc(db, rootCol, params.scopeId, COLLECTIONS.MEDIA, params.mediaId));
-  if (snap.exists()) {
-    const backup = snap.data() as ChatMediaBackupDoc;
-    const blob = await dataUrlToBlob(backup.dataUrl, backup.mimeType || params.mimeType);
-    const url = putCachedMedia(params.mediaId, blob);
+  // 3) Read-only compatibility for pre-Step-3 files still on a same-origin Express backend
+  const legacyBlob = await fetchLegacyLocalMediaBlob(
+    params.mediaId,
+    params.mimeType,
+    params.onProgress,
+  );
+  if (legacyBlob) {
+    const url = putCachedMedia(params.mediaId, legacyBlob);
     params.onProgress?.(100);
-    return { url, blob };
+    return { url, blob: legacyBlob };
   }
 
-  throw new Error('Media file is no longer available.');
+  throw new Error('This media file is no longer available.');
 }
 
 export async function deletePrivateMedia(params: {
@@ -507,19 +566,55 @@ export async function deletePrivateMedia(params: {
   scopeId: string;
 }): Promise<void> {
   evictCachedMedia(params.mediaId);
+  const currentUser = auth.currentUser;
+  if (!currentUser) return;
+
+  const metaRef = mediaMetadataDocRef(params.scopeType, params.scopeId, params.mediaId);
+  let meta: ChatMediaBackupDoc | null = null;
   try {
-    const token = await getIdTokenOrThrow();
-    await fetch(`/api/media/${encodeURIComponent(params.mediaId)}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const snap = await getDoc(metaRef);
+    if (snap.exists()) {
+      meta = snap.data() as ChatMediaBackupDoc;
+    }
   } catch {
-    // Best-effort server vault cleanup
+    // Metadata doc may already be removed or inaccessible
   }
+
+  // Only allow the owner to attempt removing their Storage object
+  if (
+    meta?.storagePath &&
+    meta.ownerUid === currentUser.uid &&
+    isExpectedStoragePath(meta.storagePath, {
+      scopeType: params.scopeType,
+      scopeId: params.scopeId,
+      ownerUid: currentUser.uid,
+      mediaId: params.mediaId,
+    })
+  ) {
+    try {
+      await deleteObject(ref(storage, meta.storagePath));
+    } catch {
+      // Non-fatal if already deleted or rules prevent removal
+    }
+  }
+
+  // Legacy cleanup ONLY for pre-Step-3 files when a backend origin is reachable
+  const legacyDeleteUrl = resolveApiUrl(`/api/media/${encodeURIComponent(params.mediaId)}`);
+  if (meta?.storageBackend !== 'firebase_storage' && legacyDeleteUrl && (!isStaticHostedApp() || legacyDeleteUrl.startsWith('https://'))) {
+    try {
+      const token = await currentUser.getIdToken();
+      await fetch(legacyDeleteUrl, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      // Best-effort legacy vault cleanup
+    }
+  }
+
   try {
-    const rootCol = params.scopeType === 'chat' ? COLLECTIONS.CHATS : COLLECTIONS.ROOMS;
-    await deleteDoc(doc(db, rootCol, params.scopeId, COLLECTIONS.MEDIA, params.mediaId));
+    await deleteDoc(metaRef);
   } catch {
-    // Backup doc may not exist for large files
+    // Metadata doc may not exist for legacy files
   }
 }

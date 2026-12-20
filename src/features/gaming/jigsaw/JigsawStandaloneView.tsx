@@ -255,7 +255,7 @@ export const JigsawStandaloneView: React.FC<{
         />
         <div className="fixed inset-0 bg-gradient-to-b from-slate-950/90 via-slate-950/85 to-slate-950/95 pointer-events-none" />
 
-        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-24 md:pb-8 space-y-4">
+        <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-24 lg:pb-8 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 text-white">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -348,7 +348,7 @@ export const JigsawStandaloneView: React.FC<{
       />
       <div className="fixed inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/72 to-slate-950/92 pointer-events-none" />
 
-      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 md:pb-10 space-y-6">
+      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 lg:pb-10 space-y-6">
         {/* Clean Minimal Studio Top Bar */}
         <div className="flex items-center justify-between gap-4">
           <button

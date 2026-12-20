@@ -1,19 +1,26 @@
 import {
   collection,
   doc,
+  documentId,
+  getCountFromServer,
   getDocs,
   limit,
   orderBy,
   query,
+  QueryConstraint,
+  QueryDocumentSnapshot,
   serverTimestamp,
   setDoc,
+  startAfter,
   where,
 } from 'firebase/firestore';
+import { resolveApiUrl } from '../core/apiOrigin';
 import { COLLECTIONS } from '../core/constants';
 import { auth, db, handleFirestoreError, OperationType } from '../core/firebase';
 import {
   AbuseReport,
   AffiliateClickRecord,
+  AffiliatePostbackRecord,
   AnalyticsEventDoc,
   AnalyticsEventType,
   AnalyticsPlatform,
@@ -24,6 +31,27 @@ import {
   ReferralRecord,
   VrUserAccess,
 } from '../models/types';
+
+/**
+ * Neutralizes spreadsheet formula injection (CWE-1236) for any string cell
+ * beginning with formula trigger characters.
+ */
+export function sanitizeSpreadsheetCell(value: string | number | boolean): string | number | boolean {
+  if (typeof value !== 'string') return value;
+  const trimmedStart = value.replace(/^ +/, '');
+  if (
+    value.startsWith('=') ||
+    value.startsWith('+') ||
+    value.startsWith('-') ||
+    value.startsWith('@') ||
+    value.startsWith('\t') ||
+    value.startsWith('\r') ||
+    (trimmedStart.length > 0 && /^[=+\-@\t\r]/.test(trimmedStart))
+  ) {
+    return `'${value}`;
+  }
+  return value;
+}
 
 export type AnalyticsDatePreset =
   | 'today'
@@ -143,10 +171,19 @@ export async function trackAnalyticsEvent(
 
   const throttleKey = `${user.uid}:${eventType}`;
   const now = Date.now();
-  const minGapMs = eventType === 'session_start' ? 10 * 60_000 : 12_000;
-  const prev = lastEventThrottle.get(throttleKey) || 0;
-  if (now - prev < minGapMs) return;
-  lastEventThrottle.set(throttleKey, now);
+  const minGapMs =
+    eventType === 'session_start'
+      ? 10 * 60_000
+      : eventType === 'message_sent'
+        ? 5_000
+        : eventType === 'client_error'
+          ? 30_000
+          : 0;
+  if (minGapMs > 0) {
+    const prev = lastEventThrottle.get(throttleKey) || 0;
+    if (now - prev < minGapMs) return;
+    lastEventThrottle.set(throttleKey, now);
+  }
 
   const eventId = `ev_${now.toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   try {
@@ -180,18 +217,115 @@ export interface ServerTelemetrySnapshot {
   }>;
 }
 
+export interface PaginatedResult<T> {
+  items: T[];
+  pagesFetched: number;
+  hasMore: boolean;
+}
+
+/**
+ * Pure cursor-pagination driver used by Firestore loaders and unit tests.
+ * Never silently stops at page 1 when more pages exist up to maxPages.
+ */
+export async function paginateCursor<T, C>(params: {
+  fetchPage: (cursor: C | null, pageSize: number) => Promise<{ items: T[]; nextCursor: C | null; done: boolean }>;
+  pageSize?: number;
+  maxPages?: number;
+}): Promise<PaginatedResult<T>> {
+  const pageSize = Math.max(1, Math.min(params.pageSize ?? 500, 1000));
+  const maxPages = Math.max(1, Math.min(params.maxPages ?? 25, 100));
+  const all: T[] = [];
+  let cursor: C | null = null;
+  let pagesFetched = 0;
+  let hasMore = false;
+
+  while (pagesFetched < maxPages) {
+    const page = await params.fetchPage(cursor, pageSize);
+    pagesFetched += 1;
+    all.push(...page.items);
+    if (page.done || page.nextCursor === null || page.items.length < pageSize) {
+      hasMore = false;
+      break;
+    }
+    cursor = page.nextCursor;
+    if (pagesFetched === maxPages) {
+      hasMore = true;
+    }
+  }
+
+  return { items: all, pagesFetched, hasMore };
+}
+
+async function fetchCollectionPaginated<T>(
+  collectionName: string,
+  baseConstraints: QueryConstraint[],
+  mapDoc: (snap: QueryDocumentSnapshot) => T,
+  opts?: { pageSize?: number; maxPages?: number; useDocIdTieBreaker?: boolean },
+): Promise<PaginatedResult<T>> {
+  const pageSize = opts?.pageSize ?? 500;
+  const maxPages = opts?.maxPages ?? 20;
+  const colRef = collection(db, collectionName);
+
+  return paginateCursor<T, QueryDocumentSnapshot>({
+    pageSize,
+    maxPages,
+    fetchPage: async (cursor, size) => {
+      const constraints: QueryConstraint[] = [...baseConstraints];
+      if (opts?.useDocIdTieBreaker !== false) {
+        constraints.push(orderBy(documentId(), 'asc'));
+      }
+      if (cursor) {
+        constraints.push(startAfter(cursor));
+      }
+      constraints.push(limit(size));
+      const snap = await getDocs(query(colRef, ...constraints));
+      const items = snap.docs.map(mapDoc);
+      const nextCursor = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      return {
+        items,
+        nextCursor,
+        done: snap.docs.length < size,
+      };
+    },
+  });
+}
+
+async function fetchExactCount(collectionName: string, fallback: number): Promise<number> {
+  try {
+    const snap = await getCountFromServer(collection(db, collectionName));
+    const n = snap.data().count;
+    return typeof n === 'number' && Number.isFinite(n) ? n : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export interface AnalyticsDataCoverage {
+  totalUsers: number;
+  loadedUsers: number;
+  usersTruncated: boolean;
+  totalEvents: number;
+  loadedEvents: number;
+  eventsTruncated: boolean;
+  totalReports: number;
+  loadedReports: number;
+  reportsTruncated: boolean;
+}
+
 export interface AdminAnalyticsDataset {
   users: AppUser[];
   events: AnalyticsEventDoc[];
   directCalls: DirectCall[];
   gamingRooms: GamingRoom[];
   affiliateClicks: AffiliateClickRecord[];
+  affiliatePostbacks?: AffiliatePostbackRecord[];
   wallets: PointWallet[];
   referrals: ReferralRecord[];
   vrAccessList: VrUserAccess[];
   reports: AbuseReport[];
   onlineCount: number;
   serverTelemetry: ServerTelemetrySnapshot | null;
+  dataCoverage?: AnalyticsDataCoverage;
 }
 
 export async function loadAdminAnalyticsDataset(): Promise<AdminAnalyticsDataset> {
@@ -203,74 +337,148 @@ export async function loadAdminAnalyticsDataset(): Promise<AdminAnalyticsDataset
     }
   };
 
+  const emptyPage = <T,>(): PaginatedResult<T> => ({ items: [], pagesFetched: 0, hasMore: false });
+
   const [
-    users,
-    events,
-    directCalls,
-    gamingRooms,
-    affiliateClicks,
-    wallets,
-    referrals,
-    vrAccessList,
-    reports,
+    usersPage,
+    eventsPage,
+    directCallsPage,
+    gamingRoomsPage,
+    affiliateClicksPage,
+    affiliatePostbacksPage,
+    walletsPage,
+    referralsPage,
+    vrAccessPage,
+    reportsPage,
     serverTelemetry,
   ] = await Promise.all([
-    safeGet(async () => {
-      const snap = await getDocs(query(collection(db, COLLECTIONS.USERS), limit(500)));
-      return snap.docs.map((d) => d.data() as AppUser);
-    }, [] as AppUser[]),
-    safeGet(async () => {
-      const snap = await getDocs(
-        query(collection(db, COLLECTIONS.ANALYTICS_EVENTS), orderBy('createdAt', 'desc'), limit(1000)),
-      );
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AnalyticsEventDoc, 'id'>) }));
-    }, [] as AnalyticsEventDoc[]),
-    safeGet(async () => {
-      const snap = await getDocs(
-        query(collection(db, COLLECTIONS.DIRECT_CALLS), orderBy('updatedAt', 'desc'), limit(250)),
-      );
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<DirectCall, 'id'>) }));
-    }, [] as DirectCall[]),
-    safeGet(async () => {
-      const snap = await getDocs(query(collection(db, COLLECTIONS.GAMING_ROOMS), limit(200)));
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<GamingRoom, 'id'>) }));
-    }, [] as GamingRoom[]),
-    safeGet(async () => {
-      const snap = await getDocs(
-        query(collection(db, COLLECTIONS.AFFILIATE_CLICKS), orderBy('createdAt', 'desc'), limit(400)),
-      );
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AffiliateClickRecord, 'id'>) }));
-    }, [] as AffiliateClickRecord[]),
-    safeGet(async () => {
-      const snap = await getDocs(query(collection(db, COLLECTIONS.POINT_WALLETS), limit(400)));
-      return snap.docs.map((d) => d.data() as PointWallet);
-    }, [] as PointWallet[]),
-    safeGet(async () => {
-      const snap = await getDocs(
-        query(collection(db, COLLECTIONS.REFERRALS), orderBy('createdAt', 'desc'), limit(400)),
-      );
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ReferralRecord, 'id'>) }));
-    }, [] as ReferralRecord[]),
-    safeGet(async () => {
-      const snap = await getDocs(query(collection(db, COLLECTIONS.VR_ACCESS), limit(400)));
-      return snap.docs.map((d) => d.data() as VrUserAccess);
-    }, [] as VrUserAccess[]),
-    safeGet(async () => {
-      const snap = await getDocs(
-        query(collection(db, COLLECTIONS.REPORTS), orderBy('createdAt', 'desc'), limit(150)),
-      );
-      return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AbuseReport, 'id'>) }));
-    }, [] as AbuseReport[]),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<AppUser>(COLLECTIONS.USERS, [], (d) => d.data() as AppUser, {
+          pageSize: 500,
+          maxPages: 20,
+        }),
+      emptyPage<AppUser>(),
+    ),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<AnalyticsEventDoc>(
+          COLLECTIONS.ANALYTICS_EVENTS,
+          [orderBy('createdAt', 'desc')],
+          (d) => ({ id: d.id, ...(d.data() as Omit<AnalyticsEventDoc, 'id'>) }),
+          { pageSize: 500, maxPages: 20, useDocIdTieBreaker: false },
+        ),
+      emptyPage<AnalyticsEventDoc>(),
+    ),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<DirectCall>(
+          COLLECTIONS.DIRECT_CALLS,
+          [orderBy('updatedAt', 'desc')],
+          (d) => ({ id: d.id, ...(d.data() as Omit<DirectCall, 'id'>) }),
+          { pageSize: 250, maxPages: 12, useDocIdTieBreaker: false },
+        ),
+      emptyPage<DirectCall>(),
+    ),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<GamingRoom>(
+          COLLECTIONS.GAMING_ROOMS,
+          [],
+          (d) => ({ id: d.id, ...(d.data() as Omit<GamingRoom, 'id'>) }),
+          { pageSize: 250, maxPages: 10 },
+        ),
+      emptyPage<GamingRoom>(),
+    ),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<AffiliateClickRecord>(
+          COLLECTIONS.AFFILIATE_CLICKS,
+          [orderBy('createdAt', 'desc')],
+          (d) => ({ id: d.id, ...(d.data() as Omit<AffiliateClickRecord, 'id'>) }),
+          { pageSize: 400, maxPages: 15, useDocIdTieBreaker: false },
+        ),
+      emptyPage<AffiliateClickRecord>(),
+    ),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<AffiliatePostbackRecord>(
+          COLLECTIONS.AFFILIATE_POSTBACKS,
+          [orderBy('createdAt', 'desc')],
+          (d) => ({ id: d.id, ...(d.data() as Omit<AffiliatePostbackRecord, 'id'>) }),
+          { pageSize: 400, maxPages: 15, useDocIdTieBreaker: false },
+        ),
+      emptyPage<AffiliatePostbackRecord>(),
+    ),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<PointWallet>(
+          COLLECTIONS.POINT_WALLETS,
+          [],
+          (d) => d.data() as PointWallet,
+          { pageSize: 400, maxPages: 15 },
+        ),
+      emptyPage<PointWallet>(),
+    ),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<ReferralRecord>(
+          COLLECTIONS.REFERRALS,
+          [orderBy('createdAt', 'desc')],
+          (d) => ({ id: d.id, ...(d.data() as Omit<ReferralRecord, 'id'>) }),
+          { pageSize: 400, maxPages: 15, useDocIdTieBreaker: false },
+        ),
+      emptyPage<ReferralRecord>(),
+    ),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<VrUserAccess>(
+          COLLECTIONS.VR_ACCESS,
+          [],
+          (d) => d.data() as VrUserAccess,
+          { pageSize: 400, maxPages: 15 },
+        ),
+      emptyPage<VrUserAccess>(),
+    ),
+    safeGet(
+      () =>
+        fetchCollectionPaginated<AbuseReport>(
+          COLLECTIONS.REPORTS,
+          [orderBy('createdAt', 'desc')],
+          (d) => ({ id: d.id, ...(d.data() as Omit<AbuseReport, 'id'>) }),
+          { pageSize: 250, maxPages: 10, useDocIdTieBreaker: false },
+        ),
+      emptyPage<AbuseReport>(),
+    ),
     safeGet(async () => {
       const user = auth.currentUser;
-      if (!user) return null;
+      const telemetryUrl = resolveApiUrl('/api/admin/telemetry');
+      if (!user || !telemetryUrl) return null;
       const token = await user.getIdToken();
-      const res = await fetch('/api/admin/telemetry', {
+      const res = await fetch(telemetryUrl, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) return null;
       return (await res.json()) as ServerTelemetrySnapshot;
     }, null),
+  ]);
+
+  const users = usersPage.items;
+  const events = eventsPage.items;
+  const directCalls = directCallsPage.items;
+  const gamingRooms = gamingRoomsPage.items;
+  const affiliateClicks = affiliateClicksPage.items;
+  const affiliatePostbacks = affiliatePostbacksPage.items;
+  const wallets = walletsPage.items;
+  const referrals = referralsPage.items;
+  const vrAccessList = vrAccessPage.items;
+  const reports = reportsPage.items;
+
+  // Fetch exact server-side totals via Firestore count aggregation so large datasets are never misreported
+  const [totalUsers, totalEvents, totalReports] = await Promise.all([
+    fetchExactCount(COLLECTIONS.USERS, users.length),
+    fetchExactCount(COLLECTIONS.ANALYTICS_EVENTS, events.length),
+    fetchExactCount(COLLECTIONS.REPORTS, reports.length),
   ]);
 
   // Estimate currently online users from recent events (<15m) + active calls/rooms (zero per-user presence fanout)
@@ -297,12 +505,24 @@ export async function loadAdminAnalyticsDataset(): Promise<AdminAnalyticsDataset
     directCalls,
     gamingRooms,
     affiliateClicks,
+    affiliatePostbacks,
     wallets,
     referrals,
     vrAccessList,
     reports,
     onlineCount: Math.max(activeUids.size, auth.currentUser ? 1 : 0),
     serverTelemetry,
+    dataCoverage: {
+      totalUsers,
+      loadedUsers: users.length,
+      usersTruncated: usersPage.hasMore || totalUsers > users.length,
+      totalEvents,
+      loadedEvents: events.length,
+      eventsTruncated: eventsPage.hasMore || totalEvents > events.length,
+      totalReports,
+      loadedReports: reports.length,
+      reportsTruncated: reportsPage.hasMore || totalReports > reports.length,
+    },
   };
 }
 
@@ -362,6 +582,7 @@ export interface ComputedAnalyticsReport {
     newUsersDeltaPct: number;
     eventsDeltaPct: number;
   };
+  dataCoverage?: AnalyticsDataCoverage;
 }
 
 function pctDelta(curr: number, prev: number): number {
@@ -394,7 +615,7 @@ export function computeAnalyticsReport(
   });
 
   const userCreatedMs = (u: AppUser) => u.createdAt?.toMillis?.() || 0;
-  const totalRegistered = dataset.users.length;
+  const totalRegistered = Math.max(dataset.users.length, dataset.dataCoverage?.totalUsers ?? 0);
   const newToday = dataset.users.filter((u) => userCreatedMs(u) >= todayMs).length;
   const newYesterday = dataset.users.filter((u) => {
     const t = userCreatedMs(u);
@@ -477,9 +698,16 @@ export function computeAnalyticsReport(
   );
   const rewardPointsIssued = dataset.wallets.reduce((sum, w) => sum + (w.totalEarned || 0), 0);
 
-  // Premium & affiliate revenue
+  // Premium & affiliate revenue (include settled Step 4 postbacks not already tied to a verified click)
   const verifiedClicks = dataset.affiliateClicks.filter((c) => c.status === 'verified');
-  const revenueUsd = verifiedClicks.reduce((sum, c) => sum + (c.purchaseAmount || 0), 0);
+  const verifiedClickIds = new Set(verifiedClicks.map((c) => c.id));
+  const extraSettledPostbacks = (dataset.affiliatePostbacks || []).filter(
+    (pb) => !pb.isTest && pb.settlementStatus === 'settled' && (!pb.clickId || !verifiedClickIds.has(pb.clickId)),
+  );
+  const verifiedPurchases = verifiedClicks.length + extraSettledPostbacks.length;
+  const revenueUsd =
+    verifiedClicks.reduce((sum, c) => sum + (c.purchaseAmount || 0), 0) +
+    extraSettledPostbacks.reduce((sum, pb) => sum + (pb.amount || 0), 0);
   const referralRewardsAwarded = dataset.referrals.filter((r) => r.invitePointAwarded).length;
   const activeSubscriptions = dataset.vrAccessList.filter(
     (v) => v.activePackageId && v.expiresAtMs > nowMs,
@@ -579,17 +807,66 @@ export function computeAnalyticsReport(
     },
   ];
 
-  // 14-day trend series
+  // Dynamic trend series:
+  // - <= 14d range: trailing 14 days (consistent short-window chart)
+  // - 15..62d range: daily buckets across the exact selected range
+  // - > 62d range: monthly buckets (YYYY-MM) across the exact selected range
+  const rangeDays = Math.max(1, Math.round((range.endMs - range.startMs) / dayMs) + 1);
   const dailySeries: Array<{ dayKey: string; signups: number; events: number }> = [];
-  for (let i = 13; i >= 0; i -= 1) {
-    const d = new Date(nowMs - i * dayMs);
-    const key = toDayKey(d);
-    const signups = dataset.users.filter((u) => {
+  if (rangeDays <= 14) {
+    for (let i = 13; i >= 0; i -= 1) {
+      const d = new Date(nowMs - i * dayMs);
+      const key = toDayKey(d);
+      const signups = dataset.users.filter((u) => {
+        const t = userCreatedMs(u);
+        return t > 0 && toDayKey(new Date(t)) === key;
+      }).length;
+      const evCount = dataset.events.filter((e) => e.dayKey === key).length;
+      dailySeries.push({ dayKey: key, signups, events: evCount });
+    }
+  } else if (rangeDays <= 62) {
+    const startDate = new Date(range.startMs);
+    startDate.setHours(0, 0, 0, 0);
+    const endDate = new Date(range.endMs);
+    endDate.setHours(0, 0, 0, 0);
+    const cursor = new Date(startDate.getTime());
+    while (cursor.getTime() <= endDate.getTime()) {
+      const key = toDayKey(cursor);
+      const signups = dataset.users.filter((u) => {
+        const t = userCreatedMs(u);
+        return t > 0 && toDayKey(new Date(t)) === key;
+      }).length;
+      const evCount = dataset.events.filter((e) => e.dayKey === key).length;
+      dailySeries.push({ dayKey: key, signups, events: evCount });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+  } else {
+    const monthBuckets = new Map<string, { signups: number; events: number }>();
+    const cursor = new Date(range.startMs);
+    cursor.setDate(1);
+    cursor.setHours(0, 0, 0, 0);
+    const endD = new Date(range.endMs);
+    while (cursor.getTime() <= endD.getTime()) {
+      const mKey = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`;
+      monthBuckets.set(mKey, { signups: 0, events: 0 });
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+    for (const u of dataset.users) {
       const t = userCreatedMs(u);
-      return t > 0 && toDayKey(new Date(t)) === key;
-    }).length;
-    const evCount = dataset.events.filter((e) => e.dayKey === key).length;
-    dailySeries.push({ dayKey: key, signups, events: evCount });
+      if (t >= range.startMs && t <= range.endMs) {
+        const mKey = toDayKey(new Date(t)).slice(0, 7);
+        const bucket = monthBuckets.get(mKey);
+        if (bucket) bucket.signups += 1;
+      }
+    }
+    for (const ev of eventsInPeriod) {
+      const mKey = (ev.dayKey || '').slice(0, 7);
+      const bucket = monthBuckets.get(mKey);
+      if (bucket) bucket.events += 1;
+    }
+    for (const [dayKey, vals] of monthBuckets.entries()) {
+      dailySeries.push({ dayKey, signups: vals.signups, events: vals.events });
+    }
   }
 
   return {
@@ -622,7 +899,7 @@ export function computeAnalyticsReport(
       freeTrials,
       activeSubscriptions,
       expiredSubscriptions,
-      verifiedPurchases: verifiedClicks.length,
+      verifiedPurchases,
       revenueUsd,
       referralRewardsAwarded,
     },
@@ -652,6 +929,7 @@ export function computeAnalyticsReport(
       newUsersDeltaPct: pctDelta(newInPeriod, prevNewUsers),
       eventsDeltaPct: pctDelta(eventsInPeriod.length, eventsInPrev.length),
     },
+    dataCoverage: dataset.dataCoverage,
   };
 }
 
@@ -685,7 +963,14 @@ export function buildAnalyticsExcelCsv(report: ComputedAnalyticsReport): string 
     ['Retention', 'D30 Retention %', `${report.breakdown.retention.d30Pct}%`],
   ];
   return rows
-    .map((r) => r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+    .map((r) =>
+      r
+        .map((cell) => {
+          const safe = String(sanitizeSpreadsheetCell(String(cell)));
+          return `"${safe.replace(/"/g, '""')}"`;
+        })
+        .join(','),
+    )
     .join('\r\n');
 }
 
@@ -745,14 +1030,13 @@ export function buildPrintablePdfHtml(report: ComputedAnalyticsReport): string {
 export async function fetchAnalyticsByDayRange(startDayKey: string, endDayKey: string): Promise<AnalyticsEventDoc[]> {
   const path = COLLECTIONS.ANALYTICS_EVENTS;
   try {
-    const q = query(
-      collection(db, COLLECTIONS.ANALYTICS_EVENTS),
-      where('dayKey', '>=', startDayKey),
-      where('dayKey', '<=', endDayKey),
-      limit(1000),
+    const result = await fetchCollectionPaginated<AnalyticsEventDoc>(
+      COLLECTIONS.ANALYTICS_EVENTS,
+      [where('dayKey', '>=', startDayKey), where('dayKey', '<=', endDayKey), orderBy('dayKey', 'asc')],
+      (d) => ({ id: d.id, ...(d.data() as Omit<AnalyticsEventDoc, 'id'>) }),
+      { pageSize: 500, maxPages: 25, useDocIdTieBreaker: false },
     );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AnalyticsEventDoc, 'id'>) }));
+    return result.items;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }

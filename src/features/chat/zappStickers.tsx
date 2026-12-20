@@ -1,4 +1,6 @@
-import React, { useId } from 'react';
+import React, { useId, useState } from 'react';
+import { markAssetUrlLoaded, resolveZappAssetUrl } from './catalog/assetUrl';
+import { FACTORY_RASTER_STICKER_PATHS } from './catalog/generatedManifest';
 
 export type ZappStickerPackId = 'zappy' | 'reactions' | 'party' | 'cozy';
 
@@ -83,10 +85,15 @@ export const ZAPP_STICKER_BY_ID: Record<string, ZappBuiltInSticker> = Object.fro
 const FAV_STICKERS_KEY = 'zapp_stickers_favs_v1';
 const RECENT_STICKERS_KEY = 'zapp_stickers_recent_v1';
 
+export const STUDIO_RASTER_STICKER_PATHS: Record<
+  string,
+  { thumbPath: string; fullPath: string; label: string; packId: string }
+> = FACTORY_RASTER_STICKER_PATHS;
+
 export function loadFavoriteStickerIds(): string[] {
   try {
     const raw = localStorage.getItem(FAV_STICKERS_KEY);
-    if (!raw) return ['zappy_hi', 'zappy_love', 'react_fire'];
+    if (!raw) return ['astro_owl_wave', 'moss_turtle_wink', 'zappy_hi', 'zappy_love', 'react_fire'];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   } catch {
@@ -98,7 +105,7 @@ export function toggleFavoriteStickerId(stickerId: string): string[] {
   const cur = loadFavoriteStickerIds();
   const next = cur.includes(stickerId)
     ? cur.filter((id) => id !== stickerId)
-    : [stickerId, ...cur].slice(0, 32);
+    : [stickerId, ...cur].slice(0, 64);
   try {
     localStorage.setItem(FAV_STICKERS_KEY, JSON.stringify(next));
   } catch {
@@ -110,7 +117,7 @@ export function toggleFavoriteStickerId(stickerId: string): string[] {
 export function loadRecentStickerIds(): string[] {
   try {
     const raw = localStorage.getItem(RECENT_STICKERS_KEY);
-    if (!raw) return ['zappy_hi', 'zappy_lol', 'react_fire', 'cozy_tea'];
+    if (!raw) return ['astro_owl_wave', 'moss_turtle_wink', 'zappy_hi', 'zappy_lol', 'react_fire', 'cozy_tea'];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
   } catch {
@@ -119,7 +126,7 @@ export function loadRecentStickerIds(): string[] {
 }
 
 export function recordRecentStickerId(stickerId: string): string[] {
-  const next = [stickerId, ...loadRecentStickerIds().filter((id) => id !== stickerId)].slice(0, 16);
+  const next = [stickerId, ...loadRecentStickerIds().filter((id) => id !== stickerId)].slice(0, 32);
   try {
     localStorage.setItem(RECENT_STICKERS_KEY, JSON.stringify(next));
   } catch {
@@ -134,6 +141,7 @@ interface ZappStickerArtProps {
   label?: string;
   size?: number;
   className?: string;
+  preferFullRes?: boolean;
 }
 
 function renderStickerGlyph(sticker: ZappBuiltInSticker): React.ReactNode {
@@ -310,8 +318,9 @@ function renderStickerGlyph(sticker: ZappBuiltInSticker): React.ReactNode {
 }
 
 export const ZappStickerArt: React.FC<ZappStickerArtProps> = React.memo(
-  ({ stickerId, customImageUrl, label = 'Sticker', size = 120, className = '' }) => {
+  ({ stickerId, customImageUrl, label = 'Sticker', size = 120, className = '', preferFullRes = false }) => {
     const uid = useId().replace(/:/g, '');
+    const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
     if (customImageUrl) {
       return (
@@ -321,7 +330,40 @@ export const ZappStickerArt: React.FC<ZappStickerArtProps> = React.memo(
           width={size}
           height={size}
           loading="lazy"
+          decoding="async"
           className={`object-contain rounded-2xl select-none drop-shadow-md ${className}`}
+          style={{ width: size, height: size }}
+        />
+      );
+    }
+
+    const raster = STUDIO_RASTER_STICKER_PATHS[stickerId];
+    if (raster) {
+      const useFull = preferFullRes || size > 96;
+      const src = resolveZappAssetUrl(useFull ? raster.fullPath : raster.thumbPath);
+      if (failedSrc === src) {
+        return (
+          <div
+            role="img"
+            aria-label={label || raster.label}
+            className={`flex items-center justify-center rounded-2xl border border-[var(--zapp-border)] bg-[var(--zapp-surface-2)] p-1.5 text-center text-[10px] font-semibold text-[var(--zapp-text-muted)] ${className}`}
+            style={{ width: size, height: size }}
+          >
+            {label || raster.label}
+          </div>
+        );
+      }
+      return (
+        <img
+          src={src}
+          alt={label || raster.label}
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
+          onLoad={() => markAssetUrlLoaded(src)}
+          onError={() => setFailedSrc(src)}
+          className={`object-contain select-none drop-shadow-lg ${className}`}
           style={{ width: size, height: size }}
         />
       );
