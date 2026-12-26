@@ -661,12 +661,12 @@ export const ConnectedGamePlayer: React.FC<ConnectedGamePlayerProps> = ({
         )}
       </div>
 
-      {/* Invite Zapp Friends Modal */}
+      {/* Invite People Modal */}
       {showInviteModal && (
         <SheetModalFrame
           open
-          title="Invite Zapp Friends"
-          subtitle={`Invite friends to join your shared ${game.name} session`}
+          title="Invite People"
+          subtitle={`Invite people to join your shared ${game.name} session`}
           leading={<UserPlus className="w-4 h-4 text-cyan-400" />}
           onClose={() => setShowInviteModal(false)}
           maxWidthClass="max-w-md"
@@ -674,7 +674,7 @@ export const ConnectedGamePlayer: React.FC<ConnectedGamePlayerProps> = ({
           <div className="space-y-4">
             {invitableFriends.length === 0 ? (
               <p className="text-xs text-[var(--zapp-muted)] text-center py-6">
-                All of your Zapp friends are already in this session, or add friends first to invite them.
+                Everyone available is already in this session.
               </p>
             ) : (
               <div className="max-h-72 overflow-y-auto divide-y divide-[var(--zapp-border)] rounded-2xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)]">

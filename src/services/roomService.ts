@@ -3,6 +3,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -21,6 +22,52 @@ import { deletePrivateMedia } from './chatMediaService';
 import { buildRichMessagePreview, RichMessagePayload } from './chatService';
 import { adjustPlayerStat } from './leaderboardService';
 import { trackAnalyticsEvent } from './analyticsService';
+
+export function subscribeAllRoomsAdmin(
+  onData: (rooms: HangoutRoom[]) => void,
+  maxCount = 100,
+): Unsubscribe {
+  const path = COLLECTIONS.ROOMS;
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(maxCount)));
+  const q = query(collection(db, COLLECTIONS.ROOMS), limit(safeLimit));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rooms = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<HangoutRoom, 'id'>),
+      }));
+      rooms.sort(
+        (a, b) =>
+          (b.updatedAt?.toMillis?.() || b.createdAt?.toMillis?.() || 0) -
+          (a.updatedAt?.toMillis?.() || a.createdAt?.toMillis?.() || 0),
+      );
+      onData(rooms);
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path),
+  );
+}
+
+export async function fetchAllRoomsAdmin(maxCount = 100): Promise<HangoutRoom[]> {
+  const path = COLLECTIONS.ROOMS;
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(maxCount)));
+  try {
+    const q = query(collection(db, COLLECTIONS.ROOMS), limit(safeLimit));
+    const snap = await getDocs(q);
+    const rooms = snap.docs.map((d) => ({
+      id: d.id,
+      ...(d.data() as Omit<HangoutRoom, 'id'>),
+    }));
+    rooms.sort(
+      (a, b) =>
+        (b.updatedAt?.toMillis?.() || b.createdAt?.toMillis?.() || 0) -
+        (a.updatedAt?.toMillis?.() || a.createdAt?.toMillis?.() || 0),
+    );
+    return rooms;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
 
 export function subscribeUserRooms(
   uid: string,

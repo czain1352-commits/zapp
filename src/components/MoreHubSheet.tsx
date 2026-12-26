@@ -98,13 +98,6 @@ export const MoreHubSheet: React.FC<MoreHubSheetProps> = ({
       ariaLabel="More destinations"
       title="More"
       subtitle="Explore Zapp features & preferences"
-      leading={
-        <img
-          src="./icons/zapp-logo.png"
-          alt="Zapp"
-          className="w-8 h-8 rounded-xl object-cover shrink-0 border border-[var(--zapp-border)]"
-        />
-      }
       maxWidthClass="sm:max-w-md"
       bodyClassName="p-4 space-y-3.5"
     >

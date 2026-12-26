@@ -142,9 +142,7 @@ export const PersonalizationHub: React.FC<{
   const privacyModeLabel =
     callSecurity?.privacy.callPrivacy === 'nobody'
       ? 'Nobody'
-      : callSecurity?.privacy.callPrivacy === 'everyone'
-        ? 'Everyone'
-        : 'Friends Only';
+      : 'Everyone';
 
   const activeRingtoneLabel = getRingtoneDisplayName(commSettings);
   const activeDirectToneLabel = getMessageToneDisplayName(commSettings.directMessageToneId);
@@ -626,11 +624,6 @@ export const PersonalizationHub: React.FC<{
               className="rounded-2xl p-6 sm:p-8 text-center space-y-4 text-white"
               style={{ backgroundColor: 'var(--zapp-banner)' }}
             >
-              <img
-                src="./icons/zapp-logo.png"
-                alt="Zapp"
-                className="w-20 h-20 rounded-2xl mx-auto object-cover border border-white/25"
-              />
               <div className="space-y-1">
                 <h2 className="text-2xl font-bold tracking-tight font-display">Zapp</h2>
                 <p className="text-sm text-white/85">Chat · Share · Connect</p>

@@ -177,13 +177,20 @@ public class MainActivity extends BridgeActivity {
         }
         final String scheme = origin.getScheme();
         final String host = origin.getHost();
-        if (!"https".equalsIgnoreCase(scheme) || host == null) {
+        if (host == null) {
             return false;
         }
         final String lowerHost = host.toLowerCase();
+        if ("capacitor".equalsIgnoreCase(scheme) && "localhost".equals(lowerHost)) {
+            return true;
+        }
+        if (!"https".equalsIgnoreCase(scheme)) {
+            return false;
+        }
         return lowerHost.equals(ALLOWED_HOST.toLowerCase())
             || lowerHost.equals("localhost")
-            || lowerHost.equals("127.0.0.1");
+            || lowerHost.equals("127.0.0.1")
+            || lowerHost.equals("appassets.androidplatform.net");
     }
 
     private void handleWebViewPermissionRequest(final PermissionRequest request) {

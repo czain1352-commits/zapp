@@ -1480,8 +1480,8 @@ service cloud.firestore {
     }
 
     match /rooms/{roomId} {
-      allow get: if isSignedIn() && isValidId(roomId) && request.auth.uid in existing().members;
-      allow list: if isSignedIn() && request.auth.uid in existing().members;
+      allow get: if isSignedIn() && isValidId(roomId) && (isAdmin() || (resource != null && request.auth.uid in existing().members));
+      allow list: if isSignedIn() && (isAdmin() || request.auth.uid in existing().members);
       allow create: if isSignedIn() && isValidId(roomId)
         && isValidRoom(incoming())
         && incoming().adminUid == request.auth.uid
@@ -1489,12 +1489,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isSignedIn() && isValidId(roomId)
         && isValidRoom(incoming())
-        && request.auth.uid == existing().adminUid
+        && (request.auth.uid == existing().adminUid || isAdmin())
         && incoming().adminUid == existing().adminUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'icon', 'members', 'updatedAt']);
-      allow delete: if isSignedIn() && isValidId(roomId) && request.auth.uid == existing().adminUid;
+      allow delete: if isSignedIn() && isValidId(roomId) && (request.auth.uid == existing().adminUid || isAdmin());
 
       match /messages/{messageId} {
         allow get: if isSignedIn() && isValidId(roomId) && isValidId(messageId) && isRoomMember(roomId);
@@ -2375,7 +2375,7 @@ service cloud.firestore {
         && isValidId(data.adminUid)
         && data.adminEmail is string && data.adminEmail.size() <= 254
         && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
-        && data.targetType in ['product', 'affiliate', 'points', 'reward', 'referral', 'vr_config', 'game_connector', 'analytics', 'admin', 'report']
+        && data.targetType in ['product', 'affiliate', 'points', 'reward', 'referral', 'vr_config', 'game_connector', 'analytics', 'admin', 'report', 'room']
         && data.targetId is string && data.targetId.size() <= 128
         && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
         && data.createdAt is timestamp;

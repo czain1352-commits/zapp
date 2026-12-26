@@ -167,6 +167,10 @@ export class VoiceCallManager {
       hdAudio: true,
       lowData: false,
     });
+    if (!this.active) {
+      stopStreamTracks(mediaResult.stream);
+      return { micGranted: false, camGranted: false };
+    }
 
     this.localStream = mediaResult.stream;
     micGranted = mediaResult.micGranted;
@@ -677,6 +681,10 @@ export class VoiceCallManager {
     } else {
       try {
         const audioStream = await acquireAudioStreamWithFallback(true);
+        if (!this.active) {
+          stopStreamTracks(audioStream);
+          return true;
+        }
         const newTrack = audioStream.getAudioTracks()[0];
         if (!newTrack) {
           this.callbacks.onError?.('No usable microphone was found on this device.');
@@ -788,6 +796,10 @@ export class VoiceCallManager {
         maxHeight: 540,
         maxFps: 24,
       });
+      if (!this.active) {
+        stopStreamTracks(camStream);
+        return false;
+      }
       const newTrack = camStream.getVideoTracks()[0];
       if (!newTrack) {
         this.callbacks.onError?.('No usable camera was found on this device.');

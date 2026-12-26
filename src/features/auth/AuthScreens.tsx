@@ -196,11 +196,6 @@ export const AuthScreens: React.FC<{
         {/* Top Utility Bar */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <img
-              src="./icons/zapp-logo.png"
-              alt="Zapp"
-              className="w-9 h-9 rounded-xl object-cover ring-1 ring-cyan-300/50 shadow-[0_0_20px_rgba(34,211,238,0.35)] lg:block hidden"
-            />
             <span className="text-xl font-extrabold tracking-tight font-display hidden lg:inline">
               Zapp
             </span>
@@ -224,23 +219,6 @@ export const AuthScreens: React.FC<{
 
         {/* Center Brand Focal Point (matches reference Welcome screen on mobile & polished desktop hero) */}
         <div className="my-auto py-8 flex flex-col items-center lg:items-start text-center lg:text-left gap-6 max-w-md mx-auto lg:mx-0 zapp-enter">
-          <div className="relative flex items-center justify-center">
-            <div
-              aria-hidden="true"
-              className="absolute w-40 h-40 sm:w-44 sm:h-44 rounded-full blur-2xl opacity-55"
-              style={{
-                background:
-                  'radial-gradient(circle, rgba(34, 211, 238, 0.72) 0%, rgba(14, 165, 233, 0.25) 48%, transparent 72%)',
-              }}
-            />
-            <div className="relative rounded-[28px] p-1.5 bg-gradient-to-br from-cyan-300/65 via-sky-400/35 to-teal-300/45 shadow-[0_0_46px_rgba(34,211,238,0.48)]">
-              <img
-                src="./icons/zapp-logo.png"
-                alt="Zapp"
-                className="w-24 h-24 sm:w-28 sm:h-28 rounded-[22px] object-cover"
-              />
-            </div>
-          </div>
 
           <div className="space-y-2.5">
             <h1 className="text-5xl sm:text-6xl font-extrabold tracking-tight font-display zapp-title-glow leading-none">
@@ -313,11 +291,6 @@ export const AuthScreens: React.FC<{
               <ArrowLeft className="w-5 h-5" />
             </NeonPillButton>
             <div className="flex items-center gap-2">
-              <img
-                src="./icons/zapp-logo.png"
-                alt="Zapp"
-                className="w-7 h-7 rounded-lg object-cover ring-1 ring-cyan-400/40"
-              />
               <span className="text-base font-extrabold tracking-tight font-display">Zapp</span>
             </div>
             <NeonPillButton

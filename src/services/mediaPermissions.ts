@@ -310,8 +310,9 @@ export async function acquireCameraStreamWithFallback(params: {
     } catch (err) {
       lastError = err;
       const classified = classifyMediaError(err, 'camera');
-      // Never spam multiple OS permission prompts or retry when insecure/busy
-      if (classified.isPermissionDenied || classified.isInsecure || classified.isBusy) {
+      // Never spam multiple OS permission prompts or retry when insecure;
+      // DO fall back to simpler constraints for Overconstrained/NotReadable/Abort errors on mobile hardware
+      if (classified.isPermissionDenied || classified.isInsecure) {
         throw err;
       }
     }
@@ -436,8 +437,9 @@ export async function acquireCallMedia(params: {
   } catch (initialErr) {
     const initialClass = classifyMediaError(initialErr, 'both');
 
-    // If Android or browser rejected constraints, retry video with relaxed constraints + audio
-    if (initialClass.isOverconstrained) {
+    // If Android or browser rejected constraints or hardware encoder choked on high-res+fps,
+    // retry combined capture with relaxed constraints before splitting audio/video
+    if (initialClass.isOverconstrained || initialClass.isBusy) {
       for (const fallbackVideo of videoCandidates.slice(1)) {
         try {
           const retryCombined = await navigator.mediaDevices.getUserMedia({
@@ -470,10 +472,11 @@ export async function acquireCallMedia(params: {
     }
 
     if (audioStream) {
-      // If camera wasn't explicitly denied for both, try relaxed camera alone (handles partial OS grants)
+      // If camera is NOT explicitly denied on native Android, try relaxed camera alone
+      // (fixes cases where combined audio+video fails even though camera is allowed)
       const camState = getAndroidNativePermissionState('camera');
       const skipCamRetry = camState === 'denied' || camState === 'permanently_denied';
-      if (!skipCamRetry && !initialClass.isPermissionDenied) {
+      if (!skipCamRetry && (!initialClass.isPermissionDenied || camState === 'granted')) {
         try {
           const camStream = await acquireCameraStreamWithFallback({
             facingMode: params.facingMode,

@@ -101,7 +101,7 @@ describe('Wooden Nature Theme Layer', () => {
     const profile = fs.readFileSync(path.join(ROOT, 'src/features/profile/ProfileView.tsx'), 'utf8');
 
     assert.match(app, /WoodenLeafCorner/);
-    assert.match(app, /\.\/icons\/zapp-logo\.png/);
+    assert.equal(app.includes('./icons/zapp-logo.png'), false);
     assert.equal(app.includes('WoodenZappLogoMark'), false);
     assert.match(app, /wn-dock-tile-active/);
     assert.match(chat, /wn-chat-row-selected/);

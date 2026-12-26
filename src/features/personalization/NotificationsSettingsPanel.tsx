@@ -9,7 +9,6 @@ import {
   Play,
   Send,
   Smartphone,
-  UserPlus,
   UsersRound,
   Vibrate,
   Volume2,
@@ -109,7 +108,7 @@ export const NotificationsSettingsPanel: React.FC<{
             <div className="min-w-0">
               <p className="text-sm font-bold">Mobile &amp; Background Notifications</p>
               <p className="text-xs text-[var(--zapp-muted)]">
-                Receive calls, messages, friend requests &amp; game invites with sound even outside the app
+                Receive calls, messages &amp; game invites with sound even outside the app
               </p>
             </div>
           </div>
@@ -282,10 +281,9 @@ export const NotificationsSettingsPanel: React.FC<{
         <div className="grid gap-2.5 sm:grid-cols-2">
           {(
             [
-              { key: 'messages', label: 'Direct Messages', desc: '1-to-1 friend chats', icon: MessageSquare },
+              { key: 'messages', label: 'Direct Messages', desc: '1-to-1 direct chats', icon: MessageSquare },
               { key: 'rooms', label: 'Group Rooms', desc: 'Hangout room messages', icon: UsersRound },
               { key: 'calls', label: 'Voice & Video Calls', desc: 'Incoming, missed & group calls', icon: PhoneCall },
-              { key: 'friends', label: 'Friend Requests', desc: 'New requests & accepted friends', icon: UserPlus },
               { key: 'gaming', label: 'Gaming World', desc: 'Multiplayer game invitations', icon: Gamepad2 },
             ] as const
           ).map((cat) => {

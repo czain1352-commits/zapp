@@ -274,6 +274,7 @@ export class DirectCallController {
   private localFingerprint = '';
   private remoteFingerprint = '';
   private safetyCode = '';
+  private mediaReadyPromise: Promise<void> = Promise.resolve();
   private permissionCleanups: (() => void)[] = [];
   private callbacks: DirectCallControllerCallbacks;
 
@@ -394,38 +395,84 @@ export class DirectCallController {
     this.callbacks.onConnectionState?.('connecting');
     this.watchBrowserPermissions();
 
-    let micGranted = true;
-    let camGranted = this.startWithVideo;
-
     const comm = loadCommSettings();
-    const mediaResult = await acquireCallMedia({
+
+    // 1. Setup PeerConnection and subscribe to signaling IMMEDIATELY so caller offers/ICE arrive at 0ms
+    this.setupPeerConnection();
+
+    // 2. Acquire local media IN PARALLEL with signaling instead of blocking offer/answer flow
+    let micGranted = false;
+    let camGranted = false;
+    let resolveMediaReady!: () => void;
+    this.mediaReadyPromise = new Promise<void>((res) => {
+      resolveMediaReady = res;
+    });
+
+    const mediaTask = acquireCallMedia({
       wantVideo: this.startWithVideo,
       facingMode: this.facingMode,
       hdAudio: comm.hdAudioProcessing,
       lowData: comm.lowDataCallMode,
-    });
+    })
+      .then((mediaResult) => {
+        if (!this.active) {
+          stopStreamTracks(mediaResult.stream);
+          return { stream: null, micGranted: false, camGranted: false, error: null };
+        }
+        this.localStream = mediaResult.stream;
+        micGranted = mediaResult.micGranted;
+        camGranted = mediaResult.camGranted;
 
-    this.localStream = mediaResult.stream;
-    micGranted = mediaResult.micGranted;
-    camGranted = mediaResult.camGranted;
+        if (this.localStream) {
+          this.rawVideoTrack = this.localStream.getVideoTracks()[0] || null;
+          this.localStream.getAudioTracks().forEach((t) => this.watchTrackRevocation(t, 'mic'));
+          if (this.rawVideoTrack) {
+            this.watchTrackRevocation(this.rawVideoTrack, 'cam');
+          }
+          // Attach acquired tracks immediately to the live PeerConnection
+          if (this.pc) {
+            const pc = this.pc;
+            this.localStream.getTracks().forEach((track) => {
+              const existingTransceiver = pc.getTransceivers?.().find(
+                (t) =>
+                  t.sender?.track?.kind === track.kind ||
+                  t.receiver?.track?.kind === track.kind,
+              );
+              if (existingTransceiver) {
+                void existingTransceiver.sender.replaceTrack(track).catch(() => {});
+                if (
+                  existingTransceiver.direction === 'recvonly' ||
+                  existingTransceiver.direction === 'inactive'
+                ) {
+                  existingTransceiver.direction = 'sendrecv';
+                }
+              } else {
+                const alreadyAdded = pc.getSenders().some((s) => s.track === track);
+                if (!alreadyAdded) {
+                  try {
+                    pc.addTrack(track, this.localStream!);
+                  } catch {
+                    // Ignore duplicate track error
+                  }
+                }
+              }
+            });
+          }
+        } else {
+          this.rawVideoTrack = null;
+        }
 
-    if (this.localStream) {
-      this.rawVideoTrack = this.localStream.getVideoTracks()[0] || null;
-      this.localStream.getAudioTracks().forEach((t) => this.watchTrackRevocation(t, 'mic'));
-      if (this.rawVideoTrack) {
-        this.watchTrackRevocation(this.rawVideoTrack, 'cam');
-      }
-    } else {
-      this.rawVideoTrack = null;
-    }
+        if (mediaResult.error) {
+          this.callbacks.onError?.(mediaResult.error.message);
+        }
 
-    if (mediaResult.error) {
-      this.callbacks.onError?.(mediaResult.error.message);
-    }
-
-    this.callbacks.onLocalStream?.(this.localStream);
-    this.callbacks.onRawVideoTrackChange?.(this.rawVideoTrack);
-    this.setupPeerConnection();
+        this.callbacks.onLocalStream?.(this.localStream);
+        this.callbacks.onRawVideoTrackChange?.(this.rawVideoTrack);
+        return mediaResult;
+      })
+      .finally(() => {
+        resolveMediaReady();
+      });
 
     // Subscribe to signals addressed to me inside this call
     const signalsQ = query(
@@ -459,6 +506,11 @@ export class DirectCallController {
         }
       },
     );
+
+    await mediaTask;
+    if (!this.active) {
+      return { micGranted, camGranted };
+    }
 
     if (this.isCaller) {
       await this.createAndSendOffer();
@@ -680,6 +732,9 @@ export class DirectCallController {
     if (!this.pc || !this.active || this.pc.signalingState === 'closed') return;
     try {
       if (data.type === 'offer') {
+        // Ensure local tracks (if granted) are attached before creating SDP answer so voice/video flows instantly
+        await this.mediaReadyPromise;
+        if (!this.pc || !this.active || (this.pc.signalingState as RTCSignalingState) === 'closed') return;
         const offer = JSON.parse(data.payload) as RTCSessionDescriptionInit;
         this.remoteFingerprint = assertEncryptedSdp(offer.sdp);
         const polite = !this.isCaller;
@@ -777,6 +832,10 @@ export class DirectCallController {
     try {
       const comm = loadCommSettings();
       const audioStream = await acquireAudioStreamWithFallback(comm.hdAudioProcessing);
+      if (!this.active) {
+        stopStreamTracks(audioStream);
+        return true;
+      }
       const newTrack = audioStream.getAudioTracks()[0];
       if (!newTrack) {
         this.callbacks.onError?.('No usable microphone was found on this device.');
@@ -868,6 +927,10 @@ export class DirectCallController {
         facingMode: this.facingMode,
         lowData,
       });
+      if (!this.active) {
+        stopStreamTracks(camStream);
+        return false;
+      }
       const newTrack = camStream.getVideoTracks()[0];
       if (!newTrack) {
         this.callbacks.onError?.('No usable camera was found on this device.');
@@ -999,6 +1062,10 @@ export class DirectCallController {
         }
       }
 
+      if (!this.active) {
+        stopStreamTracks(nextStream);
+        return prevFacing;
+      }
       const nextTrack = nextStream.getVideoTracks()[0];
       if (!nextTrack) {
         throw new Error('Target camera returned no video track.');

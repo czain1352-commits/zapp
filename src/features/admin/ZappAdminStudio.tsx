@@ -13,6 +13,7 @@ import {
   ShoppingBag,
   Trash2,
   UserPlus,
+  UsersRound,
   X,
 } from 'lucide-react';
 import {
@@ -79,6 +80,7 @@ import { AdminAbuseReportsPanel } from './AdminAbuseReportsPanel';
 import { AdminAffiliateReviewPanel } from './AdminAffiliateReviewPanel';
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminGameConnectorPanel } from './AdminGameConnectorPanel';
+import { AdminRoomsPanel } from './AdminRoomsPanel';
 import { AdminVrControlsPanel } from './AdminVrControlsPanel';
 import {
   AuroraHeroBanner,
@@ -87,14 +89,15 @@ import {
   SegmentedPillTabs,
 } from '../../components/ui';
 
-type AdminTab = 'analytics' | 'shopping' | 'rewards' | 'referrals' | 'vr_control' | 'game_connector' | 'security';
+type AdminTab = 'analytics' | 'rooms' | 'shopping' | 'rewards' | 'referrals' | 'vr_control' | 'game_connector' | 'security';
 
 export const ZappAdminStudio: React.FC<{
   currentUser: AppUser;
   adminStatus: AdminVerifyResult;
   vrConfig: VrRealityConfig;
+  onOpenRoom?: (roomId: string) => void;
   onNotify?: (msg: string) => void;
-}> = ({ adminStatus, vrConfig, onNotify }) => {
+}> = ({ currentUser, adminStatus, vrConfig, onOpenRoom, onNotify }) => {
   const [tab, setTab] = useState<AdminTab>('analytics');
   const [analyticsData, setAnalyticsData] = useState<AdminAnalyticsDataset | null>(null);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
@@ -328,6 +331,7 @@ export const ZappAdminStudio: React.FC<{
             size="sm"
             items={[
               { id: 'analytics' as AdminTab, label: 'Analytics', icon: <BarChart3 className="w-3.5 h-3.5" /> },
+              { id: 'rooms' as AdminTab, label: 'Rooms', icon: <UsersRound className="w-3.5 h-3.5" /> },
               { id: 'shopping' as AdminTab, label: 'Shopping Studio', icon: <ShoppingBag className="w-3.5 h-3.5" /> },
               { id: 'rewards' as AdminTab, label: 'Points & Rewards', icon: <Gift className="w-3.5 h-3.5" /> },
               { id: 'referrals' as AdminTab, label: 'Referrals', icon: <UserPlus className="w-3.5 h-3.5" /> },
@@ -347,6 +351,16 @@ export const ZappAdminStudio: React.FC<{
           dataset={analyticsData}
           loading={analyticsLoading}
           onRefresh={() => void refreshAnalytics()}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB: ROOMS MANAGEMENT */}
+      {tab === 'rooms' && adminStatus.isAdmin && (
+        <AdminRoomsPanel
+          currentUser={currentUser}
+          onOpenRoom={onOpenRoom}
+          onRefreshAudit={() => void refreshAdminLists()}
           onNotify={onNotify}
         />
       )}

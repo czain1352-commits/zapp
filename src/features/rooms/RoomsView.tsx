@@ -1403,11 +1403,11 @@ export const RoomsView: React.FC<{
 
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-[var(--zapp-text-muted)]">
-                Invite friends
+                Invite people
               </label>
               {friends.length === 0 ? (
                 <p className="text-xs text-[var(--zapp-text-muted)]">
-                  Add friends first to invite them right away, or create the room now.
+                  No other users loaded yet — you can create the room now and invite people later.
                 </p>
               ) : (
                 <div className="max-h-40 overflow-y-auto divide-y divide-[var(--zapp-border)]/70 border border-[var(--zapp-border)] rounded-2xl">

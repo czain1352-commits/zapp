@@ -476,15 +476,26 @@ export const ActiveDirectCallModal: React.FC<{
             <div className="relative z-20 mx-auto px-4 max-w-md w-full">
               <div className="px-4 py-2.5 rounded-xl bg-amber-600/95 text-white text-xs font-semibold shadow-lg backdrop-blur-md text-center flex flex-col items-center gap-2">
                 <span>{statusBanner}</span>
-                {canOpenAndroidAppSettings() && /settings|permission/i.test(statusBanner) && (
-                  <button
-                    type="button"
-                    onClick={() => openAndroidAppSettings()}
-                    className="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-bold transition-colors"
-                  >
-                    Open App Settings
-                  </button>
-                )}
+                <div className="flex items-center justify-center gap-2 flex-wrap">
+                  {canOpenAndroidAppSettings() && /settings|permission/i.test(statusBanner) && (
+                    <button
+                      type="button"
+                      onClick={() => openAndroidAppSettings()}
+                      className="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-[11px] font-bold transition-colors"
+                    >
+                      Open App Settings
+                    </button>
+                  )}
+                  {/camera/i.test(statusBanner) && (
+                    <button
+                      type="button"
+                      onClick={onToggleVideo}
+                      className="px-3 py-1 rounded-lg bg-white text-amber-900 hover:bg-white/90 text-[11px] font-bold transition-colors"
+                    >
+                      Retry Camera
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}

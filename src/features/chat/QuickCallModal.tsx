@@ -98,7 +98,7 @@ export const QuickCallModal: React.FC<QuickCallModalProps> = ({
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           onClear={() => setFilter('')}
-          placeholder="Filter friends..."
+          placeholder="Filter people..."
           autoFocus
         />
       </div>
@@ -107,12 +107,12 @@ export const QuickCallModal: React.FC<QuickCallModalProps> = ({
         {targets.length === 0 ? (
           <div className="p-8 text-center space-y-2">
             <p className="text-sm font-semibold">
-              {filter ? 'No matching contacts' : 'No contacts available'}
+              {filter ? 'No matching people' : 'No people available'}
             </p>
             <p className="text-xs text-[var(--zapp-muted)]">
               {filter
                 ? 'Try searching a different name or username.'
-                : 'Add friends from the Friends tab to place voice and video calls.'}
+                : 'Search any username in Chats to start a voice or video call.'}
             </p>
           </div>
         ) : (

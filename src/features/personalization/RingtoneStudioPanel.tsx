@@ -566,7 +566,7 @@ export const RingtoneStudioPanel: React.FC = () => {
                   { id: 'connected', label: 'Call Connected' },
                   { id: 'ended', label: 'Call Ended' },
                   { id: 'send', label: 'Message Sent' },
-                  { id: 'friend', label: 'Friend Request' },
+                  { id: 'friend', label: 'Direct Alert' },
                   { id: 'game', label: 'Game Invite' },
                 ] as const
               ).map((cue) => (

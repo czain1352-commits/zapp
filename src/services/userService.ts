@@ -334,3 +334,17 @@ export async function fetchUsersMap(uids: string[]): Promise<Record<string, AppU
   );
   return result;
 }
+
+export async function listDirectoryUsers(excludeUid: string, max = 20): Promise<AppUser[]> {
+  const safeLimit = Math.max(1, Math.min(20, Math.floor(max)));
+  try {
+    const q = query(collection(db, COLLECTIONS.USERS), limit(safeLimit));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as AppUser)
+      .filter((u) => Boolean(u.uid) && u.uid !== excludeUid);
+  } catch {
+    return [];
+  }
+}
+

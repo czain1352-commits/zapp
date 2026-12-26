@@ -112,8 +112,8 @@ export const GamingInviteModal: React.FC<{
       open
       onClose={onClose}
       maxWidthClass="sm:max-w-md"
-      ariaLabel="Invite Zapp Friends"
-      title="Invite Zapp Friends"
+      ariaLabel="Invite People"
+      title="Invite People"
       subtitle={`${room.name} · Code ${room.code}`}
       leading={
         <div className="w-9 h-9 rounded-full bg-cyan-400/15 border border-cyan-400/35 flex items-center justify-center shrink-0">
@@ -127,8 +127,8 @@ export const GamingInviteModal: React.FC<{
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           onClear={() => setSearch('')}
-          placeholder="Search your Zapp friends..."
-          aria-label="Search your Zapp friends"
+          placeholder="Search people..."
+          aria-label="Search people"
         />
         {feedback && (
           <p className="text-xs text-rose-400 mt-2">{feedback}</p>
@@ -141,9 +141,9 @@ export const GamingInviteModal: React.FC<{
             <div className="w-12 h-12 rounded-full bg-cyan-400/12 border border-cyan-400/25 flex items-center justify-center mx-auto">
               <Users className="w-5 h-5 text-cyan-300" />
             </div>
-            <p className="text-sm font-semibold">No friends found</p>
+            <p className="text-sm font-semibold">No people found</p>
             <p className="text-xs text-[var(--zapp-muted)] max-w-xs mx-auto">
-              Add friends in the Zapp Friends tab to invite them directly into private multiplayer rooms.
+              Try another name or search for users in Chats first.
             </p>
           </div>
         ) : (

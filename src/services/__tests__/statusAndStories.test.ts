@@ -318,15 +318,14 @@ describe('Stage 4 Status & Stories — static security rules & preservation chec
     assert.ok(storageRules.includes('canReadStatusMedia'));
   });
 
-  it('keeps Stories inside Chats and Friends without adding a new main navigation tab or duplicating EmojiStickerPicker', () => {
+  it('keeps Stories inside Chats without adding a new main navigation tab or duplicating EmojiStickerPicker', () => {
     const chatView = readFileSync(join(rootDir, 'src/features/chat/ChatView.tsx'), 'utf8');
-    const friendsView = readFileSync(join(rootDir, 'src/features/friends/FriendsView.tsx'), 'utf8');
     const appTsx = readFileSync(join(rootDir, 'src/App.tsx'), 'utf8');
 
     assert.ok(chatView.includes('<StoriesStrip'));
-    assert.ok(friendsView.includes('<StoriesStrip'));
     assert.ok(!appTsx.includes('EmojiStickerPicker'));
     assert.ok(!appTsx.includes("id: 'stories'"));
     assert.ok(!appTsx.includes("id: 'status'"));
+    assert.ok(!appTsx.includes("id: 'friends'"));
   });
 });

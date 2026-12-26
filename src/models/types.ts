@@ -671,7 +671,7 @@ export interface AdminAuditLog {
   adminUid: string;
   adminEmail: string;
   action: string;
-  targetType: 'product' | 'affiliate' | 'points' | 'reward' | 'referral' | 'vr_config' | 'game_connector' | 'analytics' | 'admin' | 'report';
+  targetType: 'product' | 'affiliate' | 'points' | 'reward' | 'referral' | 'vr_config' | 'game_connector' | 'analytics' | 'admin' | 'report' | 'room';
   targetId: string;
   summary: string;
   createdAt?: Timestamp;

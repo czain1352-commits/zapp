@@ -18,6 +18,7 @@ import {
   Smile,
   Trash2,
   User as UserIcon,
+  UsersRound,
   Video,
   X,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ import {
   ChatAttachment,
   ChatMessage,
   ChatThread,
+  HangoutRoom,
   StickerMessageMeta,
   VoiceMessageMeta,
 } from '../../models/types';
@@ -68,7 +70,7 @@ import {
 import { dispatchCrossDeviceNotification } from '../../services/notificationService';
 import { loadCommSettings } from '../../services/commSettingsService';
 import { unblockUser } from '../../services/safetyService';
-import { subscribeUserPresence } from '../../services/userService';
+import { searchUsersByUsername, subscribeUserPresence } from '../../services/userService';
 import { useZappTheme } from '../../theme/ThemeProvider';
 import { WoodenLeafCorner } from '../../components/WoodenNatureDecor';
 import { MaterialDecorCorner } from '../../components/MaterialDecor';
@@ -538,6 +540,7 @@ export const MessageBubble: React.FC<{
 export const ChatView: React.FC<{
   currentUser: AppUser;
   chats: ChatThread[];
+  rooms?: HangoutRoom[];
   activeChatId: string | null;
   usersMap: Record<string, AppUser>;
   friends: AppUser[];
@@ -545,6 +548,8 @@ export const ChatView: React.FC<{
   myReports?: AbuseReport[];
   onSelectChat: (chatId: string | null) => void;
   onStartFriendChat: (friendUid: string) => void;
+  onOpenRoom?: (roomId: string) => void;
+  onCreateRoom?: () => void;
   onStartDirectCall?: (chatId: string, friendUid: string, callType: CallKind) => void;
   onOpenThemeSettings?: () => void;
   onNotify?: (message: string) => void;
@@ -552,6 +557,7 @@ export const ChatView: React.FC<{
 }> = ({
   currentUser,
   chats,
+  rooms = [],
   activeChatId,
   usersMap,
   friends,
@@ -559,6 +565,8 @@ export const ChatView: React.FC<{
   myReports,
   onSelectChat,
   onStartFriendChat,
+  onOpenRoom,
+  onCreateRoom,
   onStartDirectCall,
   onOpenThemeSettings,
   onNotify,
@@ -585,7 +593,8 @@ export const ChatView: React.FC<{
   const [mobileSearchExpanded, setMobileSearchExpanded] = useState(false);
   const [searchingMessages, setSearchingMessages] = useState(false);
   const [messageResults, setMessageResults] = useState<MessageSearchResult[]>([]);
-  const [listFilter, setListFilter] = useState<'all' | 'chats' | 'friends'>('all');
+  const [directoryResults, setDirectoryResults] = useState<AppUser[]>([]);
+  const [listFilter, setListFilter] = useState<'all' | 'chats' | 'groups'>('all');
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -728,6 +737,7 @@ export const ChatView: React.FC<{
     const trimmed = searchQuery.trim();
     if (trimmed.length < 2) {
       setMessageResults([]);
+      setDirectoryResults([]);
       setSearchingMessages(false);
       return;
     }
@@ -736,6 +746,15 @@ export const ChatView: React.FC<{
     setSearchingMessages(true);
     const timer = setTimeout(() => {
       const ids = chatIdsKey ? chatIdsKey.split(',') : [];
+      void searchUsersByUsername(trimmed, currentUser.uid)
+        .then((users) => {
+          if (!cancelled) {
+            setDirectoryResults(users.filter((u) => !blockedUids?.has(u.uid)));
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setDirectoryResults([]);
+        });
       void fetchRecentMessagesForSearch({
         chatIds: ids,
         liveChatId: activeChatId,
@@ -764,11 +783,25 @@ export const ChatView: React.FC<{
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchQuery, chatIdsKey, activeChatId, messages, currentUser.uid, chats, usersMap]);
+  }, [searchQuery, chatIdsKey, activeChatId, messages, currentUser.uid, chats, usersMap, blockedUids]);
+
+  const allMatchedContacts = useMemo(() => {
+    const seen = new Set<string>();
+    const out = [...matchedContacts];
+    for (const item of matchedContacts) seen.add(item.user.uid);
+    for (const user of directoryResults) {
+      if (!user.uid || user.uid === currentUser.uid || seen.has(user.uid)) continue;
+      seen.add(user.uid);
+      const existing = chats.find((c) => c.members.includes(user.uid));
+      out.push({ user, existingChatId: existing?.id || null });
+    }
+    return out;
+  }, [matchedContacts, directoryResults, chats, currentUser.uid]);
 
   const clearSearch = useCallback(() => {
     setSearchQuery('');
     setMessageResults([]);
+    setDirectoryResults([]);
     setSearchOpen(false);
     setMobileSearchExpanded(false);
   }, []);
@@ -914,8 +947,17 @@ export const ChatView: React.FC<{
     : state.chatAppearance.defaultWallpaper;
 
   const trimmedQuery = searchQuery.trim();
+  const matchedGroups = useMemo(() => {
+    const q = trimmedQuery.toLowerCase();
+    if (!q) return [];
+    return rooms.filter((r) => (r.name || '').toLowerCase().includes(q));
+  }, [rooms, trimmedQuery]);
+
   const hasAnySearchResults =
-    matchedConversations.length > 0 || matchedContacts.length > 0 || messageResults.length > 0;
+    matchedConversations.length > 0 ||
+    matchedGroups.length > 0 ||
+    allMatchedContacts.length > 0 ||
+    messageResults.length > 0;
   const showSearchDropdown = searchOpen && trimmedQuery.length > 0;
 
   return (
@@ -1048,7 +1090,7 @@ export const ChatView: React.FC<{
                     No results for &ldquo;{trimmedQuery}&rdquo;
                   </p>
                   <p className="text-xs text-[var(--zapp-muted)]">
-                    Try searching a friend&apos;s name, username, or a word from your messages.
+                    Try searching a name, username, or a word from your messages.
                   </p>
                 </div>
               ) : (
@@ -1156,14 +1198,51 @@ export const ChatView: React.FC<{
                     </div>
                   )}
 
-                  {/* Contacts & Friends */}
-                  {matchedContacts.length > 0 && (
+                  {/* Groups */}
+                  {matchedGroups.length > 0 && (
                     <div className="p-2">
                       <p className="px-2.5 py-1 text-[11px] font-semibold text-[var(--zapp-muted)]">
-                        People · {matchedContacts.length}
+                        Groups · {matchedGroups.length}
                       </p>
                       <div className="space-y-0.5">
-                        {matchedContacts.map(({ user, existingChatId }) => (
+                        {matchedGroups.map((group) => (
+                          <button
+                            key={group.id}
+                            type="button"
+                            onClick={() => {
+                              onOpenRoom?.(group.id);
+                              clearSearch();
+                            }}
+                            className="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-3 text-left hover:bg-[var(--zapp-surface)] transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-8 h-8 rounded-full bg-[var(--zapp-accent-soft)] flex items-center justify-center shrink-0 text-sm">
+                                {group.icon || <UsersRound className="w-4 h-4 text-[var(--zapp-accent)]" />}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold truncate">{group.name}</p>
+                                <p className="text-[11px] text-[var(--zapp-muted)] truncate">
+                                  {group.members.length} {group.members.length === 1 ? 'member' : 'members'} · Group
+                                </p>
+                              </div>
+                            </div>
+                            <span className="text-[11px] font-semibold text-[var(--zapp-accent)] shrink-0">
+                              Open
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Users (direct chat lookup) */}
+                  {allMatchedContacts.length > 0 && (
+                    <div className="p-2">
+                      <p className="px-2.5 py-1 text-[11px] font-semibold text-[var(--zapp-muted)]">
+                        Users · {allMatchedContacts.length}
+                      </p>
+                      <div className="space-y-0.5">
+                        {allMatchedContacts.map(({ user, existingChatId }) => (
                           <button
                             key={user.uid}
                             type="button"
@@ -1365,7 +1444,7 @@ export const ChatView: React.FC<{
               items={[
                 { id: 'all', label: 'All' },
                 { id: 'chats', label: 'Chats', count: chats.length },
-                { id: 'friends', label: 'Friends', count: friends.length },
+                { id: 'groups', label: 'Groups', count: rooms.length },
               ]}
             />
           </div>
@@ -1381,15 +1460,20 @@ export const ChatView: React.FC<{
           />
 
           <div className="flex-1 zapp-scroll-pane p-2.5 space-y-1.5 pb-6 lg:pb-3">
-            {chats.length === 0 && friends.length === 0 ? (
+            {chats.length === 0 && rooms.length === 0 ? (
               <GlassSurface variant="subtle" radius="3xl" padding="md" className="m-2 text-center space-y-3">
                 <div className="zapp-icon-circle w-12 h-12 rounded-full flex items-center justify-center mx-auto">
                   <MessageCircle className="w-5 h-5 zapp-icon-accent" />
                 </div>
-                <p className="text-sm font-semibold">No chats yet</p>
+                <p className="text-sm font-semibold">No chats or groups yet</p>
                 <p className="text-xs text-[var(--zapp-muted)]">
-                  Add a friend from the Friends tab to start messaging.
+                  Search any username above to chat, or create a group to talk together.
                 </p>
+                {onCreateRoom && (
+                  <NeonPillButton variant="primary" size="sm" onClick={onCreateRoom}>
+                    Create Group
+                  </NeonPillButton>
+                )}
               </GlassSurface>
             ) : (
               <>
@@ -1445,30 +1529,34 @@ export const ChatView: React.FC<{
                     );
                   })}
 
-                {(listFilter === 'all' || listFilter === 'friends') &&
-                  friends
-                    .filter((f) => listFilter === 'friends' || !chats.some((c) => c.members.includes(f.uid)))
-                    .map((friend) => (
-                      <button
-                        key={friend.uid}
-                        type="button"
-                        onClick={() => onStartFriendChat(friend.uid)}
-                        className="w-full px-3 py-2.5 rounded-xl border border-transparent flex items-center gap-3 text-left hover:bg-[var(--zapp-card-hover)] transition-colors"
-                      >
-                        <AvatarHalo
-                          photoUrl={friend.photoUrl}
-                          name={friend.displayName}
-                          size="md"
-                          ring="muted"
-                        />
-                        <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-sm truncate">{friend.displayName}</p>
-                          <p className="text-xs text-[var(--zapp-accent)] truncate mt-0.5">
-                            Tap to start chatting
-                          </p>
+                {(listFilter === 'all' || listFilter === 'groups') &&
+                  rooms.map((group) => (
+                    <button
+                      key={group.id}
+                      type="button"
+                      onClick={() => onOpenRoom?.(group.id)}
+                      className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left transition-colors border ${
+                        isMaterialSkin
+                          ? 'wn-chat-list-row border-transparent'
+                          : 'border-transparent hover:bg-[var(--zapp-card-hover)]'
+                      }`}
+                    >
+                      <span className="w-11 h-11 rounded-full bg-[var(--zapp-accent-soft)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0 text-lg">
+                        {group.icon || <UsersRound className="w-5 h-5 text-[var(--zapp-accent)]" />}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-sm truncate">{group.name}</span>
+                          <span className="text-[11px] text-[var(--zapp-muted)] tabular-nums shrink-0">
+                            {formatRelativeTime(group.updatedAt || group.createdAt)}
+                          </span>
                         </div>
-                      </button>
-                    ))}
+                        <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5">
+                          {group.members.length} {group.members.length === 1 ? 'member' : 'members'} · Group
+                        </p>
+                      </div>
+                    </button>
+                  ))}
 
                 {listFilter === 'chats' && chats.length === 0 && (
                   <p className="text-xs text-[var(--zapp-muted)] text-center py-8">
@@ -1476,10 +1564,25 @@ export const ChatView: React.FC<{
                   </p>
                 )}
 
-                {listFilter === 'friends' && friends.length === 0 && (
-                  <p className="text-xs text-[var(--zapp-muted)] text-center py-8">
-                    No friends added yet.
-                  </p>
+                {listFilter === 'groups' && (
+                  <div className="px-2 pt-2 space-y-3 text-center">
+                    {rooms.length === 0 && (
+                      <p className="text-xs text-[var(--zapp-muted)] py-6">
+                        No groups yet. Create one to chat and call together.
+                      </p>
+                    )}
+                    {onCreateRoom && (
+                      <NeonPillButton
+                        variant="secondary"
+                        size="sm"
+                        fullWidth
+                        leadingIcon={<UsersRound className="w-4 h-4" />}
+                        onClick={onCreateRoom}
+                      >
+                        Create New Group
+                      </NeonPillButton>
+                    )}
+                  </div>
                 )}
               </>
             )}
@@ -1695,7 +1798,7 @@ export const ChatView: React.FC<{
                 </div>
                 <h2 className="text-lg font-bold">Select a conversation</h2>
                 <p className="text-sm text-[var(--zapp-muted)]">
-                  Choose a friend from the list or use Search above to jump straight to any message.
+                  Choose a person from the list or use Search above to start chatting right away.
                 </p>
               </GlassSurface>
             </div>

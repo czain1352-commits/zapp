@@ -8,7 +8,6 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
-  Users,
   UsersRound,
 } from 'lucide-react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
@@ -38,10 +37,6 @@ const RoomsView = lazy(loadRoomsView);
 const loadChatView = () =>
   import('./features/chat/ChatView').then((m) => ({ default: m.ChatView }));
 const ChatView = lazy(loadChatView);
-
-const loadFriendsView = () =>
-  import('./features/friends/FriendsView').then((m) => ({ default: m.FriendsView }));
-const FriendsView = lazy(loadFriendsView);
 
 const loadActiveDirectCallModal = () =>
   import('./features/hangout/ActiveDirectCallModal').then((m) => ({
@@ -77,13 +72,10 @@ const loadStatusCreatorModal = () =>
   }));
 const StatusCreatorModal = lazy(loadStatusCreatorModal);
 
-const prefetchMainNav = (target: 'chats' | 'rooms' | 'gaming' | 'store' | 'friends' | 'profile' | 'admin') => {
+const prefetchMainNav = (target: 'chats' | 'rooms' | 'gaming' | 'store' | 'profile' | 'admin') => {
   switch (target) {
     case 'chats':
       void loadChatView();
-      break;
-    case 'friends':
-      void loadFriendsView();
       break;
     case 'rooms':
       void loadRoomsView();
@@ -114,8 +106,6 @@ import {
   CallPrivacySettings,
   ChatThread,
   DirectCall,
-  FriendLink,
-  FriendRequest,
   GamingInvite,
   HangoutRoom,
   SharedWorldCallTarget,
@@ -143,11 +133,6 @@ import {
   subscribeMyDirectCalls,
   updateDirectCallStatus,
 } from './services/directCallService';
-import {
-  subscribeFriends,
-  subscribeIncomingRequests,
-  subscribeOutgoingRequests,
-} from './services/friendService';
 import { subscribeIncomingGamingInvites } from './services/gamingRoomService';
 import {
   dismissIncomingCallNotification,
@@ -208,6 +193,7 @@ import {
 import { capturePendingReferralFromUrl } from './services/referralService';
 import {
   fetchUsersMap,
+  listDirectoryUsers,
   setUserPresence,
   subscribeUserProfileWithMeta,
 } from './services/userService';
@@ -217,7 +203,7 @@ import { useZappTheme } from './theme/ThemeProvider';
 import { WoodenLeafCorner } from './components/WoodenNatureDecor';
 import { MaterialDecorCorner } from './components/MaterialDecor';
 
-type MainNav = 'chats' | 'rooms' | 'gaming' | 'store' | 'friends' | 'profile' | 'admin';
+type MainNav = 'chats' | 'rooms' | 'gaming' | 'store' | 'profile' | 'admin';
 
 export default function App() {
   const { isDark, isWoodenNature, isMaterialSkin, visualSkin, activeMaterial, toggleDarkLight } = useZappTheme();
@@ -235,7 +221,6 @@ export default function App() {
     rooms: false,
     gaming: false,
     store: false,
-    friends: false,
     profile: false,
     admin: false,
   });
@@ -256,9 +241,7 @@ export default function App() {
     setVisitedNavs((prev) => (prev[nav] ? prev : { ...prev, [nav]: true }));
   }, [nav]);
 
-  const [friendLinks, setFriendLinks] = useState<FriendLink[]>([]);
-  const [incomingRequests, setIncomingRequests] = useState<FriendRequest[]>([]);
-  const [outgoingRequests, setOutgoingRequests] = useState<FriendRequest[]>([]);
+  const [directoryUsers, setDirectoryUsers] = useState<AppUser[]>([]);
   const [incomingGamingInvites, setIncomingGamingInvites] = useState<GamingInvite[]>([]);
   const [chats, setChats] = useState<ChatThread[]>([]);
   const [rooms, setRooms] = useState<HangoutRoom[]>([]);
@@ -283,7 +266,6 @@ export default function App() {
     const warmAll = () => {
       void loadChatView();
       void loadRoomsView();
-      void loadFriendsView();
       void loadProfileView();
       void loadGamingWorldView();
       void loadZappStoreRewardsHub();
@@ -709,11 +691,20 @@ export default function App() {
     notifInitializedRef.current = false;
     seenNotifIdsRef.current.clear();
 
-    const unsubFriends = subscribeFriends(uid, setFriendLinks);
-    const unsubIn = subscribeIncomingRequests(uid, setIncomingRequests);
-    const unsubOut = subscribeOutgoingRequests(uid, setOutgoingRequests);
     const unsubChats = subscribeUserChats(uid, setChats);
     const unsubRooms = subscribeUserRooms(uid, setRooms);
+    let directoryCancelled = false;
+    void listDirectoryUsers(uid, 20).then((users) => {
+      if (directoryCancelled) return;
+      setDirectoryUsers(users);
+      if (users.length > 0) {
+        setUsersMap((prev) => {
+          const next = { ...prev };
+          for (const u of users) next[u.uid] = u;
+          return next;
+        });
+      }
+    });
     const unsubDirectCalls = subscribeMyDirectCalls(uid, setDirectCalls);
     const unsubCallPrivacy = subscribeCallPrivacySettings(uid, setCallPrivacy);
     const unsubBlocked = subscribeBlockedUsers(uid, setBlockedUsers);
@@ -742,9 +733,7 @@ export default function App() {
     window.addEventListener('online', onOnlineSync);
 
     return () => {
-      unsubFriends();
-      unsubIn();
-      unsubOut();
+      directoryCancelled = true;
       unsubChats();
       unsubRooms();
       unsubDirectCalls();
@@ -857,7 +846,7 @@ export default function App() {
         if (targetId) setActiveRoomId(targetId);
         setNav('rooms');
       } else if (targetType === 'friends') {
-        setNav('friends');
+        setNav('chats');
       } else if (targetType === 'gaming') {
         setNav('gaming');
       } else if (targetType === 'status') {
@@ -883,13 +872,10 @@ export default function App() {
     [currentUser, handleNavigateNotificationTarget],
   );
 
-  // Resolve profiles for all UIDs referenced in friends, requests, chats, rooms, calls, gaming invites, notifications, and safety lists
+  // Resolve profiles for all UIDs referenced in chats, rooms, calls, gaming invites, notifications, and safety lists
   const referencedUidsKey = useMemo(() => {
     const set = new Set<string>();
     if (currentUser) set.add(currentUser.uid);
-    friendLinks.forEach((f) => set.add(f.friendUid));
-    incomingRequests.forEach((r) => set.add(r.fromUid));
-    outgoingRequests.forEach((r) => set.add(r.toUid));
     incomingGamingInvites.forEach((inv) => set.add(inv.fromUid));
     notifications.forEach((n) => set.add(n.senderUid));
     chats.forEach((c) => c.members.forEach((m) => set.add(m)));
@@ -900,9 +886,6 @@ export default function App() {
     return Array.from(set).sort().join(',');
   }, [
     currentUser,
-    friendLinks,
-    incomingRequests,
-    outgoingRequests,
     incomingGamingInvites,
     notifications,
     chats,
@@ -939,10 +922,16 @@ export default function App() {
     [blockedUsers],
   );
 
-  const friendUidSet = useMemo(
-    () => new Set(friendLinks.map((f) => f.friendUid)),
-    [friendLinks],
-  );
+  const openUserUidSet = useMemo(() => {
+    const set = new Set<string>();
+    directoryUsers.forEach((u) => {
+      if (u.uid && u.uid !== currentUserUid && !blockedUidSet.has(u.uid)) set.add(u.uid);
+    });
+    Object.keys(usersMap).forEach((uid) => {
+      if (uid && uid !== currentUserUid && !blockedUidSet.has(uid)) set.add(uid);
+    });
+    return set;
+  }, [directoryUsers, usersMap, currentUserUid, blockedUidSet]);
 
   useEffect(() => {
     callManagerRef.current?.updateBlockedUids(blockedUidSet);
@@ -1218,12 +1207,16 @@ export default function App() {
       const isNewIncoming = !seenIncomingCallIdsRef.current.has(ringingForMe.id);
       if (isNewIncoming) {
         seenIncomingCallIdsRef.current.add(ringingForMe.id);
+        const effectivePrivacy: CallPrivacySettings =
+          callPrivacy.callPrivacy === 'friends'
+            ? { ...callPrivacy, callPrivacy: 'everyone' }
+            : callPrivacy;
         const evalResult = evaluateIncomingCallPolicy({
           callerUid: ringingForMe.callerUid,
           calleeUid: currentUser.uid,
-          privacy: callPrivacy,
+          privacy: effectivePrivacy,
           blockedUids: blockedUidSet,
-          friendUids: friendUidSet,
+          friendUids: openUserUidSet,
           recentAttemptTimestamps: callAttemptsRef.current.get(ringingForMe.callerUid),
           nowMs: now,
         });
@@ -1251,10 +1244,10 @@ export default function App() {
           });
         }
       } else if (!isTrulyOnDirectCall && incomingCallId !== ringingForMe.id) {
+        void loadActiveDirectCallModal();
         setIncomingCallId(ringingForMe.id);
-        const callerName = usersMap[ringingForMe.callerUid]?.displayName || 'Friend';
-        const isSilenced =
-          !friendUidSet.has(ringingForMe.callerUid) && callPrivacy.silenceUnknownCallers;
+        const callerName = usersMap[ringingForMe.callerUid]?.displayName || 'Caller';
+        const isSilenced = false;
         const notifPrefs = loadNotificationPrefs();
         if (!isSilenced && isCategoryEnabledForKind(notifPrefs, 'call')) {
           if (notifPrefs.soundEnabled) {
@@ -1287,7 +1280,7 @@ export default function App() {
     usersMap,
     callPrivacy,
     blockedUidSet,
-    friendUidSet,
+    openUserUidSet,
   ]);
 
   // Active direct call lifecycle & status sync (observes raw doc so terminal transitions always trigger cleanup)
@@ -1686,23 +1679,31 @@ export default function App() {
     async (call: DirectCall) => {
       if (!currentUser || isStartingDirectCallRef.current) return;
       isStartingDirectCallRef.current = true;
+      ringtoneService.stopAll();
       ringtoneService.playConnectedChime();
       void dismissIncomingCallNotification(call.id);
       setIncomingCallId(null);
+
+      // Immediately open the active call UI at 0ms so attending feels instantaneous
+      setDirectConnState('connecting');
+      setActiveDirectCallDoc({ ...call, status: 'accepted' });
+      setActiveDirectCallId(call.id);
+
       try {
-        if (activeCallRoomId) {
-          await handleLeaveCall();
-        }
-        const accepted = await updateDirectCallStatus(call.id, { status: 'accepted' });
+        // Run Firestore accept write and WebRTC + media setup in parallel;
+        // only sequence leave() if switching out of an active group room call to avoid hardware contention
+        const acceptPromise = updateDirectCallStatus(call.id, { status: 'accepted' });
+        const startPromise = activeCallRoomId
+          ? handleLeaveCall().then(() => startDirectController(call, false))
+          : startDirectController(call, false);
+        const [accepted] = await Promise.all([acceptPromise, startPromise]);
         if (!accepted) {
+          setActiveDirectCallId(null);
+          setActiveDirectCallDoc(null);
+          await teardownDirectController();
           showToast('Call is no longer active.');
           return;
         }
-        // Clear any stale 'closed'/'failed' state from a previous call BEFORE mounting the accepted call doc
-        setDirectConnState('connecting');
-        setActiveDirectCallDoc({ ...call, status: 'accepted' });
-        setActiveDirectCallId(call.id);
-        await startDirectController(call, false);
       } catch {
         setActiveDirectCallId(null);
         setActiveDirectCallDoc(null);
@@ -2016,13 +2017,33 @@ export default function App() {
     setNav('chats');
   };
 
-  const friendsList = useMemo(
-    () =>
-      friendLinks
-        .map((f) => usersMap[f.friendUid])
-        .filter((u): u is AppUser => Boolean(u)),
-    [friendLinks, usersMap],
-  );
+  const friendsList = useMemo(() => {
+    const byUid = new Map<string, AppUser>();
+    for (const u of directoryUsers) {
+      if (u.uid && u.uid !== currentUserUid && !blockedUidSet.has(u.uid)) {
+        byUid.set(u.uid, u);
+      }
+    }
+    for (const chat of chats) {
+      for (const m of chat.members) {
+        const u = usersMap[m];
+        if (u && u.uid !== currentUserUid && !blockedUidSet.has(u.uid)) {
+          byUid.set(u.uid, u);
+        }
+      }
+    }
+    for (const room of rooms) {
+      for (const m of room.members) {
+        const u = usersMap[m];
+        if (u && u.uid !== currentUserUid && !blockedUidSet.has(u.uid)) {
+          byUid.set(u.uid, u);
+        }
+      }
+    }
+    return Array.from(byUid.values()).sort((a, b) =>
+      (a.displayName || a.username || '').localeCompare(b.displayName || b.username || ''),
+    );
+  }, [directoryUsers, chats, rooms, usersMap, currentUserUid, blockedUidSet]);
 
   const buildSharedWorldController = useCallback(
     (opts: {
@@ -2456,20 +2477,6 @@ export default function App() {
               onClick={() => setNav('chats')}
               className="relative z-20 flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] rounded-xl"
             >
-              <img
-                src="./icons/zapp-logo.png"
-                alt="Zapp"
-                className={`w-8 h-8 rounded-xl object-cover shrink-0 border ${
-                  isMaterialSkin
-                    ? 'shadow-[0_2px_6px_rgba(0,0,0,0.4)]'
-                    : 'border-[var(--zapp-border)]'
-                }`}
-                style={
-                  activeMaterial
-                    ? { borderColor: activeMaterial.preview.highlightColor }
-                    : undefined
-                }
-              />
               <span
                 className={`text-lg font-extrabold tracking-tight font-display ${
                   isMaterialSkin ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]' : ''
@@ -2503,7 +2510,6 @@ export default function App() {
               {(
                 [
                   { id: 'chats', label: 'Chats', icon: MessageSquare, count: 0 },
-                  { id: 'friends', label: 'Friends', icon: Users, count: incomingRequests.length },
                   { id: 'rooms', label: 'Rooms', icon: UsersRound, count: 0 },
                 ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[]
               ).map((item) => {
@@ -2673,20 +2679,6 @@ export default function App() {
                 onClick={() => setNav('chats')}
                 className="lg:hidden flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] rounded-xl"
               >
-                <img
-                  src="./icons/zapp-logo.png"
-                  alt="Zapp"
-                  className={`w-8 h-8 rounded-xl object-cover shrink-0 border ${
-                    isMaterialSkin
-                      ? 'shadow-[0_2px_6px_rgba(0,0,0,0.4)]'
-                      : 'border-[var(--zapp-border)]'
-                  }`}
-                  style={
-                    activeMaterial
-                      ? { borderColor: activeMaterial.preview.highlightColor }
-                      : undefined
-                  }
-                />
                 <span
                   className={`text-lg font-extrabold tracking-tight font-display ${
                     isMaterialSkin ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]' : ''
@@ -2701,7 +2693,6 @@ export default function App() {
               <h1 className="hidden lg:block text-base font-bold tracking-tight truncate font-display">
                 {nav === 'chats' && 'Chats'}
                 {nav === 'rooms' && 'Rooms'}
-                {nav === 'friends' && 'Friends'}
                 {nav === 'gaming' && 'Gaming World'}
                 {nav === 'store' && 'Store & Rewards'}
                 {nav === 'profile' && 'Settings'}
@@ -2790,6 +2781,7 @@ export default function App() {
                   <ChatView
                     currentUser={currentUser}
                     chats={chats}
+                    rooms={rooms}
                     activeChatId={activeChatId}
                     usersMap={usersMap}
                     friends={friendsList}
@@ -2797,6 +2789,15 @@ export default function App() {
                     myReports={myReports}
                     onSelectChat={setActiveChatId}
                     onStartFriendChat={(uid) => void handleOpenFriendChat(uid)}
+                    onOpenRoom={(roomId) => {
+                      setActiveRoomId(roomId);
+                      setNav('rooms');
+                    }}
+                    onCreateRoom={() => {
+                      setActiveRoomId(null);
+                      setNav('rooms');
+                      setCreateRoomRequestKey((k) => k + 1);
+                    }}
                     onStartDirectCall={(chatId, uid, callType) =>
                       void handleStartDirectCall(chatId, uid, callType)
                     }
@@ -2844,21 +2845,11 @@ export default function App() {
                     currentUser={currentUser}
                     adminStatus={adminStatus}
                     vrConfig={vrConfig}
+                    onOpenRoom={(roomId) => {
+                      setActiveRoomId(roomId);
+                      setNav('rooms');
+                    }}
                     onNotify={showToast}
-                  />
-                </div>
-              )}
-
-              {visitedNavs.friends && (
-                <div className={nav === 'friends' ? 'contents' : 'hidden'} aria-hidden={nav !== 'friends'}>
-                  <FriendsView
-                    currentUser={currentUser}
-                    friends={friendsList}
-                    incomingRequests={incomingRequests}
-                    outgoingRequests={outgoingRequests}
-                    usersMap={usersMap}
-                    blockedUids={blockedUidSet}
-                    onOpenChat={(uid) => void handleOpenFriendChat(uid)}
                   />
                 </div>
               )}
@@ -2871,7 +2862,7 @@ export default function App() {
                     onToggleTheme={toggleDarkLight}
                     initialSection={settingsInitialSection}
                     initialSectionKey={settingsSectionKey}
-                    friendsCount={friendsList.length}
+                    chatsCount={chats.length}
                     groupsCount={rooms.length}
                     onNotificationPermissionChanged={setNotifPermission}
                     callSecurity={{
@@ -2914,7 +2905,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Mobile Bottom Navigation Bar (Chats · Friends · Center Cyan + FAB · Rooms · More) */}
+      {/* Mobile Bottom Navigation Bar (Chats · Rooms · Center + FAB · Games · More) */}
       <nav
         aria-label="Mobile navigation"
         className="zapp-nav lg:hidden shrink-0 relative z-40 w-full border-t border-[var(--zapp-border)] bg-[var(--zapp-nav)] overflow-visible"
@@ -2935,12 +2926,7 @@ export default function App() {
           {(
             [
               { id: 'chats', label: 'Chats', icon: MessageSquare, count: 0 },
-              {
-                id: 'friends',
-                label: 'Friends',
-                icon: Users,
-                count: incomingRequests.length,
-              },
+              { id: 'rooms', label: 'Rooms', icon: UsersRound, count: 0 },
             ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[]
           ).map((tab) => {
             const Icon = tab.icon;
@@ -3018,20 +3004,20 @@ export default function App() {
             </button>
           </div>
 
-          {/* Rooms / Discover Tab */}
+          {/* Games Tab */}
           {(() => {
-            const active = nav === 'rooms' && !showMoreSheet && !showQuickActions;
+            const active = nav === 'gaming' && !showMoreSheet && !showQuickActions;
             return (
               <button
                 type="button"
                 data-wn-active={active ? 'true' : 'false'}
-                onPointerEnter={() => prefetchMainNav('rooms')}
-                onTouchStart={() => prefetchMainNav('rooms')}
-                onFocus={() => prefetchMainNav('rooms')}
+                onPointerEnter={() => prefetchMainNav('gaming')}
+                onTouchStart={() => prefetchMainNav('gaming')}
+                onFocus={() => prefetchMainNav('gaming')}
                 onClick={() => {
                   setShowMoreSheet(false);
                   setShowQuickActions(false);
-                  setNav('rooms');
+                  setNav('gaming');
                 }}
                 className={`relative flex flex-col items-center justify-center h-full min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--zapp-primary)] ${
                   active
@@ -3050,9 +3036,26 @@ export default function App() {
                   />
                 )}
                 <span className="relative">
-                  <UsersRound className="w-5 h-5" />
+                  <Gamepad2 className="w-5 h-5" />
+                  {incomingGamingInvites.length > 0 && (
+                    <span
+                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
+                        isMaterialSkin ? 'wn-unread-badge' : ''
+                      }`}
+                      style={
+                        isMaterialSkin
+                          ? undefined
+                          : {
+                              backgroundColor: 'var(--zapp-badge)',
+                              color: 'var(--zapp-badge-text)',
+                            }
+                      }
+                    >
+                      {incomingGamingInvites.length}
+                    </span>
+                  )}
                 </span>
-                <span className="text-[11px] font-semibold mt-1 whitespace-nowrap">Rooms</span>
+                <span className="text-[11px] font-semibold mt-1 whitespace-nowrap">Games</span>
               </button>
             );
           })()}
@@ -3061,7 +3064,6 @@ export default function App() {
           {(() => {
             const moreActive =
               showMoreSheet ||
-              nav === 'gaming' ||
               nav === 'store' ||
               nav === 'admin' ||
               nav === 'profile';
@@ -3093,23 +3095,6 @@ export default function App() {
                 )}
                 <span className="relative">
                   <LayoutGrid className="w-5 h-5" />
-                  {incomingGamingInvites.length > 0 && (
-                    <span
-                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
-                        isMaterialSkin ? 'wn-unread-badge' : ''
-                      }`}
-                      style={
-                        isMaterialSkin
-                          ? undefined
-                          : {
-                              backgroundColor: 'var(--zapp-badge)',
-                              color: 'var(--zapp-badge-text)',
-                            }
-                      }
-                    >
-                      {incomingGamingInvites.length}
-                    </span>
-                  )}
                 </span>
                 <span className="text-[11px] font-semibold mt-1 whitespace-nowrap">More</span>
               </button>

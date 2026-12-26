@@ -31,6 +31,7 @@ export const ProfileView: React.FC<{
   initialSection?: StudioSection;
   initialSectionKey?: number;
   friendsCount?: number;
+  chatsCount?: number;
   groupsCount?: number;
   statusCount?: number;
   onNotificationPermissionChanged?: (perm: string) => void;
@@ -50,6 +51,7 @@ export const ProfileView: React.FC<{
   initialSection,
   initialSectionKey,
   friendsCount,
+  chatsCount,
   groupsCount,
   statusCount,
   onNotificationPermissionChanged,
@@ -356,7 +358,7 @@ export const ProfileView: React.FC<{
           {/* Real 3-column stats */}
           <div className="w-full max-w-sm grid grid-cols-3 gap-2 pt-1">
             {[
-              { label: 'Friends', value: resolvedFriendsCount },
+              { label: 'Chats', value: typeof chatsCount === 'number' ? chatsCount : resolvedFriendsCount },
               { label: 'Groups', value: resolvedGroupsCount },
               { label: 'Status', value: liveStatusCount },
             ].map((stat) => (

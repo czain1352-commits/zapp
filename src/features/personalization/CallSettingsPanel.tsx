@@ -255,15 +255,16 @@ export const CallSettingsPanel: React.FC<{
               </p>
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {(
                 [
-                  { id: 'friends', label: 'Friends Only', desc: 'Only accepted friends can call' },
-                  { id: 'everyone', label: 'Everyone', desc: 'Anyone except blocked users' },
+                  { id: 'everyone', label: 'Everyone', desc: 'Anyone except blocked users can call' },
                   { id: 'nobody', label: 'Nobody', desc: 'Pause all incoming calls' },
                 ] as { id: CallPrivacyMode; label: string; desc: string }[]
               ).map((opt) => {
-                const active = callSecurity.privacy.callPrivacy === opt.id;
+                const active =
+                  callSecurity.privacy.callPrivacy === opt.id ||
+                  (opt.id === 'everyone' && callSecurity.privacy.callPrivacy === 'friends');
                 return (
                   <button
                     key={opt.id}
@@ -295,7 +296,7 @@ export const CallSettingsPanel: React.FC<{
                 <div className="min-w-0">
                   <p className="text-sm font-semibold">Silence Unknown Callers</p>
                   <p className="text-xs text-[var(--zapp-muted)]">
-                    Mute incoming rings from people who are not your friends
+                    Mute incoming rings from unfamiliar callers
                   </p>
                 </div>
               </div>
