@@ -1,10 +1,26 @@
-export type ThemeMode = 'dark' | 'light' | 'system' | 'custom';
+export type AppearanceMode = 'light' | 'dark' | 'system';
 
-export type AnimationIntensity = 'off' | 'subtle' | 'normal' | 'ultra';
+export type MaterialSkinId =
+  | 'wooden-nature'
+  | 'ocean-material'
+  | 'cloud-material'
+  | 'fire-material'
+  | 'ice-material'
+  | 'crystal-material'
+  | 'galaxy-material'
+  | 'royal-gold'
+  | 'enchanted-forest'
+  | 'marble-material'
+  | 'electric-material';
 
-export type GlowSpeed = 'slow' | 'normal' | 'fast';
+export type ZappVisualSkin = 'original' | MaterialSkinId;
 
-export type ChatPatternType = 'none' | 'dots' | 'grid' | 'diagonal' | 'waves' | 'stars';
+export type MaterialThemeCategory = 'all' | 'natural' | 'elemental' | 'luxury' | 'cosmic';
+
+/** Legacy alias kept for backup archive compatibility. */
+export type ThemeMode = AppearanceMode | 'custom';
+
+export type ChatPatternType = 'none' | 'dots' | 'grid';
 
 export interface ZappThemePalette {
   primary: string;
@@ -13,6 +29,8 @@ export interface ZappThemePalette {
   background: string;
   surface: string;
   card: string;
+  cardHover: string;
+  banner: string;
   button: string;
   buttonText: string;
   icon: string;
@@ -20,13 +38,25 @@ export interface ZappThemePalette {
   border: string;
   chatBubble: string;
   input: string;
-  glow: string;
   text: string;
   mutedText: string;
   receivedBubble: string;
   receivedText: string;
+  chatBackground: string;
+  statsColor: string;
+  badgeColor: string;
 }
 
+export interface SimpleThemeDefinition {
+  id: string;
+  name: string;
+  description: string;
+  swatch: string;
+  light: ZappThemePalette;
+  dark: ZappThemePalette;
+}
+
+/** Compatibility shape for code that references flat preset entries. */
 export interface ZappThemePreset {
   id: string;
   name: string;
@@ -35,63 +65,15 @@ export interface ZappThemePreset {
   palette: ZappThemePalette;
 }
 
-export interface CustomTheme {
-  id: string;
-  name: string;
-  isDark: boolean;
-  palette: ZappThemePalette;
-  createdAt: number;
-  updatedAt: number;
-}
-
-export type BackgroundCategory =
-  | 'Premium Abstract'
-  | 'Galaxy and Space'
-  | 'Aurora and Northern Lights'
-  | 'Liquid Gradients'
-  | 'Colorful Waves'
-  | 'Glassmorphism'
-  | 'Dark Luxury'
-  | 'Geometric Patterns'
-  | 'Nature Inspired'
-  | 'Animated Backgrounds'
-  | 'Minimal Premium'
-  | 'Custom Wallpapers';
-
-export interface BackgroundPreset {
-  id: string;
-  name: string;
-  category: BackgroundCategory;
-  cssBackground: string;
-  patternCss?: string;
-  isAnimated?: boolean;
-  isDark: boolean;
-}
-
 export interface BackgroundConfig {
   presetId: string | null;
   customImageDataUrl: string | null;
-  brightness: number; // 40..150
-  blur: number; // 0..24
-  opacity: number; // 10..100
+  brightness: number;
+  blur: number;
+  opacity: number;
   gradientEnabled: boolean;
   gradientColorA: string;
   gradientColorB: string;
-}
-
-export interface GlowConfig {
-  enabled: boolean;
-  color: string;
-  intensity: number; // 0..100
-  size: number; // 4..36
-  speed: GlowSpeed;
-  neonButtons: boolean;
-  gradientButtons: boolean;
-  glowingBorders: boolean;
-  animatedOutlines: boolean;
-  ambientLighting: boolean;
-  iconLighting: boolean;
-  illuminatedNav: boolean;
 }
 
 export interface ChatThemePreset {
@@ -165,13 +147,7 @@ export interface ChatAppearanceConfig {
 export interface ZappPersonalizationState {
   themeMode: ThemeMode;
   activePresetId: string;
-  activeCustomThemeId: string | null;
-  favoriteThemeIds: string[];
-  customThemes: CustomTheme[];
-  draftCustomPalette: ZappThemePalette;
+  customThemes: Array<{ id: string; name: string }>;
   appBackground: BackgroundConfig;
-  favoriteBackgroundIds: string[];
-  glow: GlowConfig;
-  animationIntensity: AnimationIntensity;
   chatAppearance: ChatAppearanceConfig;
 }

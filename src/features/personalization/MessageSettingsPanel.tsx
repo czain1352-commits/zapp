@@ -14,6 +14,11 @@ import {
   Volume2,
 } from 'lucide-react';
 import {
+  GlassSurface,
+  NeonPillButton,
+  NeonToggleSwitch,
+} from '../../components/ui';
+import {
   ChatFontScale,
   CommSettings,
   getMessageToneDisplayName,
@@ -24,29 +29,6 @@ import {
   subscribeCommSettings,
 } from '../../services/commSettingsService';
 import { ringtoneService } from '../../services/ringtoneService';
-
-const ToggleSwitch: React.FC<{
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  ariaLabel: string;
-}> = ({ checked, onChange, ariaLabel }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={checked}
-    aria-label={ariaLabel}
-    onClick={() => onChange(!checked)}
-    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] ${
-      checked ? 'bg-[var(--zapp-primary)]' : 'bg-[var(--zapp-border)]'
-    }`}
-  >
-    <span
-      className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-        checked ? 'translate-x-6' : 'translate-x-1'
-      }`}
-    />
-  </button>
-);
 
 export const MessageSettingsPanel: React.FC<{
   onOpenRingtones: () => void;
@@ -70,7 +52,7 @@ export const MessageSettingsPanel: React.FC<{
   return (
     <div className="space-y-4 zapp-enter">
       {/* MESSAGE TONES QUICK STUDIO */}
-      <div className="zapp-card zapp-card-featured rounded-3xl p-5 space-y-4">
+      <GlassSurface variant="elevated" featured radius="3xl" padding="md" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold">Message Alert Tones</h2>
@@ -80,20 +62,22 @@ export const MessageSettingsPanel: React.FC<{
               {settings.messageVolume}%
             </p>
           </div>
-          <button
+          <NeonPillButton
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={onOpenRingtones}
-            className="zapp-btn-secondary min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+            trailingIcon={<ChevronRight className="w-4 h-4" />}
+            className="whitespace-nowrap"
           >
             All Sounds
-            <ChevronRight className="w-4 h-4" />
-          </button>
+          </NeonPillButton>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-[var(--zapp-muted)] inline-flex items-center gap-1.5">
-              <MessageSquare className="w-3.5 h-3.5" />
+              <MessageSquare className="w-3.5 h-3.5" style={{ color: 'var(--zapp-accent)' }} />
               Direct Message Tone
             </label>
             <div className="flex items-center gap-2">
@@ -104,7 +88,7 @@ export const MessageSettingsPanel: React.FC<{
                   update({ directMessageToneId: id });
                   ringtoneService.previewMessageTone(id);
                 }}
-                className="zapp-input flex-1 h-11 px-3 rounded-xl text-xs font-semibold"
+                className="zapp-input flex-1 h-11 px-4 rounded-full text-xs font-semibold"
               >
                 {MESSAGE_TONE_CATALOG.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -112,20 +96,22 @@ export const MessageSettingsPanel: React.FC<{
                   </option>
                 ))}
               </select>
-              <button
+              <NeonPillButton
                 type="button"
+                variant="icon"
+                size="md"
                 aria-label="Preview direct message tone"
                 onClick={() => ringtoneService.previewMessageTone(settings.directMessageToneId)}
-                className="zapp-btn-secondary w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+                className="w-11 h-11 p-0 shrink-0"
               >
                 <Play className="w-4 h-4 fill-current ml-0.5" />
-              </button>
+              </NeonPillButton>
             </div>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-[var(--zapp-muted)] inline-flex items-center gap-1.5">
-              <UsersRound className="w-3.5 h-3.5" />
+              <UsersRound className="w-3.5 h-3.5" style={{ color: 'var(--zapp-accent)' }} />
               Group Room Tone
             </label>
             <div className="flex items-center gap-2">
@@ -136,7 +122,7 @@ export const MessageSettingsPanel: React.FC<{
                   update({ groupMessageToneId: id });
                   ringtoneService.previewMessageTone(id);
                 }}
-                className="zapp-input flex-1 h-11 px-3 rounded-xl text-xs font-semibold"
+                className="zapp-input flex-1 h-11 px-4 rounded-full text-xs font-semibold"
               >
                 {MESSAGE_TONE_CATALOG.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -144,21 +130,23 @@ export const MessageSettingsPanel: React.FC<{
                   </option>
                 ))}
               </select>
-              <button
+              <NeonPillButton
                 type="button"
+                variant="icon"
+                size="md"
                 aria-label="Preview group room tone"
                 onClick={() => ringtoneService.previewMessageTone(settings.groupMessageToneId)}
-                className="zapp-btn-secondary w-11 h-11 rounded-xl flex items-center justify-center shrink-0"
+                className="w-11 h-11 p-0 shrink-0"
               >
                 <Play className="w-4 h-4 fill-current ml-0.5" />
-              </button>
+              </NeonPillButton>
             </div>
           </div>
         </div>
-      </div>
+      </GlassSurface>
 
       {/* MESSAGING BEHAVIOR & PRIVACY */}
-      <div className="zapp-card rounded-3xl divide-y divide-[var(--zapp-border)]">
+      <GlassSurface variant="elevated" radius="3xl" padding="none" className="divide-y divide-[var(--zapp-border)] overflow-hidden">
         <div className="p-5">
           <h3 className="text-base font-bold">Messaging &amp; Chat Privacy</h3>
           <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
@@ -178,7 +166,7 @@ export const MessageSettingsPanel: React.FC<{
               </p>
             </div>
           </div>
-          <ToggleSwitch
+          <NeonToggleSwitch
             checked={settings.readReceiptsEnabled}
             onChange={(v) => update({ readReceiptsEnabled: v })}
             ariaLabel="Toggle read receipts"
@@ -197,7 +185,7 @@ export const MessageSettingsPanel: React.FC<{
               </p>
             </div>
           </div>
-          <ToggleSwitch
+          <NeonToggleSwitch
             checked={settings.typingIndicatorsEnabled}
             onChange={(v) => update({ typingIndicatorsEnabled: v })}
             ariaLabel="Toggle typing indicators"
@@ -216,7 +204,7 @@ export const MessageSettingsPanel: React.FC<{
               </p>
             </div>
           </div>
-          <ToggleSwitch
+          <NeonToggleSwitch
             checked={settings.enterToSend}
             onChange={(v) => update({ enterToSend: v })}
             ariaLabel="Toggle enter key sends message"
@@ -235,7 +223,7 @@ export const MessageSettingsPanel: React.FC<{
               </p>
             </div>
           </div>
-          <ToggleSwitch
+          <NeonToggleSwitch
             checked={settings.inChatSendSound}
             onChange={(v) => {
               update({ inChatSendSound: v });
@@ -257,7 +245,7 @@ export const MessageSettingsPanel: React.FC<{
               </p>
             </div>
           </div>
-          <ToggleSwitch
+          <NeonToggleSwitch
             checked={settings.showMessagePreviewInAlerts}
             onChange={(v) => update({ showMessagePreviewInAlerts: v })}
             ariaLabel="Toggle message preview in alerts"
@@ -276,20 +264,20 @@ export const MessageSettingsPanel: React.FC<{
               </p>
             </div>
           </div>
-          <ToggleSwitch
+          <NeonToggleSwitch
             checked={settings.autoCompressPhotos}
             onChange={(v) => update({ autoCompressPhotos: v })}
             ariaLabel="Toggle smart photo compression"
           />
         </div>
-      </div>
+      </GlassSurface>
 
       {/* READING TEXT SIZE WITH LIVE PREVIEW */}
-      <div className="zapp-card rounded-3xl p-5 space-y-4">
+      <GlassSurface variant="elevated" radius="3xl" padding="md" className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
-              <Type className="w-5 h-5 zapp-icon-accent" />
+            <div className="w-10 h-10 rounded-full bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+              <Type className="w-5 h-5" style={{ color: 'var(--zapp-accent)' }} />
             </div>
             <div>
               <h3 className="text-sm font-bold">Message Text Size</h3>
@@ -307,25 +295,25 @@ export const MessageSettingsPanel: React.FC<{
                 { id: 'comfortable', label: 'Large' },
               ] as { id: ChatFontScale; label: string }[]
             ).map((opt) => (
-              <button
+              <NeonPillButton
                 key={opt.id}
                 type="button"
+                variant={settings.chatFontScale === opt.id ? 'primary' : 'secondary'}
+                size="sm"
                 onClick={() => update({ chatFontScale: opt.id })}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap ${
-                  settings.chatFontScale === opt.id ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                }`}
+                className="whitespace-nowrap"
               >
                 {opt.label}
-              </button>
+              </NeonPillButton>
             ))}
           </div>
         </div>
 
         {/* Live Mini Preview */}
-        <div className="rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] p-4 space-y-2.5">
+        <div className="rounded-xl bg-[var(--zapp-chat-default-bg)] border border-[var(--zapp-border)] p-4 space-y-2.5">
           <div className="flex justify-start">
             <div
-              className="px-3.5 py-2 rounded-2xl rounded-bl-sm bg-[var(--zapp-card)] border border-[var(--zapp-border)] max-w-[80%]"
+              className="px-3.5 py-2 rounded-xl rounded-bl-sm bg-[var(--zapp-received-bubble)] text-[var(--zapp-received-text)] border border-[var(--zapp-border)] max-w-[80%]"
               style={{ fontSize: previewFontSize }}
             >
               Hey! Are we still on for our call tonight?
@@ -333,10 +321,11 @@ export const MessageSettingsPanel: React.FC<{
           </div>
           <div className="flex justify-end">
             <div
-              className="px-3.5 py-2 rounded-2xl rounded-br-sm text-white max-w-[80%]"
+              className="px-3.5 py-2 rounded-xl rounded-br-sm max-w-[80%]"
               style={{
                 fontSize: previewFontSize,
-                background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+                backgroundColor: 'var(--zapp-bubble)',
+                color: 'var(--zapp-button-text)',
               }}
             >
               Yes! Just picked a fresh ringtone in Zapp.
@@ -345,16 +334,17 @@ export const MessageSettingsPanel: React.FC<{
         </div>
 
         <div className="flex justify-end">
-          <button
+          <NeonPillButton
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={onOpenChatAppearance}
-            className="zapp-btn-secondary min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+            leadingIcon={<Layers className="w-3.5 h-3.5" />}
           >
-            <Layers className="w-3.5 h-3.5" />
-            Customize Bubbles &amp; Wallpapers
-          </button>
+            Open Themes
+          </NeonPillButton>
         </div>
-      </div>
+      </GlassSurface>
     </div>
   );
 };

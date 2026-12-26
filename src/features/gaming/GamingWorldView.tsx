@@ -7,13 +7,17 @@ import {
   Lock,
   Mail,
   Plus,
-  RefreshCw,
   ShieldCheck,
   Shuffle,
   Users,
   X,
 } from 'lucide-react';
-import { UserAvatar } from '../../components/UserAvatar';
+import {
+  AuroraHeroBanner,
+  AvatarHalo,
+  GlassSurface,
+  NeonPillButton,
+} from '../../components/ui';
 import {
   AppUser,
   GamingCategoryId,
@@ -348,84 +352,78 @@ export const GamingWorldView: React.FC<{
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-8 zapp-enter">
       {/* Gaming World Hero Banner */}
-      <section className="zapp-card rounded-2xl border p-6 sm:p-8 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full opacity-25"
-          style={{
-            background: 'radial-gradient(circle, rgba(var(--zapp-primary-rgb), 0.75) 0%, transparent 70%)',
-          }}
-        />
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2.5 max-w-2xl">
-            <div className="flex items-center gap-2 text-xs font-medium text-[var(--zapp-muted)]">
-              <Gamepad2 className="w-4 h-4 zapp-icon-accent" />
-              <span>Zapp Gaming World · Multiplayer &amp; Live Voice Arena</span>
+      <AuroraHeroBanner bordered radius="3xl" padding="lg" className="shadow-2xl">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6 text-white">
+          <div className="space-y-3 max-w-2xl">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-cyan-400/18 border border-cyan-300/35 flex items-center justify-center shadow-[0_0_24px_rgba(34,211,238,0.32)] shrink-0">
+                <Gamepad2 className="w-6 h-6 text-cyan-200" />
+              </div>
+              <span className="text-xs font-semibold text-cyan-200/90">
+                Zapp Gaming World · Multiplayer &amp; Live Voice Arena
+              </span>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight font-display">
+            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight font-display zapp-title-glow">
               Play together across every category.
             </h1>
-            <p className="text-sm sm:text-base text-[var(--zapp-muted)] leading-relaxed">
+            <p className="text-sm sm:text-base text-cyan-50/80 leading-relaxed">
               Create private invite-only rooms with your Zapp friends, jump into Quick Match lobbies, and talk live with shared WebRTC voice chat.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <button
-              type="button"
+            <NeonPillButton
+              variant="primary"
+              size="lg"
               onClick={() =>
                 setShowCreateModal({ open: true, categoryId: 'puzzle', mode: 'private' })
               }
-              className="zapp-btn-primary h-12 px-5 rounded-xl text-sm font-bold inline-flex items-center gap-2 shadow-lg"
+              leadingIcon={<Plus className="w-4 h-4" />}
             >
-              <Plus className="w-4 h-4" />
-              <span>Create Private Room</span>
-            </button>
+              Create Private Room
+            </NeonPillButton>
 
-            <button
-              type="button"
+            <NeonPillButton
+              variant="secondary"
+              size="lg"
               disabled={busyAction === 'quick_match'}
+              loading={busyAction === 'quick_match'}
               onClick={() => void handleQuickMatch('puzzle', 'lobby')}
-              className="zapp-btn-secondary h-12 px-5 rounded-xl text-sm font-bold inline-flex items-center gap-2 disabled:opacity-50"
+              leadingIcon={<Shuffle className="w-4 h-4 text-cyan-300" />}
             >
-              {busyAction === 'quick_match' ? (
-                <RefreshCw className="w-4 h-4 animate-spin zapp-icon-accent" />
-              ) : (
-                <Shuffle className="w-4 h-4 zapp-icon-accent" />
-              )}
-              <span>{busyAction === 'quick_match' ? 'Matching...' : 'Quick Match'}</span>
-            </button>
+              {busyAction === 'quick_match' ? 'Matching...' : 'Quick Match'}
+            </NeonPillButton>
           </div>
         </div>
 
         {/* Quiet capability summary row (unboxed inline metadata) */}
-        <div className="relative z-10 mt-6 pt-5 border-t border-[var(--zapp-border)] flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-[var(--zapp-muted)]">
+        <div className="relative z-10 mt-6 pt-5 border-t border-cyan-300/15 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-cyan-100/75">
           <span className="inline-flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 zapp-icon-accent" />
+            <Lock className="w-3.5 h-3.5 text-cyan-300" />
             Private Friend Rooms
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <Headphones className="w-3.5 h-3.5 zapp-icon-accent" />
+            <Headphones className="w-3.5 h-3.5 text-cyan-300" />
             Shared WebRTC Voice Chat
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 zapp-icon-accent" />
+            <ShieldCheck className="w-3.5 h-3.5 text-cyan-300" />
             Zapp Friend Permissions Enforced
           </span>
         </div>
-      </section>
+      </AuroraHeroBanner>
 
       {/* Pending Friend Invitations */}
       {incomingInvites.length > 0 && (
         <section aria-labelledby="gaming-invites-heading" className="space-y-3">
           <div className="flex items-center gap-2">
-            <Mail className="w-4 h-4 zapp-icon-accent" />
-            <h2 id="gaming-invites-heading" className="text-base font-bold tracking-tight">
+            <Mail className="w-4 h-4 text-cyan-300" />
+            <h2 id="gaming-invites-heading" className="text-base font-bold font-display tracking-tight">
               Pending Game Invitations ({incomingInvites.length})
             </h2>
           </div>
 
-          <div className="zapp-card rounded-2xl border divide-y divide-[var(--zapp-border)]">
+          <GlassSurface variant="elevated" radius="3xl" padding="none" className="divide-y divide-[var(--zapp-border)]/70 overflow-hidden">
             {incomingInvites.map((inv) => {
               const sender = usersMap[inv.fromUid];
               const cat = getCategoryById(inv.categoryId);
@@ -437,10 +435,11 @@ export const GamingWorldView: React.FC<{
                   className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <UserAvatar
+                    <AvatarHalo
                       photoUrl={sender?.photoUrl}
                       name={sender?.displayName || 'Friend'}
                       size="md"
+                      ring="cyan"
                     />
                     <div className="min-w-0">
                       <p className="text-sm font-bold truncate">
@@ -453,29 +452,30 @@ export const GamingWorldView: React.FC<{
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
+                    <NeonPillButton
+                      variant="primary"
+                      size="sm"
                       disabled={accepting || declining}
+                      loading={accepting}
                       onClick={() => void handleAcceptInvite(inv)}
-                      className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                      leadingIcon={<Check className="w-4 h-4" />}
                     >
-                      <Check className="w-4 h-4" />
-                      <span>{accepting ? 'Joining...' : 'Accept & Join'}</span>
-                    </button>
-                    <button
-                      type="button"
+                      {accepting ? 'Joining...' : 'Accept & Join'}
+                    </NeonPillButton>
+                    <NeonPillButton
+                      variant="secondary"
+                      size="sm"
                       disabled={accepting || declining}
                       onClick={() => void handleDeclineInvite(inv)}
-                      className="zapp-btn-secondary h-10 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                      leadingIcon={<X className="w-4 h-4" />}
                     >
-                      <X className="w-4 h-4" />
-                      <span>Decline</span>
-                    </button>
+                      Decline
+                    </NeonPillButton>
                   </div>
                 </div>
               );
             })}
-          </div>
+          </GlassSurface>
         </section>
       )}
 
@@ -483,8 +483,8 @@ export const GamingWorldView: React.FC<{
       {myRooms.length > 0 && (
         <section aria-labelledby="active-gaming-rooms-heading" className="space-y-3">
           <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 zapp-icon-accent" />
-            <h2 id="active-gaming-rooms-heading" className="text-base font-bold tracking-tight">
+            <Users className="w-4 h-4 text-cyan-300" />
+            <h2 id="active-gaming-rooms-heading" className="text-base font-bold font-display tracking-tight">
               Your Active Multiplayer Rooms ({myRooms.length})
             </h2>
           </div>
@@ -497,11 +497,11 @@ export const GamingWorldView: React.FC<{
                   key={room.id}
                   type="button"
                   onClick={() => handleOpenRoom(room.id)}
-                  className="zapp-card rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-4 text-left transition-transform hover:-translate-y-0.5"
+                  className="zapp-glass-elevated rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-4 text-left transition-all hover:-translate-y-0.5 hover:border-cyan-400/50"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div
-                      className="w-11 h-11 rounded-xl flex items-center justify-center text-white shrink-0"
+                      className="w-11 h-11 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-md"
                       style={{
                         background: `linear-gradient(135deg, ${cat.accentFrom}, ${cat.accentTo})`,
                       }}
@@ -510,13 +510,13 @@ export const GamingWorldView: React.FC<{
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-bold truncate">{room.name}</p>
-                      <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5">
+                      <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5 tabular-nums">
                         {cat.shortTitle} · {room.members.length}/{room.maxPlayers} players ·{' '}
                         {room.code}
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-semibold text-[var(--zapp-accent)] inline-flex items-center gap-1 shrink-0">
+                  <span className="text-xs font-semibold text-cyan-300 inline-flex items-center gap-1 shrink-0">
                     Rejoin
                     <ArrowRight className="w-3.5 h-3.5" />
                   </span>
@@ -530,7 +530,7 @@ export const GamingWorldView: React.FC<{
       {/* 5 Dedicated Game Category Cards */}
       <section aria-labelledby="gaming-categories-heading" className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="gaming-categories-heading" className="text-lg font-bold tracking-tight">
+          <h2 id="gaming-categories-heading" className="text-lg font-bold font-display tracking-tight">
             Game Categories
           </h2>
           <p className="text-xs text-[var(--zapp-muted)]">
@@ -547,19 +547,19 @@ export const GamingWorldView: React.FC<{
                 key={category.id}
                 type="button"
                 onClick={() => setSubView({ kind: 'category', categoryId: category.id })}
-                className="group zapp-card rounded-2xl border p-6 text-left flex flex-col justify-between gap-5 transition-all hover:-translate-y-1 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--zapp-primary)]"
+                className="group zapp-glass-elevated rounded-3xl p-6 text-left flex flex-col justify-between gap-5 transition-all hover:-translate-y-1 hover:border-cyan-400/50 hover:shadow-[0_14px_38px_-12px_rgba(34,211,238,0.3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-3">
                     <div
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-md transition-transform group-hover:scale-105"
+                      className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shadow-lg transition-transform group-hover:scale-105"
                       style={{
                         background: `linear-gradient(135deg, ${category.accentFrom}, ${category.accentTo})`,
                       }}
                     >
                       <CategoryIcon iconKey={category.iconKey} className="w-6 h-6" />
                     </div>
-                    <ArrowRight className="w-5 h-5 text-[var(--zapp-muted)] transition-transform group-hover:translate-x-1 group-hover:text-[var(--zapp-accent)]" />
+                    <ArrowRight className="w-5 h-5 text-[var(--zapp-muted)] transition-transform group-hover:translate-x-1 group-hover:text-cyan-300" />
                   </div>
 
                   <div>
@@ -572,12 +572,12 @@ export const GamingWorldView: React.FC<{
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[var(--zapp-border)] flex items-center justify-between text-xs text-[var(--zapp-muted)]">
-                  <span>
+                <div className="pt-4 border-t border-[var(--zapp-border)]/70 flex items-center justify-between text-xs text-[var(--zapp-muted)]">
+                  <span className="tabular-nums">
                     {gamesInCat.length} {gamesInCat.length === 1 ? 'title' : 'titles'} ·{' '}
                     {playableCount > 0 ? `${playableCount} playable` : 'Coming Soon'}
                   </span>
-                  <span className="font-semibold text-[var(--zapp-accent)]">Open</span>
+                  <span className="font-semibold text-cyan-300">Open</span>
                 </div>
               </button>
             );

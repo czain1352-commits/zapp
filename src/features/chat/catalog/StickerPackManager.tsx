@@ -116,10 +116,10 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
             <button
               type="button"
               onClick={() => handleToggleFav(inspectedPack.id)}
-              className={`h-7 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 border transition ${
+              className={`h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 border transition ${
                 isFav
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-500'
-                  : 'border-[var(--zapp-border)] text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
+                  ? 'border-amber-400/45 bg-amber-500/15 text-amber-400'
+                  : 'zapp-pill-secondary'
               }`}
             >
               <Star className={`w-3 h-3 ${isFav ? 'fill-amber-400' : ''}`} />
@@ -131,7 +131,7 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
                   type="button"
                   disabled={busyPackId === inspectedPack.id}
                   onClick={() => void handleRemovePack(inspectedPack)}
-                  className="h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 border border-rose-500/35 text-rose-500 hover:bg-rose-500/10 transition disabled:opacity-50"
+                  className="h-7 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 border border-rose-500/35 text-rose-400 hover:bg-rose-500/10 transition disabled:opacity-50"
                 >
                   <Trash2 className="w-3 h-3" />
                   Remove
@@ -141,7 +141,7 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
                   type="button"
                   disabled={busyPackId === inspectedPack.id}
                   onClick={() => void handleSavePack(inspectedPack)}
-                  className="h-7 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 zapp-accent-bg text-white hover:opacity-95 transition disabled:opacity-50"
+                  className="h-7 px-3 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 zapp-pill-primary transition disabled:opacity-50"
                 >
                   <Download className="w-3 h-3" />
                   {busyPackId === inspectedPack.id ? 'Saving...' : 'Save'}
@@ -152,7 +152,7 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
         </div>
 
         <div
-          className="rounded-xl p-3 flex items-center gap-3 border border-[var(--zapp-border)]"
+          className="rounded-2xl p-3 flex items-center gap-3 zapp-glass border border-[var(--zapp-border)]"
           style={{
             background: `linear-gradient(135deg, ${inspectedPack.accentFrom}24, ${inspectedPack.accentTo}18)`,
           }}
@@ -253,7 +253,7 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
 
   return (
     <div className="h-64 overflow-y-auto p-2.5 space-y-2.5">
-      <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+      <div className="flex items-center gap-1.5 overflow-x-auto zapp-no-scrollbar pb-0.5">
         {(
           [
             { id: 'all', label: `All (${STICKER_PACK_MANIFESTS.length})` },
@@ -269,10 +269,10 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
             key={tab.id}
             type="button"
             onClick={() => setFilter(tab.id)}
-            className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
+            className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold transition ${
               filter === tab.id
-                ? 'bg-[var(--zapp-accent-soft)] zapp-accent-text'
-                : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
+                ? 'zapp-pill-primary'
+                : 'zapp-pill-secondary'
             }`}
           >
             {tab.label}
@@ -297,7 +297,7 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
             return (
               <div
                 key={pack.id}
-                className="flex items-center gap-2.5 p-2 rounded-xl border border-[var(--zapp-border)]/80 bg-[var(--zapp-surface)]/80 hover:bg-[var(--zapp-surface-2)]/70 transition"
+                className="flex items-center gap-2.5 p-2.5 rounded-2xl zapp-glass border border-[var(--zapp-border)] hover:border-[var(--zapp-accent)]/40 transition"
               >
                 <button
                   type="button"
@@ -338,12 +338,12 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
                   </p>
                 </button>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleToggleFav(pack.id)}
                     aria-label={isFav ? `Unfavorite ${pack.name}` : `Favorite ${pack.name}`}
-                    className="w-7 h-7 rounded-lg flex items-center justify-center hover:bg-[var(--zapp-surface)] transition"
+                    className="w-7 h-7 rounded-full zapp-icon-circle flex items-center justify-center transition"
                   >
                     <Star
                       className={`w-3.5 h-3.5 ${
@@ -353,7 +353,7 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
                   </button>
 
                   {isPlanned ? (
-                    <span className="px-2 py-1 rounded-lg text-[10px] font-semibold border border-dashed border-[var(--zapp-border)] text-[var(--zapp-text-muted)]">
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold border border-dashed border-[var(--zapp-border)] text-[var(--zapp-text-muted)]">
                       Soon
                     </span>
                   ) : isSaved ? (
@@ -362,7 +362,7 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
                       disabled={busyPackId === pack.id}
                       onClick={() => void handleRemovePack(pack)}
                       title="Remove saved pack"
-                      className="h-7 px-2 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 border border-[var(--zapp-border)] text-[var(--zapp-text-muted)] hover:text-rose-500 hover:border-rose-500/40 transition"
+                      className="h-7 px-2.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 zapp-pill-secondary hover:text-rose-400 hover:border-rose-500/40 transition"
                     >
                       <BookmarkCheck className="w-3 h-3" />
                       Saved
@@ -373,7 +373,7 @@ export const StickerPackManager: React.FC<StickerPackManagerProps> = ({
                       disabled={busyPackId === pack.id}
                       onClick={() => void handleSavePack(pack)}
                       title="Save & cache pack"
-                      className="h-7 px-2 rounded-lg text-[10px] font-semibold inline-flex items-center gap-1 zapp-accent-bg text-white hover:opacity-95 transition"
+                      className="h-7 px-2.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 zapp-pill-primary transition"
                     >
                       <BookmarkPlus className="w-3 h-3" />
                       Save

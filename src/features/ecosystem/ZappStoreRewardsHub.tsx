@@ -8,13 +8,19 @@ import {
   Glasses,
   Info,
   Lock,
-  Search,
   Share2,
   ShieldCheck,
   ShoppingBag,
   UserPlus,
-  X,
 } from 'lucide-react';
+import {
+  AuroraHeroBanner,
+  GlassSurface,
+  NeonPillButton,
+  SearchPillInput,
+  SegmentedPillTabs,
+  SheetModalFrame,
+} from '../../components/ui';
 import {
   AffiliateClickRecord,
   AppUser,
@@ -263,59 +269,49 @@ export const ZappStoreRewardsHub: React.FC<{
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 lg:pb-10 space-y-6 zapp-enter">
-      {/* Compact Header & Segmented Switcher */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[var(--zapp-border)] pb-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight font-display">
-            Zapp Store &amp; Rewards
-          </h1>
-          <p className="text-sm text-[var(--zapp-muted)] mt-1">
-            Curated partner gear, verified Zapp Points, and friend invitation rewards.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center p-1 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
-            {(
-              [
-                { id: 'store', label: 'Store', icon: ShoppingBag },
-                { id: 'rewards', label: 'My Rewards', icon: Gift },
-                { id: 'invite', label: 'Invite & Earn', icon: UserPlus },
-                ...(showVrTab ? [{ id: 'vr_preview' as const, label: 'VR Preview', icon: Glasses }] : []),
-              ] as Array<{ id: HubTab; label: string; icon: React.ComponentType<{ className?: string }> }>
-            ).map((tab) => {
-              const Icon = tab.icon;
-              const active = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                    active
-                      ? 'zapp-btn-primary shadow-sm'
-                      : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
+      {/* Hero Header & Segmented Switcher */}
+      <AuroraHeroBanner ribbons bordered radius="3xl" padding="lg">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight font-display zapp-title-glow">
+              Zapp Store &amp; Rewards
+            </h1>
+            <p className="text-sm text-[var(--zapp-muted)]">
+              Curated partner gear, verified Zapp Points, and friend invitation rewards.
+            </p>
           </div>
 
-          {isSuperAdmin && onOpenAdminStudio && (
-            <button
-              type="button"
-              onClick={onOpenAdminStudio}
-              className="zapp-btn-secondary h-10 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <ShieldCheck className="w-4 h-4 zapp-icon-accent" />
-              <span>Admin Studio</span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SegmentedPillTabs
+              ariaLabel="Store and rewards sections"
+              value={activeTab}
+              onChange={setActiveTab}
+              size="sm"
+              items={[
+                { id: 'store', label: 'Store', icon: <ShoppingBag className="w-3.5 h-3.5" /> },
+                { id: 'rewards', label: 'My Rewards', icon: <Gift className="w-3.5 h-3.5" /> },
+                { id: 'invite', label: 'Invite & Earn', icon: <UserPlus className="w-3.5 h-3.5" /> },
+                ...(showVrTab
+                  ? [{ id: 'vr_preview' as const, label: 'VR Preview', icon: <Glasses className="w-3.5 h-3.5" /> }]
+                  : []),
+              ]}
+            />
+
+            {isSuperAdmin && onOpenAdminStudio && (
+              <NeonPillButton
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onOpenAdminStudio}
+                leadingIcon={<ShieldCheck className="w-4 h-4 text-cyan-300" />}
+                className="whitespace-nowrap"
+              >
+                Admin Studio
+              </NeonPillButton>
+            )}
+          </div>
         </div>
-      </div>
+      </AuroraHeroBanner>
 
       {/* ================================================================= */}
       {/* TAB 1: ZAPP SHOPPING STORE                                        */}
@@ -324,60 +320,56 @@ export const ZappStoreRewardsHub: React.FC<{
         <div className="space-y-6">
           {/* Search & Category Filter Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-[var(--zapp-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search gear, VR headsets, accessories..."
-                className="zapp-input w-full h-11 pl-10 pr-4 rounded-xl text-sm"
-              />
-            </div>
+            <SearchPillInput
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery('')}
+              aria-label="Search store products"
+              placeholder="Search gear, VR headsets, accessories..."
+              containerClassName="flex-1 max-w-md"
+            />
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-              <button
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 zapp-no-scrollbar">
+              <NeonPillButton
                 type="button"
+                variant={selectedCategory === 'all' ? 'primary' : 'secondary'}
+                size="sm"
                 onClick={() => setSelectedCategory('all')}
-                className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  selectedCategory === 'all'
-                    ? 'zapp-btn-primary'
-                    : 'bg-[var(--zapp-surface)] text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                }`}
+                className="whitespace-nowrap shrink-0"
               >
                 All Categories
-              </button>
+              </NeonPillButton>
               {SHOP_CATEGORIES.map((cat) => (
-                <button
+                <NeonPillButton
                   key={cat.id}
                   type="button"
+                  variant={selectedCategory === cat.id ? 'primary' : 'secondary'}
+                  size="sm"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                    selectedCategory === cat.id
-                      ? 'zapp-btn-primary'
-                      : 'bg-[var(--zapp-surface)] text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                  }`}
+                  className="whitespace-nowrap shrink-0"
                 >
                   {cat.label}
-                </button>
+                </NeonPillButton>
               ))}
             </div>
           </div>
 
           {/* Transparent Affiliate Disclosure Line */}
-          <div className="flex items-start gap-2.5 px-4 py-3 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] text-xs text-[var(--zapp-muted)]">
-            <Info className="w-4 h-4 shrink-0 mt-0.5 zapp-icon-accent" />
+          <GlassSurface variant="subtle" radius="2xl" padding="sm" className="flex items-start gap-2.5 text-xs text-[var(--zapp-muted)]">
+            <Info className="w-4 h-4 shrink-0 mt-0.5 text-cyan-300" />
             <span>
               Zapp Shopping Store connects you to verified partner retailers. Payment, order fulfillment,
               and delivery are handled directly by the retailer. Zapp Points remain pending until your
               purchase is confirmed — clicking Buy Now alone does not award points.
             </span>
-          </div>
+          </GlassSurface>
 
           {/* Product Grid */}
           {filteredProducts.length === 0 ? (
-            <div className="zapp-card rounded-2xl p-10 text-center space-y-3">
-              <ShoppingBag className="w-9 h-9 mx-auto text-[var(--zapp-muted)]" />
+            <GlassSurface variant="base" radius="3xl" padding="lg" className="py-12 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-cyan-400/12 border border-cyan-300/25 flex items-center justify-center mx-auto">
+                <ShoppingBag className="w-6 h-6 text-cyan-300" />
+              </div>
               <h2 className="text-base font-semibold">No products available in this category yet</h2>
               <p className="text-xs text-[var(--zapp-muted)] max-w-md mx-auto">
                 {products.length === 0
@@ -385,26 +377,32 @@ export const ZappStoreRewardsHub: React.FC<{
                   : 'Try another category or clear your search filter.'}
               </p>
               {isSuperAdmin && onOpenAdminStudio && (
-                <button
+                <NeonPillButton
                   type="button"
+                  variant="primary"
+                  size="sm"
                   onClick={onOpenAdminStudio}
-                  className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold"
                 >
                   Open Admin Shopping Studio
-                </button>
+                </NeonPillButton>
               )}
-            </div>
+            </GlassSurface>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredProducts.map((product) => {
                 const catLabel =
                   SHOP_CATEGORIES.find((c) => c.id === product.category)?.label || 'Partner Gear';
                 return (
-                  <article
+                  <GlassSurface
+                    as="article"
                     key={product.id}
-                    className="zapp-card rounded-2xl overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5"
+                    variant="elevated"
+                    radius="3xl"
+                    padding="none"
+                    interactive
+                    className="overflow-hidden flex flex-col hover:border-cyan-300/45 transition-all duration-200 hover:-translate-y-0.5"
                   >
-                    <div className="aspect-[4/3] w-full bg-[var(--zapp-surface)] overflow-hidden relative">
+                    <div className="aspect-[4/3] w-full bg-white/5 overflow-hidden relative">
                       {product.imageUrl ? (
                         <img
                           src={product.imageUrl}
@@ -438,12 +436,12 @@ export const ZappStoreRewardsHub: React.FC<{
                         )}
                       </div>
 
-                      <div className="space-y-3 pt-2 border-t border-[var(--zapp-border)]">
+                      <div className="space-y-3 pt-3 border-t border-[var(--zapp-border)]">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="text-lg font-bold tabular-nums">
                             {formatMoney(product.price, product.currency)}
                           </span>
-                          <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                          <span className="text-xs font-semibold text-cyan-300 tabular-nums">
                             +{product.rewardPoints} Zapp Points
                           </span>
                         </div>
@@ -455,27 +453,25 @@ export const ZappStoreRewardsHub: React.FC<{
                           )}
                         </div>
 
-                        <button
+                        <NeonPillButton
                           type="button"
-                          disabled={
-                            product.availability === 'out_of_stock' ||
-                            buyingProductId === product.id
-                          }
+                          variant="primary"
+                          size="md"
+                          fullWidth
+                          loading={buyingProductId === product.id}
+                          disabled={product.availability === 'out_of_stock'}
                           onClick={() => void handleBuyNow(product)}
-                          className="zapp-btn-primary w-full h-11 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+                          trailingIcon={<ExternalLink className="w-4 h-4" />}
                         >
-                          <span>
-                            {product.availability === 'out_of_stock'
-                              ? 'Out of Stock'
-                              : buyingProductId === product.id
-                                ? 'Preparing Link...'
-                                : 'Buy Now'}
-                          </span>
-                          <ExternalLink className="w-4 h-4" />
-                        </button>
+                          {product.availability === 'out_of_stock'
+                            ? 'Out of Stock'
+                            : buyingProductId === product.id
+                              ? 'Preparing Link...'
+                              : 'Buy Now'}
+                        </NeonPillButton>
                       </div>
                     </div>
-                  </article>
+                  </GlassSurface>
                 );
               })}
             </div>
@@ -485,7 +481,7 @@ export const ZappStoreRewardsHub: React.FC<{
           {myClicks.length > 0 && (
             <section className="space-y-3 pt-2">
               <h2 className="text-base font-semibold">Your Retailer Visits &amp; Purchase Claims</h2>
-              <div className="zapp-card rounded-2xl divide-y divide-[var(--zapp-border)] overflow-hidden">
+              <GlassSurface variant="base" radius="3xl" padding="none" className="divide-y divide-[var(--zapp-border)] overflow-hidden">
                 {myClicks.slice(0, 8).map((click) => (
                   <div
                     key={click.id}
@@ -508,7 +504,15 @@ export const ZappStoreRewardsHub: React.FC<{
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-xs font-semibold tabular-nums">
+                      <span
+                        className={`text-xs font-semibold tabular-nums ${
+                          click.status === 'verified'
+                            ? 'text-cyan-300'
+                            : click.status === 'rejected'
+                              ? 'text-rose-400'
+                              : ''
+                        }`}
+                      >
                         {click.status === 'verified'
                           ? `Verified · +${click.expectedPoints} pts`
                           : click.status === 'pending_verification'
@@ -519,16 +523,18 @@ export const ZappStoreRewardsHub: React.FC<{
                       </span>
 
                       {click.status === 'clicked' && claimingClickId !== click.id && (
-                        <button
+                        <NeonPillButton
                           type="button"
+                          variant="secondary"
+                          size="sm"
                           onClick={() => {
                             setClaimingClickId(click.id);
                             setOrderRefInput('');
                           }}
-                          className="zapp-btn-secondary h-9 px-3 rounded-lg text-xs font-semibold whitespace-nowrap"
+                          className="whitespace-nowrap"
                         >
                           Submit Order Ref
-                        </button>
+                        </NeonPillButton>
                       )}
                     </div>
 
@@ -540,28 +546,30 @@ export const ZappStoreRewardsHub: React.FC<{
                           onChange={(e) => setOrderRefInput(e.target.value)}
                           placeholder="Retailer Order ID"
                           maxLength={100}
-                          className="zapp-input h-9 px-3 rounded-lg text-xs w-44"
+                          className="zapp-input h-9 px-3.5 rounded-full text-xs w-44"
                         />
-                        <button
+                        <NeonPillButton
                           type="button"
-                          disabled={claimSubmitting}
+                          variant="primary"
+                          size="sm"
+                          loading={claimSubmitting}
                           onClick={() => void handleSubmitOrderClaim(click.id)}
-                          className="zapp-btn-primary h-9 px-3 rounded-lg text-xs font-semibold"
                         >
                           {claimSubmitting ? 'Sending...' : 'Submit'}
-                        </button>
-                        <button
+                        </NeonPillButton>
+                        <NeonPillButton
                           type="button"
+                          variant="ghost"
+                          size="sm"
                           onClick={() => setClaimingClickId(null)}
-                          className="zapp-btn-secondary h-9 px-2.5 rounded-lg text-xs"
                         >
                           Cancel
-                        </button>
+                        </NeonPillButton>
                       </div>
                     )}
                   </div>
                 ))}
-              </div>
+              </GlassSurface>
             </section>
           )}
         </div>
@@ -574,23 +582,35 @@ export const ZappStoreRewardsHub: React.FC<{
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             {[
-              { label: 'Total Earned', value: wallet.totalEarned, suffix: 'pts' },
+              { label: 'Total Earned', value: wallet.totalEarned, suffix: 'pts', featured: true },
               {
                 label: 'Pending Points',
                 value: computeDisplayedPendingPoints(wallet.pendingPoints, pendingAffiliatePoints),
                 suffix: 'pts',
+                featured: false,
               },
-              { label: 'Approved Points', value: wallet.approvedPoints, suffix: 'pts' },
-              { label: 'Redeemed Points', value: wallet.redeemedPoints, suffix: 'pts' },
-              { label: 'Invite Points', value: wallet.invitePoints, suffix: 'VR trials' },
+              { label: 'Approved Points', value: wallet.approvedPoints, suffix: 'pts', featured: false },
+              { label: 'Redeemed Points', value: wallet.redeemedPoints, suffix: 'pts', featured: false },
+              { label: 'Invite Points', value: wallet.invitePoints, suffix: 'VR trials', featured: false },
             ].map((stat) => (
-              <div key={stat.label} className="zapp-card rounded-2xl p-4 space-y-1">
+              <GlassSurface
+                key={stat.label}
+                variant={stat.featured ? 'elevated' : 'base'}
+                featured={stat.featured}
+                radius="2xl"
+                padding="md"
+                className="space-y-1"
+              >
                 <p className="text-xs text-[var(--zapp-muted)]">{stat.label}</p>
-                <p className="text-2xl font-bold tabular-nums">
+                <p
+                  className={`text-2xl font-extrabold tabular-nums ${
+                    stat.featured ? 'text-cyan-200 zapp-title-glow' : ''
+                  }`}
+                >
                   {stat.value.toLocaleString()}
                 </p>
                 <p className="text-[11px] text-[var(--zapp-muted)]">{stat.suffix}</p>
-              </div>
+              </GlassSurface>
             ))}
           </div>
 
@@ -604,9 +624,9 @@ export const ZappStoreRewardsHub: React.FC<{
             </div>
 
             {rewards.length === 0 ? (
-              <div className="zapp-card rounded-2xl p-8 text-center text-sm text-[var(--zapp-muted)]">
+              <GlassSurface variant="base" radius="3xl" padding="lg" className="text-center text-sm text-[var(--zapp-muted)]">
                 No redeemable rewards are published yet. Check back soon as new Zapp perks launch.
-              </div>
+              </GlassSurface>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {rewards.map((reward) => {
@@ -620,14 +640,17 @@ export const ZappStoreRewardsHub: React.FC<{
                     pendingRedemptions: redemptions,
                   });
                   return (
-                    <div
+                    <GlassSurface
                       key={reward.id}
-                      className="zapp-card rounded-2xl p-5 flex flex-col justify-between gap-4"
+                      variant="elevated"
+                      radius="3xl"
+                      padding="md"
+                      className="flex flex-col justify-between gap-4"
                     >
                       <div className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2">
                           <h3 className="text-base font-semibold">{reward.title}</h3>
-                          <span className="text-xs font-semibold tabular-nums whitespace-nowrap">
+                          <span className="text-xs font-semibold tabular-nums text-cyan-300 whitespace-nowrap">
                             {reward.costInvitePoints > 0 && reward.costPoints > 0
                               ? `${reward.costInvitePoints} Invite Pt or ${reward.costPoints} pts`
                               : reward.costInvitePoints > 0
@@ -649,16 +672,19 @@ export const ZappStoreRewardsHub: React.FC<{
                         <span className="text-xs text-[var(--zapp-muted)]">
                           {eligibility.eligible ? 'Eligible to redeem' : eligibility.reason}
                         </span>
-                        <button
+                        <NeonPillButton
                           type="button"
-                          disabled={!eligibility.eligible || redeemingId === reward.id}
+                          variant="primary"
+                          size="sm"
+                          loading={redeemingId === reward.id}
+                          disabled={!eligibility.eligible}
                           onClick={() => void handleRedeem(reward)}
-                          className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold whitespace-nowrap disabled:opacity-45"
+                          className="whitespace-nowrap shrink-0"
                         >
                           {redeemingId === reward.id ? 'Requesting...' : 'Redeem'}
-                        </button>
+                        </NeonPillButton>
                       </div>
-                    </div>
+                    </GlassSurface>
                   );
                 })}
               </div>
@@ -669,7 +695,7 @@ export const ZappStoreRewardsHub: React.FC<{
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <section className="space-y-3">
               <h2 className="text-base font-semibold">Reward Point History</h2>
-              <div className="zapp-card rounded-2xl divide-y divide-[var(--zapp-border)] overflow-hidden">
+              <GlassSurface variant="base" radius="3xl" padding="none" className="divide-y divide-[var(--zapp-border)] overflow-hidden">
                 {transactions.length === 0 ? (
                   <p className="p-6 text-xs text-[var(--zapp-muted)] text-center">
                     No verified point activity yet. Earn Zapp Points from verified partner purchases or invitations.
@@ -688,8 +714,8 @@ export const ZappStoreRewardsHub: React.FC<{
                           tx.status === 'rejected'
                             ? 'text-[var(--zapp-muted)]'
                             : tx.points < 0 || tx.invitePointsDelta < 0
-                              ? 'text-amber-600 dark:text-amber-400'
-                              : 'text-emerald-600 dark:text-emerald-400'
+                              ? 'text-amber-400'
+                              : 'text-cyan-300'
                         }`}
                       >
                         {tx.status === 'rejected'
@@ -701,12 +727,12 @@ export const ZappStoreRewardsHub: React.FC<{
                     </div>
                   ))
                 )}
-              </div>
+              </GlassSurface>
             </section>
 
             <section className="space-y-3">
               <h2 className="text-base font-semibold">Redemption Requests</h2>
-              <div className="zapp-card rounded-2xl divide-y divide-[var(--zapp-border)] overflow-hidden">
+              <GlassSurface variant="base" radius="3xl" padding="none" className="divide-y divide-[var(--zapp-border)] overflow-hidden">
                 {redemptions.length === 0 ? (
                   <p className="p-6 text-xs text-[var(--zapp-muted)] text-center">
                     You have not redeemed any rewards yet.
@@ -721,7 +747,7 @@ export const ZappStoreRewardsHub: React.FC<{
                           {red.adminNote ? ` · ${red.adminNote}` : ''}
                         </p>
                       </div>
-                      <span className="text-xs font-semibold tabular-nums whitespace-nowrap">
+                      <span className="text-xs font-semibold tabular-nums text-cyan-300 whitespace-nowrap">
                         {red.costInvitePoints > 0
                           ? `${red.costInvitePoints} Invite Pt`
                           : `${red.costPoints} pts`}
@@ -729,7 +755,7 @@ export const ZappStoreRewardsHub: React.FC<{
                     </div>
                   ))
                 )}
-              </div>
+              </GlassSurface>
             </section>
           </div>
         </div>
@@ -740,68 +766,78 @@ export const ZappStoreRewardsHub: React.FC<{
       {/* ================================================================= */}
       {activeTab === 'invite' && (
         <div className="space-y-6">
-          <div className="zapp-card rounded-2xl p-6 space-y-5">
+          <AuroraHeroBanner ribbons bordered radius="3xl" padding="lg" className="space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1.5 max-w-xl">
-                <h2 className="text-xl font-bold font-display">Invite Friends, Earn Invite Points</h2>
+                <h2 className="text-xl font-extrabold font-display zapp-title-glow">
+                  Invite Friends, Earn Invite Points
+                </h2>
                 <p className="text-sm text-[var(--zapp-muted)]">
                   1 genuine verified friend registration = 1 Invite Point. Redeem 1 Invite Point for
                   1 eligible VR Reality Call trial when VR launches. Self-referrals and unverified
                   accounts are never rewarded.
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
+              <div className="flex items-center gap-2.5 shrink-0">
+                <NeonPillButton
                   type="button"
+                  variant="secondary"
+                  size="md"
                   onClick={() => void handleCopy(shareUrl, 'link')}
-                  className="zapp-btn-secondary h-11 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap"
+                  leadingIcon={copiedKey === 'link' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  className="whitespace-nowrap"
                 >
-                  {copiedKey === 'link' ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{copiedKey === 'link' ? 'Copied Link' : 'Copy Link'}</span>
-                </button>
-                <button
+                  {copiedKey === 'link' ? 'Copied Link' : 'Copy Link'}
+                </NeonPillButton>
+                <NeonPillButton
                   type="button"
+                  variant="primary"
+                  size="md"
                   onClick={() => void handleShareInvite()}
-                  className="zapp-btn-primary h-11 px-5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap"
+                  leadingIcon={<Share2 className="w-4 h-4" />}
+                  className="whitespace-nowrap"
                 >
-                  <Share2 className="w-4 h-4" />
-                  <span>Share Invite</span>
-                </button>
+                  Share Invite
+                </NeonPillButton>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-              <div className="p-3.5 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-between gap-3">
+              <div className="p-3.5 rounded-2xl zapp-glass border border-white/12 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[11px] text-[var(--zapp-muted)]">Your Unique Referral Code</p>
-                  <p className="text-base font-bold font-mono tracking-wide truncate">
+                  <p className="text-base font-bold font-mono tracking-wide truncate text-cyan-200">
                     {referralCode || 'Generating...'}
                   </p>
                 </div>
-                <button
+                <NeonPillButton
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={() => void handleCopy(referralCode, 'code')}
-                  className="zapp-btn-secondary h-9 px-3 rounded-lg text-xs font-semibold shrink-0"
+                  className="shrink-0"
                 >
                   {copiedKey === 'code' ? 'Copied' : 'Copy Code'}
-                </button>
+                </NeonPillButton>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-between gap-3">
+              <div className="p-3.5 rounded-2xl zapp-glass border border-white/12 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[11px] text-[var(--zapp-muted)]">Your Referral Link</p>
                   <p className="text-xs font-mono truncate">{shareUrl || 'Generating...'}</p>
                 </div>
-                <button
+                <NeonPillButton
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={() => void handleCopy(shareUrl, 'link')}
-                  className="zapp-btn-secondary h-9 px-3 rounded-lg text-xs font-semibold shrink-0"
+                  className="shrink-0"
                 >
                   Copy
-                </button>
+                </NeonPillButton>
               </div>
             </div>
-          </div>
+          </AuroraHeroBanner>
 
           {/* My Invites Metrics */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
@@ -812,20 +848,20 @@ export const ZappStoreRewardsHub: React.FC<{
               { label: 'Invite Points', value: wallet.invitePoints },
               { label: 'Redeemed VR Trials', value: wallet.redeemedVrTrials },
             ].map((s) => (
-              <div key={s.label} className="zapp-card rounded-2xl p-4 space-y-1">
+              <GlassSurface key={s.label} variant="base" radius="2xl" padding="md" className="space-y-1">
                 <p className="text-xs text-[var(--zapp-muted)]">{s.label}</p>
-                <p className="text-2xl font-bold tabular-nums">{s.value}</p>
-              </div>
+                <p className="text-2xl font-extrabold tabular-nums">{s.value}</p>
+              </GlassSurface>
             ))}
           </div>
 
           {/* Referral History */}
           <section className="space-y-3">
             <h3 className="text-base font-semibold">Referral History</h3>
-            <div className="zapp-card rounded-2xl divide-y divide-[var(--zapp-border)] overflow-hidden">
+            <GlassSurface variant="base" radius="3xl" padding="none" className="divide-y divide-[var(--zapp-border)] overflow-hidden">
               {referrals.length === 0 ? (
                 <div className="p-8 text-center space-y-2">
-                  <Award className="w-8 h-8 mx-auto text-[var(--zapp-muted)]" />
+                  <Award className="w-8 h-8 mx-auto text-cyan-300/70" />
                   <p className="text-sm font-medium">No referrals recorded yet</p>
                   <p className="text-xs text-[var(--zapp-muted)] max-w-md mx-auto">
                     Share your unique link with friends. Once they sign up and pass verification,
@@ -842,7 +878,7 @@ export const ZappStoreRewardsHub: React.FC<{
                       </p>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-xs font-semibold capitalize">{ref.status}</p>
+                      <p className="text-xs font-semibold capitalize text-cyan-300">{ref.status}</p>
                       <p className="text-[11px] text-[var(--zapp-muted)]">
                         {ref.invitePointAwarded ? '+1 Invite Point awarded' : 'Awaiting verification'}
                       </p>
@@ -850,7 +886,7 @@ export const ZappStoreRewardsHub: React.FC<{
                   </div>
                 ))
               )}
-            </div>
+            </GlassSurface>
           </section>
         </div>
       )}
@@ -861,13 +897,17 @@ export const ZappStoreRewardsHub: React.FC<{
       {/* ================================================================= */}
       {activeTab === 'vr_preview' && showVrTab && (
         <div className="space-y-6">
-          <div className="zapp-card rounded-2xl p-6 space-y-3">
+          <AuroraHeroBanner ribbons bordered radius="3xl" padding="lg" className="space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2.5">
-                <Glasses className="w-6 h-6 zapp-icon-accent" />
-                <h2 className="text-xl font-bold font-display">Zapp VR Reality Call</h2>
+                <span className="w-10 h-10 rounded-2xl bg-cyan-400/15 border border-cyan-300/30 flex items-center justify-center">
+                  <Glasses className="w-5 h-5 text-cyan-300" />
+                </span>
+                <h2 className="text-xl font-extrabold font-display zapp-title-glow">
+                  Zapp VR Reality Call
+                </h2>
               </div>
-              <span className="text-xs font-semibold text-[var(--zapp-muted)] inline-flex items-center gap-1.5">
+              <span className="rounded-full bg-white/8 border border-white/15 px-3 py-1 text-xs font-semibold text-[var(--zapp-muted)] inline-flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5" />
                 {vrConfig.enabled ? 'Early Access Configured' : 'Coming Soon · Locked'}
               </span>
@@ -878,19 +918,19 @@ export const ZappStoreRewardsHub: React.FC<{
               existing WebRTC calling engine, background segmentation where supported, and spatial
               audio on capable headsets.
             </p>
-            <p className="text-xs text-[var(--zapp-muted)] bg-[var(--zapp-surface)] border border-[var(--zapp-border)] rounded-xl p-3">
+            <p className="text-xs text-[var(--zapp-muted)] zapp-glass border border-white/10 rounded-2xl p-3">
               Technical note: A standard single smartphone camera produces a 2D live video feed with
               optional background segmentation rather than a true volumetric 3D human model. True
               volumetric capture requires specialized multi-camera or depth-sensing hardware.
             </p>
-          </div>
+          </AuroraHeroBanner>
 
           {/* 3 Honest Technical Tiers */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {VR_TIER_SPECS.filter((t) => vrConfig.enabledTiers.includes(t.id)).map((tier) => (
-              <div key={tier.id} className="zapp-card rounded-2xl p-5 flex flex-col justify-between gap-4">
+              <GlassSurface key={tier.id} variant="elevated" radius="3xl" padding="md" className="flex flex-col justify-between gap-4">
                 <div className="space-y-2">
-                  <p className="text-xs text-[var(--zapp-muted)]">{tier.hardwareClass}</p>
+                  <p className="text-xs text-cyan-300/85">{tier.hardwareClass}</p>
                   <h3 className="text-lg font-bold font-display">{tier.name}</h3>
                   <ul className="space-y-1.5 text-xs text-[var(--zapp-muted)] pt-1">
                     {tier.capabilities.map((cap) => (
@@ -901,13 +941,13 @@ export const ZappStoreRewardsHub: React.FC<{
                 <p className="text-[11px] text-[var(--zapp-muted)] pt-3 border-t border-[var(--zapp-border)]">
                   {tier.honestLimitation}
                 </p>
-              </div>
+              </GlassSurface>
             ))}
           </div>
 
           {/* Trial & Manual-Only Packages Preview */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="zapp-card rounded-2xl p-5 space-y-2">
+            <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-2">
               <h3 className="text-base font-semibold">Your Future VR Access</h3>
               <p className="text-xs text-[var(--zapp-muted)]">
                 Trial Status: <span className="font-semibold capitalize">{vrAccess.trialStatus}</span>
@@ -921,14 +961,14 @@ export const ZappStoreRewardsHub: React.FC<{
               <p className="text-[11px] text-[var(--zapp-muted)] pt-2 border-t border-[var(--zapp-border)]">
                 Trials never auto-charge. After a trial ends, you explicitly choose whether to purchase a package once payment integration is live.
               </p>
-            </div>
+            </GlassSurface>
 
             <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
               {vrConfig.packages.filter((p) => p.active).map((pkg) => (
-                <div key={pkg.id} className="zapp-card rounded-2xl p-4 flex flex-col justify-between gap-3">
+                <GlassSurface key={pkg.id} variant="elevated" radius="2xl" padding="md" className="flex flex-col justify-between gap-3">
                   <div className="space-y-1">
                     <h4 className="text-sm font-bold">{pkg.name}</h4>
-                    <p className="text-xl font-bold tabular-nums">
+                    <p className="text-xl font-extrabold tabular-nums text-cyan-200">
                       ${pkg.priceUsd.toFixed(2)}
                       <span className="text-xs font-normal text-[var(--zapp-muted)]">
                         {' '}
@@ -941,14 +981,16 @@ export const ZappStoreRewardsHub: React.FC<{
                       ))}
                     </ul>
                   </div>
-                  <button
+                  <NeonPillButton
                     type="button"
+                    variant="secondary"
+                    size="sm"
+                    fullWidth
                     disabled
-                    className="zapp-btn-secondary w-full h-9 rounded-lg text-xs font-semibold opacity-60 cursor-not-allowed"
                   >
                     {vrConfig.paymentProviderReady ? 'Available at Launch' : 'Coming Soon'}
-                  </button>
-                </div>
+                  </NeonPillButton>
+                </GlassSurface>
               ))}
             </div>
           </div>
@@ -958,67 +1000,58 @@ export const ZappStoreRewardsHub: React.FC<{
       {/* ================================================================= */}
       {/* EXTERNAL AFFILIATE CHECKOUT DISCLOSURE MODAL                      */}
       {/* ================================================================= */}
-      {checkoutModal && (
-        <div
-          className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Partner Retailer Checkout"
-        >
-          <div className="zapp-card w-full max-w-md rounded-2xl p-5 space-y-4 shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold">Continue to {checkoutModal.product.retailerName}</h3>
-                <p className="text-xs text-[var(--zapp-muted)] mt-0.5">{checkoutModal.product.name}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCheckoutModal(null)}
-                aria-label="Close"
-                className="w-8 h-8 rounded-lg hover:bg-[var(--zapp-surface)] flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="space-y-2 text-xs text-[var(--zapp-muted)] bg-[var(--zapp-surface)] border border-[var(--zapp-border)] rounded-xl p-3.5 leading-relaxed">
-              <p>
-                <strong className="text-[var(--zapp-text)]">External Checkout:</strong> Payment,
-                order processing, and delivery happen directly on {checkoutModal.product.retailerName}.
-              </p>
-              <p>
-                <strong className="text-[var(--zapp-text)]">Tracking Sub-ID:</strong>{' '}
-                <span className="font-mono">{checkoutModal.subId}</span>
-              </p>
-              <p>
-                <strong className="text-[var(--zapp-text)]">Pending Zapp Points:</strong> Eligible
-                for +{checkoutModal.product.rewardPoints} Zapp Points only after the purchase is
-                verified via affiliate reporting or order review.
-              </p>
-            </div>
-
+      <SheetModalFrame
+        open={Boolean(checkoutModal)}
+        onClose={() => setCheckoutModal(null)}
+        title={checkoutModal ? `Continue to ${checkoutModal.product.retailerName}` : undefined}
+        subtitle={checkoutModal?.product.name}
+        leading={<ExternalLink className="w-5 h-5 text-cyan-300" />}
+        ariaLabel="Partner Retailer Checkout"
+        maxWidthClass="max-w-md"
+        zIndexClass="z-[80]"
+        footer={
+          checkoutModal ? (
             <div className="flex items-center justify-end gap-2">
-              <button
+              <NeonPillButton
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setCheckoutModal(null)}
-                className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold"
               >
                 Cancel
-              </button>
+              </NeonPillButton>
               <a
                 href={checkoutModal.trackedUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => setCheckoutModal(null)}
-                className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                className="zapp-pill-primary h-9 px-4 rounded-full text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <span>Open {checkoutModal.product.retailerName}</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </a>
             </div>
+          ) : null
+        }
+      >
+        {checkoutModal && (
+          <div className="space-y-2.5 text-xs text-[var(--zapp-muted)] zapp-glass border border-white/10 rounded-2xl p-4 leading-relaxed">
+            <p>
+              <strong className="text-[var(--zapp-text)]">External Checkout:</strong> Payment,
+              order processing, and delivery happen directly on {checkoutModal.product.retailerName}.
+            </p>
+            <p>
+              <strong className="text-[var(--zapp-text)]">Tracking Sub-ID:</strong>{' '}
+              <span className="font-mono text-cyan-300">{checkoutModal.subId}</span>
+            </p>
+            <p>
+              <strong className="text-[var(--zapp-text)]">Pending Zapp Points:</strong> Eligible
+              for +{checkoutModal.product.rewardPoints} Zapp Points only after the purchase is
+              verified via affiliate reporting or order review.
+            </p>
           </div>
-        </div>
-      )}
+        )}
+      </SheetModalFrame>
     </div>
   );
 };

@@ -76,15 +76,15 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onSelect }) => {
     <button
       type="button"
       onClick={() => onSelect(game)}
-      className={`zapp-surface group w-full min-h-[146px] text-left p-4 rounded-2xl border transition-all motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] flex flex-col justify-between gap-3 ${
+      className={`zapp-glass group w-full min-h-[146px] text-left p-4 rounded-2xl border transition-all motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-accent)] flex flex-col justify-between gap-3 ${
         game.implemented
-          ? 'border-[#c69546]/55 hover:border-[#d8aa5c]'
-          : 'border-[var(--zapp-border)] hover:border-[var(--zapp-primary)]/70'
+          ? 'border-[var(--zapp-accent)]/55 shadow-[0_0_20px_rgba(34,211,238,0.14)] hover:border-[var(--zapp-accent)]'
+          : 'border-[var(--zapp-border)] hover:border-[var(--zapp-accent)]/40'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm"
+          className="w-10 h-10 rounded-full flex items-center justify-center text-white shrink-0 shadow-sm"
           style={{
             background: `linear-gradient(135deg, ${category.accentFrom}, ${category.accentTo})`,
           }}
@@ -93,15 +93,15 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onSelect }) => {
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px] font-medium shrink-0 pt-0.5">
-          <span className="font-mono text-[var(--zapp-muted)] tabular-nums">
+          <span className="font-mono text-[var(--zapp-text-muted)] tabular-nums">
             #{String(game.order).padStart(2, '0')}
           </span>
-          <span aria-hidden="true" className="text-[var(--zapp-muted)]/60">·</span>
+          <span aria-hidden="true" className="text-[var(--zapp-text-muted)]/60">·</span>
           <span
             className={
               game.implemented
-                ? 'font-semibold text-emerald-500 dark:text-emerald-400'
-                : 'text-[var(--zapp-muted)]'
+                ? 'font-semibold text-emerald-400'
+                : 'text-[var(--zapp-text-muted)]'
             }
           >
             {game.implemented ? 'Playable' : 'Planned'}

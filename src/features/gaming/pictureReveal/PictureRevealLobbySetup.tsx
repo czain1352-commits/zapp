@@ -8,6 +8,7 @@ import {
   Type,
   Users,
 } from 'lucide-react';
+import { NeonPillButton } from '../../../components/ui';
 import {
   PictureRevealDifficultyId,
   PictureRevealMultiplayerMode,
@@ -56,8 +57,8 @@ export const PictureRevealLobbySetup: React.FC<{
               onClick={() => onChange({ ...value, mode: 'battle' })}
               className={`rounded-2xl border p-4 text-left transition-all ${
                 value.mode === 'battle'
-                  ? 'border-[var(--zapp-primary)] bg-[var(--zapp-primary)]/10 shadow-sm'
-                  : 'border-[var(--zapp-border)] hover:border-[var(--zapp-accent)]/50'
+                  ? 'border-cyan-300/70 bg-cyan-400/12 shadow-[0_0_20px_rgba(34,211,238,0.18)]'
+                  : 'border-[var(--zapp-border)] hover:border-cyan-300/45'
               }`}
             >
               <div className="flex items-center gap-2.5">
@@ -74,12 +75,12 @@ export const PictureRevealLobbySetup: React.FC<{
               onClick={() => onChange({ ...value, mode: 'coop' })}
               className={`rounded-2xl border p-4 text-left transition-all ${
                 value.mode === 'coop'
-                  ? 'border-[var(--zapp-primary)] bg-[var(--zapp-primary)]/10 shadow-sm'
-                  : 'border-[var(--zapp-border)] hover:border-[var(--zapp-accent)]/50'
+                  ? 'border-cyan-300/70 bg-cyan-400/12 shadow-[0_0_20px_rgba(34,211,238,0.18)]'
+                  : 'border-[var(--zapp-border)] hover:border-cyan-300/45'
               }`}
             >
               <div className="flex items-center gap-2.5">
-                <Users className="w-4 h-4 text-emerald-400 shrink-0" />
+                <Users className="w-4 h-4 text-cyan-300 shrink-0" />
                 <span className="text-sm font-bold">Cooperative Mode</span>
               </div>
               <p className="text-xs text-[var(--zapp-muted)] mt-1.5 leading-relaxed">
@@ -108,13 +109,13 @@ export const PictureRevealLobbySetup: React.FC<{
                 onClick={() => onChange({ ...value, difficulty: diff.id })}
                 className={`rounded-2xl border p-3.5 text-left transition-all ${
                   active
-                    ? 'border-[var(--zapp-primary)] bg-[var(--zapp-primary)]/10 shadow-sm'
-                    : 'border-[var(--zapp-border)] hover:border-[var(--zapp-accent)]/50'
+                    ? 'border-cyan-300/70 bg-cyan-400/12 shadow-[0_0_20px_rgba(34,211,238,0.18)]'
+                    : 'border-[var(--zapp-border)] hover:border-cyan-300/45'
                 }`}
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="text-sm font-extrabold font-display">{diff.label}</span>
-                  <span className="text-xs font-bold text-[var(--zapp-accent)] tabular-nums">
+                  <span className="text-xs font-bold text-cyan-300 tabular-nums">
                     {diff.scoreMultiplier.toFixed(2).replace(/\.00$/, '')}×
                   </span>
                 </div>
@@ -140,11 +141,11 @@ export const PictureRevealLobbySetup: React.FC<{
             onClick={() => onChange({ ...value, multipleChoice: true })}
             className={`rounded-2xl border p-3.5 text-left transition-all flex items-start gap-3 ${
               value.multipleChoice
-                ? 'border-[var(--zapp-primary)] bg-[var(--zapp-primary)]/10'
-                : 'border-[var(--zapp-border)] hover:border-[var(--zapp-accent)]/50'
+                ? 'border-cyan-300/70 bg-cyan-400/12 shadow-[0_0_20px_rgba(34,211,238,0.16)]'
+                : 'border-[var(--zapp-border)] hover:border-cyan-300/45'
             }`}
           >
-            <CheckSquare className="w-4 h-4 zapp-icon-accent shrink-0 mt-0.5" />
+            <CheckSquare className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-bold">Multiple-Choice + Typing</p>
               <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
@@ -158,11 +159,11 @@ export const PictureRevealLobbySetup: React.FC<{
             onClick={() => onChange({ ...value, multipleChoice: false })}
             className={`rounded-2xl border p-3.5 text-left transition-all flex items-start gap-3 ${
               !value.multipleChoice
-                ? 'border-[var(--zapp-primary)] bg-[var(--zapp-primary)]/10'
-                : 'border-[var(--zapp-border)] hover:border-[var(--zapp-accent)]/50'
+                ? 'border-cyan-300/70 bg-cyan-400/12 shadow-[0_0_20px_rgba(34,211,238,0.16)]'
+                : 'border-[var(--zapp-border)] hover:border-cyan-300/45'
             }`}
           >
-            <Type className="w-4 h-4 zapp-icon-accent shrink-0 mt-0.5" />
+            <Type className="w-4 h-4 text-cyan-300 shrink-0 mt-0.5" />
             <div>
               <p className="text-sm font-bold">Pure Typing Challenge</p>
               <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
@@ -177,7 +178,7 @@ export const PictureRevealLobbySetup: React.FC<{
       <section className="space-y-2.5">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="text-sm font-bold tracking-tight inline-flex items-center gap-1.5">
-            <Compass className="w-4 h-4 zapp-icon-accent" />
+            <Compass className="w-4 h-4 text-cyan-300" />
             <span>Picture Category</span>
           </h3>
           <span className="text-xs text-[var(--zapp-muted)]">
@@ -189,10 +190,10 @@ export const PictureRevealLobbySetup: React.FC<{
           <button
             type="button"
             onClick={() => onChange({ ...value, categoryFilter: 'all' })}
-            className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all inline-flex items-center gap-1.5 ${
+            className={`px-3.5 py-2 rounded-full border text-xs font-semibold transition-all inline-flex items-center gap-1.5 ${
               value.categoryFilter === 'all'
-                ? 'border-[var(--zapp-primary)] bg-[var(--zapp-primary)] text-white shadow-sm'
-                : 'border-[var(--zapp-border)] text-[var(--zapp-text)] hover:border-[var(--zapp-accent)]/50'
+                ? 'border-cyan-200 bg-gradient-to-r from-cyan-400 to-teal-500 text-[#04101d] shadow-[0_0_18px_rgba(34,211,238,0.3)]'
+                : 'border-[var(--zapp-border)] text-[var(--zapp-text)] hover:border-cyan-300/50'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -206,10 +207,10 @@ export const PictureRevealLobbySetup: React.FC<{
                 key={cat.id}
                 type="button"
                 onClick={() => onChange({ ...value, categoryFilter: cat.id })}
-                className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-all inline-flex items-center gap-2 ${
+                className={`px-3 py-2 rounded-full border text-xs font-semibold transition-all inline-flex items-center gap-2 ${
                   active
-                    ? 'border-[var(--zapp-primary)] bg-[var(--zapp-primary)]/15 text-[var(--zapp-text)] shadow-sm'
-                    : 'border-[var(--zapp-border)] text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:border-[var(--zapp-accent)]/50'
+                    ? 'border-cyan-300/70 bg-cyan-400/15 text-[var(--zapp-text)] shadow-[0_0_16px_rgba(34,211,238,0.2)]'
+                    : 'border-[var(--zapp-border)] text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:border-cyan-300/45'
                 }`}
               >
                 <span
@@ -229,15 +230,16 @@ export const PictureRevealLobbySetup: React.FC<{
         <p className="text-xs text-[var(--zapp-muted)]">
           Every participant sees the exact same hidden image, tile grid, and synchronized hints.
         </p>
-        <button
+        <NeonPillButton
           type="button"
-          disabled={busy}
+          variant="primary"
+          size="md"
+          loading={busy}
           onClick={onStart}
-          className="zapp-btn-primary h-11 px-6 rounded-xl text-sm font-bold inline-flex items-center gap-2 shadow-lg disabled:opacity-50"
+          leadingIcon={<Play className="w-4 h-4 fill-current" />}
         >
-          <Play className="w-4 h-4" />
-          <span>{busy ? 'Starting...' : startLabel}</span>
-        </button>
+          {busy ? 'Starting...' : startLabel}
+        </NeonPillButton>
       </div>
     </div>
   );

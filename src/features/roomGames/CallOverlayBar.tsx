@@ -150,8 +150,8 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
   if (participants.length === 0) {
     if (!onJoinVoice && !onJoinVideo) return null;
     return (
-      <div className="zapp-card rounded-2xl px-3.5 py-2.5 border border-[var(--zapp-border)] flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs text-[var(--zapp-muted)]">
+      <div className="zapp-glass rounded-2xl px-3.5 py-2.5 border border-[var(--zapp-border)] flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs text-[var(--zapp-text-muted)]">
           Talk or share video while playing (uses room call)
         </span>
         <div className="flex items-center gap-2">
@@ -159,7 +159,7 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
             <button
               type="button"
               onClick={onJoinVoice}
-              className="zapp-btn-secondary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+              className="zapp-pill-secondary h-9 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Phone className="w-3.5 h-3.5" />
               Voice
@@ -169,7 +169,7 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
             <button
               type="button"
               onClick={onJoinVideo}
-              className="zapp-btn-primary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+              className="zapp-pill-primary h-9 px-3.5 rounded-full text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Video className="w-3.5 h-3.5" />
               Video
@@ -182,11 +182,11 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
 
   return (
     <div
-      className="zapp-card rounded-2xl px-3 py-2 border border-[var(--zapp-border)] space-y-1.5"
+      className="zapp-glass rounded-2xl px-3 py-2 border border-[var(--zapp-accent)]/35 space-y-1.5"
       style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 overflow-x-auto min-w-0">
+        <div className="flex items-center gap-2.5 overflow-x-auto zapp-no-scrollbar min-w-0">
           {capped.map((p) => {
             const user = usersMap[p.uid];
             const isMe = p.uid === myUid;
@@ -209,7 +209,7 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
             );
           })}
           {overflow > 0 && (
-            <span className="text-[11px] font-semibold text-[var(--zapp-muted)] shrink-0 px-1.5">
+            <span className="text-[11px] font-semibold text-[var(--zapp-text-muted)] shrink-0 px-1.5">
               +{overflow}
             </span>
           )}
@@ -221,7 +221,7 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
               type="button"
               onClick={() => setVideoMinimized((v) => !v)}
               aria-label={videoMinimized ? 'Show video bubbles' : 'Hide video bubbles'}
-              className="zapp-btn-secondary min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center"
+              className="w-9 h-9 rounded-full zapp-icon-circle flex items-center justify-center transition"
             >
               {videoMinimized ? (
                 <Eye className="w-4 h-4" />
@@ -235,10 +235,10 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
             type="button"
             onClick={onToggleMute}
             aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-            className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center border transition-colors ${
+            className={`w-9 h-9 rounded-full flex items-center justify-center border transition ${
               isMuted
-                ? 'border-amber-400/50 bg-amber-500/12 text-amber-500 dark:text-amber-300'
-                : 'zapp-btn-secondary'
+                ? 'border-amber-400/50 bg-amber-500/15 text-amber-400'
+                : 'zapp-icon-circle'
             }`}
           >
             {isMuted ? (
@@ -252,8 +252,8 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
             type="button"
             onClick={onToggleVideo}
             aria-label={isVideoOn ? 'Turn camera off' : 'Turn camera on'}
-            className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center transition-colors ${
-              isVideoOn ? 'zapp-btn-primary' : 'zapp-btn-secondary'
+            className={`w-9 h-9 rounded-full flex items-center justify-center transition ${
+              isVideoOn ? 'zapp-pill-primary' : 'zapp-icon-circle'
             }`}
           >
             {isVideoOn ? (
@@ -267,7 +267,7 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
             type="button"
             onClick={onLeave}
             aria-label="Leave voice call"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center transition-colors"
+            className="w-9 h-9 rounded-full bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center transition shadow-[0_0_12px_rgba(244,63,94,0.35)]"
           >
             <PhoneOff className="w-4 h-4" />
           </button>
@@ -275,7 +275,7 @@ export const CallOverlayBar: React.FC<CallOverlayBarProps> = ({
       </div>
 
       {micNotice && (
-        <p className="text-[11px] text-amber-600 dark:text-amber-300 leading-snug px-1">
+        <p className="text-[11px] text-amber-400 leading-snug px-1">
           {micNotice}
         </p>
       )}

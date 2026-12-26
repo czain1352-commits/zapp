@@ -1,61 +1,65 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { CHAT_THEME_PRESETS, getChatThemePresetById } from './chatThemePresets';
-import { isHexColorDark, pickReadableForeground } from './contrastUtils';
+import { pickReadableForeground } from './contrastUtils';
 import {
-  clonePalette,
-  DEFAULT_LIGHT_PRESET_ID,
   DEFAULT_THEME_ID,
-  getPresetById,
+  getSimpleThemeById,
+  resolveSimpleThemePalette,
+  SIMPLE_THEMES,
   THEME_PRESETS,
 } from './themePresets';
 import {
-  AnimationIntensity,
+  AppearanceMode,
   BackgroundConfig,
   ChatAppearanceConfig,
-  CustomTheme,
-  GlowConfig,
+  ChatPatternType,
   ResolvedChatTheme,
+  SimpleThemeDefinition,
   ThemeMode,
   ZappPersonalizationState,
   ZappThemePalette,
+  ZappVisualSkin,
 } from './themeTypes';
 import {
-  buildVisualStudioCssVars,
-  clampVisualStudioConfig,
-  createSavedVisualCombination,
-  DEFAULT_VISUAL_STUDIO_CONFIG,
-  loadVisualStudioConfig,
-  resolveVisualStudioColors,
-  saveVisualStudioConfig,
-} from './visualStudioPresets';
-import { SavedVisualCombination, VisualStudioConfig } from './visualStudioTypes';
+  getMaterialThemeById,
+  isMaterialSkinId,
+  MaterialThemeDefinition,
+} from './materialThemes';
+import {
+  VISUAL_SKIN_STORAGE_KEY,
+  WOODEN_NATURE_COLORS,
+  WOODEN_NATURE_ID,
+  WOODEN_NATURE_PALETTE,
+} from './woodenNatureTheme';
 
-const STORAGE_KEY = 'zapp_personalization_v1';
+const STORAGE_KEY = 'zapp_simple_theme_v1';
+const LEGACY_KEYS_TO_CLEAN = [
+  'zapp_visual_studio_v1',
+  'zapp_world_theme_active_v1',
+  'zapp_world_custom_themes_v1',
+];
+
+function sanitizeVisualSkin(raw: unknown): ZappVisualSkin {
+  return isMaterialSkinId(raw) ? raw : 'original';
+}
+
+function readInitialVisualSkin(): ZappVisualSkin {
+  if (typeof window === 'undefined') return 'original';
+  try {
+    return sanitizeVisualSkin(localStorage.getItem(VISUAL_SKIN_STORAGE_KEY));
+  } catch {
+    return 'original';
+  }
+}
 
 export const DEFAULT_BACKGROUND_CONFIG: BackgroundConfig = {
   presetId: 'bg-none',
   customImageDataUrl: null,
   brightness: 100,
   blur: 0,
-  opacity: 90,
+  opacity: 100,
   gradientEnabled: false,
-  gradientColorA: '#7138E8',
-  gradientColorB: '#06B6D4',
-};
-
-export const DEFAULT_GLOW_CONFIG: GlowConfig = {
-  enabled: true,
-  color: '#38BDF8',
-  intensity: 34,
-  size: 16,
-  speed: 'normal',
-  neonButtons: false,
-  gradientButtons: true,
-  glowingBorders: true,
-  animatedOutlines: false,
-  ambientLighting: true,
-  iconLighting: false,
-  illuminatedNav: false,
+  gradientColorA: '#0077B6',
+  gradientColorB: '#005F92',
 };
 
 export const DEFAULT_CHAT_APPEARANCE: ChatAppearanceConfig = {
@@ -63,71 +67,39 @@ export const DEFAULT_CHAT_APPEARANCE: ChatAppearanceConfig = {
   perChatWallpapers: {},
   activeChatThemeId: null,
   useCustomBubbleColors: false,
-  outgoingColor: '#2563EB',
-  outgoingGradientEnd: '#4338CA',
+  outgoingColor: '#0077B6',
+  outgoingGradientEnd: '#005F92',
   outgoingTextColor: '#FFFFFF',
-  useBubbleGradient: true,
-  incomingColor: '#192542',
-  incomingTextColor: '#F1F5F9',
+  useBubbleGradient: false,
+  incomingColor: '#FFFFFF',
+  incomingTextColor: '#111827',
   pattern: 'none',
 };
 
-function createInitialState(): ZappPersonalizationState {
-  const defaultPreset = getPresetById(DEFAULT_THEME_ID);
-  const legacyDark =
-    typeof window !== 'undefined' && localStorage.getItem('zapp_theme') === 'light'
-      ? false
-      : true;
+export interface SystemColorSchemeInfo {
+  supported: boolean;
+  prefersDark: boolean;
+}
 
-  const baseState: ZappPersonalizationState = {
-    themeMode: legacyDark ? 'dark' : 'light',
-    activePresetId: legacyDark ? DEFAULT_THEME_ID : DEFAULT_LIGHT_PRESET_ID,
-    activeCustomThemeId: null,
-    favoriteThemeIds: ['midnight-sapphire', 'royal-violet', 'aurora'],
-    customThemes: [],
-    draftCustomPalette: clonePalette(defaultPreset.palette),
-    appBackground: { ...DEFAULT_BACKGROUND_CONFIG },
-    favoriteBackgroundIds: ['bg-abstract-prism', 'bg-aurora-polar'],
-    glow: { ...DEFAULT_GLOW_CONFIG },
-    animationIntensity: 'normal',
-    chatAppearance: { ...DEFAULT_CHAT_APPEARANCE },
-  };
-
-  if (typeof window === 'undefined') return baseState;
-
+/**
+ * Safely detects the operating system appearance via `prefers-color-scheme`.
+ * Falls back safely to Light Mode if detection is unavailable.
+ */
+export function detectSystemColorScheme(win?: {
+  matchMedia?: (query: string) => MediaQueryList;
+}): SystemColorSchemeInfo {
+  const target = win ?? (typeof window !== 'undefined' ? window : undefined);
+  if (!target || typeof target.matchMedia !== 'function') {
+    return { supported: false, prefersDark: false };
+  }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return baseState;
-    const parsed = JSON.parse(raw) as Partial<ZappPersonalizationState>;
-    return {
-      ...baseState,
-      ...parsed,
-      draftCustomPalette: {
-        ...baseState.draftCustomPalette,
-        ...(parsed.draftCustomPalette || {}),
-      },
-      appBackground: {
-        ...baseState.appBackground,
-        ...(parsed.appBackground || {}),
-      },
-      glow: {
-        ...baseState.glow,
-        ...(parsed.glow || {}),
-      },
-      chatAppearance: {
-        ...baseState.chatAppearance,
-        ...(parsed.chatAppearance || {}),
-        defaultWallpaper: {
-          ...baseState.chatAppearance.defaultWallpaper,
-          ...(parsed.chatAppearance?.defaultWallpaper || {}),
-        },
-        perChatWallpapers: {
-          ...(parsed.chatAppearance?.perChatWallpapers || {}),
-        },
-      },
-    };
+    const mq = target.matchMedia('(prefers-color-scheme: dark)');
+    if (!mq || typeof mq.matches !== 'boolean') {
+      return { supported: false, prefersDark: false };
+    }
+    return { supported: true, prefersDark: mq.matches };
   } catch {
-    return baseState;
+    return { supported: false, prefersDark: false };
   }
 }
 
@@ -140,212 +112,119 @@ function hexToRgbTuple(hex: string): string {
           .map((c) => c + c)
           .join('')
       : clean;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '113, 56, 232';
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '0, 119, 182';
   const r = parseInt(full.slice(0, 2), 16);
   const g = parseInt(full.slice(2, 4), 16);
   const b = parseInt(full.slice(4, 6), 16);
   return `${r}, ${g}, ${b}`;
 }
 
-function resolvePaletteForMode(
-  state: ZappPersonalizationState,
-  systemPrefersDark: boolean,
-): { palette: ZappThemePalette; isDark: boolean; activeLabel: string } {
-  if (state.themeMode === 'custom') {
-    const selectedCustom = state.customThemes.find((t) => t.id === state.activeCustomThemeId);
-    const palette = selectedCustom ? selectedCustom.palette : state.draftCustomPalette;
-    const isDark = selectedCustom ? selectedCustom.isDark : isHexDark(palette.background);
-    return {
-      palette,
-      isDark,
-      activeLabel: selectedCustom ? selectedCustom.name : 'Custom Studio Theme',
-    };
-  }
-
-  const preset = getPresetById(state.activePresetId);
-  const wantDark =
-    state.themeMode === 'system'
-      ? systemPrefersDark
-      : state.themeMode === 'dark';
-
-  if (preset.isDark === wantDark) {
-    return { palette: preset.palette, isDark: preset.isDark, activeLabel: preset.name };
-  }
-
-  // If user keeps a dark preset while choosing Light mode (or vice-versa), preserve their
-  // chosen primary/secondary/glow brand colors while adapting canvas & surface contrast cleanly.
-  if (!wantDark) {
-    return {
-      isDark: false,
-      activeLabel: `${preset.name} (Light)`,
-      palette: {
-        ...preset.palette,
-        background: '#F6F5FB',
-        surface: '#FFFFFF',
-        card: '#FFFFFF',
-        navigation: '#FFFFFF',
-        input: '#F1EFF9',
-        border: '#E2DDF3',
-        text: '#120D21',
-        mutedText: '#5E547A',
-        receivedBubble: '#EFEBF9',
-        receivedText: '#120D21',
-        buttonText: '#FFFFFF',
-      },
-    };
-  }
-
-  return {
-    isDark: true,
-    activeLabel: `${preset.name} (Dark)`,
-    palette: {
-      ...preset.palette,
-      background: '#090812',
-      surface: '#110C1F',
-      card: '#171027',
-      navigation: '#0D0919',
-      input: '#0C0917',
-      border: '#322456',
-      text: '#FFFFFF',
-      mutedText: '#C2B4EA',
-      receivedBubble: '#1D1433',
-      receivedText: '#FFFFFF',
-      buttonText: '#FFFFFF',
-    },
-  };
+function sanitizeAppearanceMode(raw: unknown): AppearanceMode {
+  if (raw === 'light' || raw === 'dark' || raw === 'system') return raw;
+  return 'system';
 }
 
-export function isHexDark(hex: string): boolean {
-  const clean = hex.replace('#', '').trim();
-  const full =
-    clean.length === 3
-      ? clean
-          .split('')
-          .map((c) => c + c)
-          .join('')
-      : clean;
-  if (!/^[0-9a-fA-F]{6}$/.test(full)) return true;
-  const r = parseInt(full.slice(0, 2), 16);
-  const g = parseInt(full.slice(2, 4), 16);
-  const b = parseInt(full.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance < 0.55;
+function sanitizeChatPattern(raw: unknown): ChatPatternType {
+  if (raw === 'dots' || raw === 'grid') return raw;
+  return 'none';
+}
+
+function createInitialState(): ZappPersonalizationState {
+  const fallback: ZappPersonalizationState = {
+    themeMode: 'system',
+    activePresetId: DEFAULT_THEME_ID,
+    customThemes: [],
+    appBackground: { ...DEFAULT_BACKGROUND_CONFIG },
+    chatAppearance: { ...DEFAULT_CHAT_APPEARANCE },
+  };
+
+  if (typeof window === 'undefined') return fallback;
+
+  try {
+    // Clean up obsolete Visual Studio / World Theme keys left by earlier versions
+    LEGACY_KEYS_TO_CLEAN.forEach((k) => {
+      try {
+        localStorage.removeItem(k);
+      } catch {
+        // ignore storage errors
+      }
+    });
+
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ZappPersonalizationState>;
+      const theme = getSimpleThemeById(parsed.activePresetId);
+      return {
+        themeMode: sanitizeAppearanceMode(parsed.themeMode),
+        activePresetId: theme.id,
+        customThemes: [],
+        appBackground: { ...DEFAULT_BACKGROUND_CONFIG },
+        chatAppearance: {
+          ...DEFAULT_CHAT_APPEARANCE,
+          pattern: sanitizeChatPattern(parsed.chatAppearance?.pattern),
+        },
+      };
+    }
+
+    // One-time migration from previous storage keys
+    const legacyRaw = localStorage.getItem('zapp_personalization_v1');
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw) as {
+        themeMode?: string;
+        activePresetId?: string;
+      };
+      const theme = getSimpleThemeById(parsed.activePresetId);
+      const mode = sanitizeAppearanceMode(parsed.themeMode);
+      return {
+        themeMode: mode,
+        activePresetId: theme.id,
+        customThemes: [],
+        appBackground: { ...DEFAULT_BACKGROUND_CONFIG },
+        chatAppearance: { ...DEFAULT_CHAT_APPEARANCE },
+      };
+    }
+
+    const simpleTheme = localStorage.getItem('zapp_theme');
+    if (simpleTheme === 'light' || simpleTheme === 'dark') {
+      return {
+        ...fallback,
+        themeMode: simpleTheme,
+      };
+    }
+  } catch {
+    // Fall back safely to defaults
+  }
+
+  return fallback;
 }
 
 function resolveChatTheme(
-  chatAppearance: ChatAppearanceConfig,
-  appPalette: ZappThemePalette,
-  appIsDark: boolean,
+  pattern: ChatPatternType,
+  palette: ZappThemePalette,
+  isDark: boolean,
 ): ResolvedChatTheme {
-  const preset = getChatThemePresetById(chatAppearance.activeChatThemeId);
-  const base: Omit<ResolvedChatTheme, 'useGradient' | 'pattern'> = preset
-    ? {
-        id: preset.id,
-        name: preset.name,
-        isUsingAppTheme: false,
-        isDark: preset.isDark,
-        background: preset.background,
-        headerBg: preset.headerBg,
-        headerText: preset.headerText,
-        headerMuted: preset.headerMuted,
-        inputBg: preset.inputBg,
-        inputText: preset.inputText,
-        inputBorder: preset.inputBorder,
-        outgoingStart: preset.outgoingStart,
-        outgoingEnd: preset.outgoingEnd,
-        outgoingText: preset.outgoingText,
-        incomingBubble: preset.incomingBubble,
-        incomingText: preset.incomingText,
-        timestampColor: preset.timestampColor,
-        accent: preset.accent,
-        border: preset.border,
-      }
-    : {
-        id: null,
-        name: 'Matches App Theme',
-        isUsingAppTheme: true,
-        isDark: appIsDark,
-        background: appPalette.background,
-        headerBg: appPalette.surface,
-        headerText: appPalette.text,
-        headerMuted: appPalette.mutedText,
-        inputBg: appPalette.input,
-        inputText: appPalette.text,
-        inputBorder: appPalette.border,
-        outgoingStart: appPalette.chatBubble,
-        outgoingEnd: appPalette.secondary,
-        outgoingText: pickReadableForeground(appPalette.chatBubble, appPalette.buttonText),
-        incomingBubble: appPalette.receivedBubble,
-        incomingText: pickReadableForeground(appPalette.receivedBubble, appPalette.receivedText),
-        timestampColor: pickReadableForeground(appPalette.background, appPalette.mutedText),
-        accent: appIsDark ? appPalette.accent : appPalette.primary,
-        border: appPalette.border,
-      };
-
-  const hasCustom = chatAppearance.useCustomBubbleColors;
-  const background =
-    hasCustom && chatAppearance.chatBackgroundColor ? chatAppearance.chatBackgroundColor : base.background;
-  const headerBg =
-    hasCustom && chatAppearance.headerBg ? chatAppearance.headerBg : base.headerBg;
-  const inputBg =
-    hasCustom && chatAppearance.inputBg ? chatAppearance.inputBg : base.inputBg;
-  const outgoingStart =
-    hasCustom && chatAppearance.outgoingColor ? chatAppearance.outgoingColor : base.outgoingStart;
-  const outgoingEnd =
-    hasCustom && chatAppearance.outgoingGradientEnd
-      ? chatAppearance.outgoingGradientEnd
-      : base.outgoingEnd;
-  const incomingBubble =
-    hasCustom && chatAppearance.incomingColor ? chatAppearance.incomingColor : base.incomingBubble;
-
-  const headerText = pickReadableForeground(
-    headerBg,
-    hasCustom && chatAppearance.headerText ? chatAppearance.headerText : base.headerText,
-  );
-  const inputText = pickReadableForeground(
-    inputBg,
-    hasCustom && chatAppearance.inputText ? chatAppearance.inputText : base.inputText,
-  );
-  const outgoingText = pickReadableForeground(
-    outgoingStart,
-    hasCustom && chatAppearance.outgoingTextColor
-      ? chatAppearance.outgoingTextColor
-      : base.outgoingText,
-  );
-  const incomingText = pickReadableForeground(
-    incomingBubble,
-    hasCustom && chatAppearance.incomingTextColor
-      ? chatAppearance.incomingTextColor
-      : base.incomingText,
-  );
-  const timestampColor = pickReadableForeground(
-    background,
-    hasCustom && chatAppearance.timestampColor
-      ? chatAppearance.timestampColor
-      : base.timestampColor,
-  );
-  const accent =
-    hasCustom && chatAppearance.accentColor ? chatAppearance.accentColor : base.accent;
-  const isDark = isHexColorDark(background);
-
   return {
-    ...base,
+    id: null,
+    name: 'Matches App Theme',
+    isUsingAppTheme: true,
     isDark,
-    background,
-    headerBg,
-    headerText,
-    headerMuted: pickReadableForeground(headerBg, base.headerMuted),
-    inputBg,
-    inputText,
-    outgoingStart,
-    outgoingEnd,
-    outgoingText,
-    incomingBubble,
-    incomingText,
-    timestampColor,
-    accent,
-    useGradient: chatAppearance.useBubbleGradient,
-    pattern: chatAppearance.pattern,
+    background: palette.chatBackground,
+    headerBg: palette.navigation,
+    headerText: palette.text,
+    headerMuted: palette.mutedText,
+    inputBg: palette.input,
+    inputText: palette.text,
+    inputBorder: palette.border,
+    outgoingStart: palette.chatBubble,
+    outgoingEnd: palette.chatBubble,
+    outgoingText: pickReadableForeground(palette.chatBubble, palette.buttonText),
+    incomingBubble: palette.receivedBubble,
+    incomingText: pickReadableForeground(palette.receivedBubble, palette.receivedText),
+    timestampColor: pickReadableForeground(palette.chatBackground, palette.mutedText),
+    accent: isDark ? palette.accent : palette.primary,
+    border: palette.border,
+    useGradient: false,
+    pattern,
   };
 }
 
@@ -353,102 +232,136 @@ interface ThemeContextValue {
   state: ZappPersonalizationState;
   palette: ZappThemePalette;
   chatTheme: ResolvedChatTheme;
+  activeTheme: SimpleThemeDefinition;
+  appearanceMode: AppearanceMode;
+  visualSkin: ZappVisualSkin;
+  isWoodenNature: boolean;
+  isMaterialSkin: boolean;
+  activeMaterial: MaterialThemeDefinition | null;
   isDark: boolean;
   activeThemeLabel: string;
   systemPrefersDark: boolean;
+  systemThemeSupported: boolean;
+  setVisualSkin: (skin: ZappVisualSkin) => void;
+  applySimpleTheme: (themeId: string, mode: AppearanceMode) => void;
   setThemeMode: (mode: ThemeMode) => void;
   toggleDarkLight: () => void;
-  applyThemePreset: (presetId: string) => void;
-  toggleFavoriteTheme: (presetId: string) => void;
   restoreDefaultTheme: () => void;
-  updateDraftPalette: (patch: Partial<ZappThemePalette>) => void;
-  loadPresetIntoCustomStudio: (presetId: string) => void;
-  saveCustomTheme: (name: string) => CustomTheme;
-  applyCustomTheme: (id: string) => void;
-  updateCustomTheme: (id: string, name: string, palette: ZappThemePalette) => void;
-  renameCustomTheme: (id: string, name: string) => void;
-  deleteCustomTheme: (id: string) => void;
-  setAppBackground: (patch: Partial<BackgroundConfig>) => void;
-  toggleFavoriteBackground: (bgId: string) => void;
-  resetAppBackground: () => void;
-  updateGlow: (patch: Partial<GlowConfig>) => void;
-  setAnimationIntensity: (intensity: AnimationIntensity) => void;
-  updateChatAppearance: (patch: Partial<ChatAppearanceConfig>) => void;
-  applyChatThemePreset: (presetId: string) => void;
-  resetChatThemeToApp: () => void;
-  setChatWallpaper: (chatId: string, config: BackgroundConfig) => void;
-  resetChatWallpaper: (chatId: string) => void;
+  resetAllPersonalization: () => void;
+  setChatPattern: (pattern: ChatPatternType) => void;
   clearWallpaperImages: () => void;
   importPersonalizationState: (incoming: Partial<ZappPersonalizationState>) => void;
-  resetAllPersonalization: () => void;
-  visualStudio: VisualStudioConfig;
-  applyVisualStudio: (config: VisualStudioConfig) => void;
-  setVisualStudioEnabled: (enabled: boolean) => void;
-  saveVisualCombination: (name: string, config: VisualStudioConfig) => SavedVisualCombination;
-  deleteVisualCombination: (id: string) => void;
-  restoreOriginalDesign: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<ZappPersonalizationState>(createInitialState);
-  const [visualStudio, setVisualStudio] = useState<VisualStudioConfig>(loadVisualStudioConfig);
-  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : true,
+  const [visualSkin, setVisualSkinState] = useState<ZappVisualSkin>(readInitialVisualSkin);
+  const [systemScheme, setSystemScheme] = useState<SystemColorSchemeInfo>(() =>
+    detectSystemColorScheme(),
   );
 
+  const activeMaterial = useMemo(() => getMaterialThemeById(visualSkin), [visualSkin]);
+  const isMaterialSkin = activeMaterial !== null;
+  const isWoodenNature = visualSkin === WOODEN_NATURE_ID;
+  const appearanceMode: AppearanceMode = sanitizeAppearanceMode(state.themeMode);
+  const systemPrefersDark = systemScheme.prefersDark;
+  const systemThemeSupported = systemScheme.supported;
+
+  // Listen for live OS appearance changes without restart
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const listener = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
-    mq.addEventListener('change', listener);
-    return () => mq.removeEventListener('change', listener);
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      setSystemScheme({ supported: false, prefersDark: false });
+      return;
+    }
+    try {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      setSystemScheme({ supported: true, prefersDark: Boolean(mq.matches) });
+      const listener = (e: MediaQueryListEvent) => {
+        setSystemScheme({ supported: true, prefersDark: Boolean(e.matches) });
+      };
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', listener);
+        return () => mq.removeEventListener('change', listener);
+      }
+      mq.addListener(listener);
+      return () => mq.removeListener(listener);
+    } catch {
+      setSystemScheme({ supported: false, prefersDark: false });
+    }
   }, []);
 
-  const resolved = useMemo(
-    () => resolvePaletteForMode(state, systemPrefersDark),
-    [state, systemPrefersDark],
-  );
+  const isDark = activeMaterial
+    ? activeMaterial.isDark
+    : appearanceMode === 'system'
+      ? systemPrefersDark
+      : appearanceMode === 'dark';
+
+  const resolved = useMemo(() => {
+    const base = resolveSimpleThemePalette(state.activePresetId, isDark);
+    if (isWoodenNature) {
+      return {
+        theme: base.theme,
+        palette: WOODEN_NATURE_PALETTE,
+      };
+    }
+    if (activeMaterial) {
+      return {
+        theme: base.theme,
+        palette: activeMaterial.palette,
+      };
+    }
+    return base;
+  }, [state.activePresetId, isDark, isWoodenNature, activeMaterial]);
 
   const resolvedChatTheme = useMemo(
-    () => resolveChatTheme(state.chatAppearance, resolved.palette, resolved.isDark),
-    [state.chatAppearance, resolved.palette, resolved.isDark],
+    () => resolveChatTheme(state.chatAppearance.pattern, resolved.palette, isDark),
+    [state.chatAppearance.pattern, resolved.palette, isDark],
   );
 
-  // Persist personalization to localStorage safely (debounced to avoid main-thread stalls)
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      try {
-        const activeBg = visualStudio.enabled
-          ? resolveVisualStudioColors(visualStudio, resolved.isDark).canvas
-          : resolved.palette.background;
-        const activeThemeColor = visualStudio.enabled
-          ? resolveVisualStudioColors(visualStudio, resolved.isDark).primary
-          : resolved.palette.primary;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        localStorage.setItem('zapp_theme', resolved.isDark ? 'dark' : 'light');
-        localStorage.setItem('zapp_theme_bg', activeBg);
-        localStorage.setItem('zapp_theme_color', activeThemeColor);
-      } catch {
-        // Ignore quota errors if user uploads an oversized image; core app continues working
-      }
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [state, resolved.isDark, resolved.palette.background, resolved.palette.primary, visualStudio]);
+  const activeThemeLabel = activeMaterial
+    ? activeMaterial.name
+    : appearanceMode === 'system'
+      ? `${resolved.theme.name} · System (${isDark ? 'Dark' : 'Light'})`
+      : `${resolved.theme.name} · ${isDark ? 'Dark' : 'Light'}`;
 
-  // Persist independent Zapp Visual Studio settings separately
+  // Persist selected theme, appearance mode & visual skin cleanly
   useEffect(() => {
-    saveVisualStudioConfig(visualStudio);
-  }, [visualStudio]);
+    try {
+      localStorage.setItem(VISUAL_SKIN_STORAGE_KEY, visualSkin);
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          themeMode: appearanceMode,
+          activePresetId: resolved.theme.id,
+          chatAppearance: { pattern: state.chatAppearance.pattern },
+        }),
+      );
+      localStorage.setItem('zapp_theme', isDark ? 'dark' : 'light');
+      localStorage.setItem('zapp_theme_bg', resolved.palette.background);
+      localStorage.setItem(
+        'zapp_theme_color',
+        activeMaterial ? activeMaterial.metaThemeColor : resolved.palette.primary,
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [
+    visualSkin,
+    activeMaterial,
+    appearanceMode,
+    resolved.theme.id,
+    resolved.palette.background,
+    resolved.palette.primary,
+    isDark,
+    state.chatAppearance.pattern,
+  ]);
 
-  // Apply semantic CSS variables, dark class, animation mode, and glow flags to <html>
+  // Apply clean semantic CSS variables to <html>
   useEffect(() => {
     const root = document.documentElement;
-    const { palette, isDark } = resolved;
-    const { glow, animationIntensity } = state;
+    const { palette } = resolved;
 
     if (isDark) {
       root.classList.add('dark');
@@ -456,39 +369,66 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       root.classList.remove('dark');
     }
 
-    root.setAttribute('data-anim', animationIntensity);
-    root.setAttribute('data-glow', glow.enabled ? 'on' : 'off');
-    root.setAttribute('data-glow-buttons', glow.enabled && glow.neonButtons ? 'on' : 'off');
-    root.setAttribute('data-gradient-buttons', glow.gradientButtons ? 'on' : 'off');
-    root.setAttribute('data-glow-borders', glow.enabled && glow.glowingBorders ? 'on' : 'off');
-    root.setAttribute('data-animated-outlines', glow.enabled && glow.animatedOutlines ? 'on' : 'off');
-    root.setAttribute('data-icon-glow', glow.enabled && glow.iconLighting ? 'on' : 'off');
-    root.setAttribute('data-nav-glow', glow.enabled && glow.illuminatedNav ? 'on' : 'off');
+    // Remove all legacy visual/glow/world/soft attributes
+    [
+      'data-anim',
+      'data-glow',
+      'data-glow-buttons',
+      'data-gradient-buttons',
+      'data-glow-borders',
+      'data-animated-outlines',
+      'data-icon-glow',
+      'data-nav-glow',
+      'data-world-theme',
+      'data-soft-design',
+      'data-visual-category',
+      'data-soft-style',
+      'data-soft-shape',
+      'data-soft-icons',
+      'data-soft-anim',
+      'data-low-perf',
+    ].forEach((attr) => root.removeAttribute(attr));
 
-    const glowOpacity = glow.enabled ? Math.max(0.08, Math.min(0.85, glow.intensity / 100)) : 0;
-    const glowSpeedSec = glow.speed === 'fast' ? '2.4s' : glow.speed === 'slow' ? '7s' : '4.2s';
-    const animScale =
-      animationIntensity === 'off'
-        ? '0'
-        : animationIntensity === 'subtle'
-          ? '0.65'
-          : animationIntensity === 'ultra'
-            ? '1.35'
-            : '1';
+    root.setAttribute('data-theme', activeMaterial ? activeMaterial.id : resolved.theme.id);
+    root.setAttribute('data-mode', isDark ? 'dark' : 'light');
+    if (activeMaterial) {
+      root.setAttribute('data-skin', activeMaterial.id);
+      root.setAttribute('data-material', 'true');
+    } else {
+      root.removeAttribute('data-skin');
+      root.removeAttribute('data-material');
+    }
 
     const safeButtonText = pickReadableForeground(palette.button, palette.buttonText);
     const safeCardText = pickReadableForeground(palette.card, palette.text);
+    const safeMutedText = pickReadableForeground(palette.card, palette.mutedText);
     const safeReceivedText = pickReadableForeground(palette.receivedBubble, palette.receivedText);
+    const safeStats = pickReadableForeground(palette.card, palette.statsColor);
+    const safeBadgeText = pickReadableForeground(palette.badgeColor, '#FFFFFF');
+    const primaryRgb = hexToRgbTuple(palette.primary);
+    const accentRgb = hexToRgbTuple(isDark ? palette.accent : palette.primary);
 
     const vars: Record<string, string> = {
+      '--wn-dark-wood': WOODEN_NATURE_COLORS.darkWood,
+      '--wn-natural-wood': WOODEN_NATURE_COLORS.naturalWood,
+      '--wn-gold': WOODEN_NATURE_COLORS.goldenYellow,
+      '--wn-cream': WOODEN_NATURE_COLORS.cream,
+      '--wn-leaf': WOODEN_NATURE_COLORS.leafGreen,
+      '--wn-deep-brown': WOODEN_NATURE_COLORS.deepBrown,
       '--zapp-primary': palette.primary,
-      '--zapp-primary-rgb': hexToRgbTuple(palette.primary),
+      '--zapp-primary-rgb': primaryRgb,
       '--zapp-secondary': palette.secondary,
       '--zapp-secondary-rgb': hexToRgbTuple(palette.secondary),
       '--zapp-accent': palette.accent,
       '--zapp-bg': palette.background,
       '--zapp-surface': palette.surface,
       '--zapp-card': palette.card,
+      '--zapp-card-hover': palette.cardHover,
+      '--zapp-banner': palette.banner,
+      // Keep glass tokens mapped cleanly to solid card surfaces & normal borders
+      '--zapp-glass-bg': palette.card,
+      '--zapp-glass-border': palette.border,
+      '--zapp-glass-highlight': 'transparent',
       '--zapp-button': palette.button,
       '--zapp-button-text': safeButtonText,
       '--zapp-icon': palette.icon,
@@ -496,17 +436,23 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       '--zapp-border': palette.border,
       '--zapp-bubble': palette.chatBubble,
       '--zapp-input': palette.input,
-      '--zapp-glow': glow.color || palette.glow,
-      '--zapp-glow-rgb': hexToRgbTuple(glow.color || palette.glow),
+      // Keep glow tokens aliased quietly to primary/accent for any legacy CSS references
+      '--zapp-glow': isDark ? palette.accent : palette.primary,
+      '--zapp-glow-rgb': accentRgb,
       '--zapp-text': safeCardText,
-      '--zapp-muted': palette.mutedText,
+      '--zapp-muted': safeMutedText,
+      '--zapp-text-muted': safeMutedText,
+      '--zapp-surface-2': palette.surface,
+      '--zapp-accent-soft': activeMaterial
+        ? activeMaterial.accentSoft
+        : `rgba(${primaryRgb}, ${isDark ? 0.18 : 0.1})`,
       '--zapp-received-bubble': palette.receivedBubble,
       '--zapp-received-text': safeReceivedText,
-      '--zapp-glow-size': `${glow.size}px`,
-      '--zapp-glow-opacity': String(glowOpacity),
-      '--zapp-glow-speed': glowSpeedSec,
-      '--zapp-anim-scale': animScale,
-      // Scoped Chat Theme CSS Variables (independent from main App theme)
+      '--zapp-stats': safeStats,
+      '--zapp-badge': palette.badgeColor,
+      '--zapp-badge-text': safeBadgeText,
+      '--zapp-chat-default-bg': palette.chatBackground,
+      // Chat theme tokens match the selected theme cleanly
       '--zapp-chat-bg': resolvedChatTheme.background,
       '--zapp-chat-header': resolvedChatTheme.headerBg,
       '--zapp-chat-header-text': resolvedChatTheme.headerText,
@@ -525,436 +471,138 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
 
     Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
-
-    // Independent Zapp Visual Studio layer — strictly inactive unless manually enabled
-    if (visualStudio.enabled) {
-      const vsVars = buildVisualStudioCssVars(visualStudio, isDark);
-      const vsColors = resolveVisualStudioColors(visualStudio, isDark);
-
-      root.setAttribute('data-soft-design', 'on');
-      root.setAttribute('data-visual-category', visualStudio.category);
-      root.setAttribute('data-soft-style', visualStudio.styleId);
-      root.setAttribute('data-soft-shape', visualStudio.buttonShape);
-      root.setAttribute('data-soft-icons', visualStudio.iconStyle);
-      root.setAttribute(
-        'data-soft-anim',
-        visualStudio.lowPerformanceMode ? 'off' : visualStudio.animationLevel,
-      );
-      root.setAttribute('data-low-perf', visualStudio.lowPerformanceMode ? 'on' : 'off');
-
-      Object.entries(vsVars).forEach(([k, v]) => root.style.setProperty(k, v));
-
-      // Harmonize semantic palette tokens while preserving readable text contrast
-      root.style.setProperty('--zapp-primary', vsColors.primary);
-      root.style.setProperty('--zapp-primary-rgb', hexToRgbTuple(vsColors.primary));
-      root.style.setProperty('--zapp-secondary', vsColors.secondary);
-      root.style.setProperty('--zapp-secondary-rgb', hexToRgbTuple(vsColors.secondary));
-      root.style.setProperty('--zapp-button', vsColors.primary);
-      root.style.setProperty('--zapp-bubble', vsColors.primary);
-      root.style.setProperty('--zapp-glow', vsColors.primary);
-      root.style.setProperty('--zapp-glow-rgb', hexToRgbTuple(vsColors.primary));
-      root.style.setProperty('--zapp-bg', vsColors.canvas);
-      root.style.setProperty('--zapp-surface', vsColors.surface);
-      root.style.setProperty('--zapp-card', vsColors.card);
-      root.style.setProperty('--zapp-nav', vsColors.nav);
-      root.style.setProperty('--zapp-input', vsColors.input);
-      root.style.setProperty('--zapp-border', vsColors.border);
-
-      // Dark Glass keeps crisp light text even if user was in light mode
-      if (visualStudio.styleId === 'dark-glass') {
-        root.style.setProperty('--zapp-text', '#F8FAFC');
-        root.style.setProperty('--zapp-muted', '#CBD5E1');
-        root.style.setProperty('--zapp-received-bubble', 'rgba(15, 23, 42, 0.56)');
-        root.style.setProperty('--zapp-received-text', '#F8FAFC');
-      }
-    } else {
-      root.removeAttribute('data-soft-design');
-      root.removeAttribute('data-visual-category');
-      root.removeAttribute('data-soft-style');
-      root.removeAttribute('data-soft-shape');
-      root.removeAttribute('data-soft-icons');
-      root.removeAttribute('data-soft-anim');
-      root.removeAttribute('data-low-perf');
-      const cleanupKeys = Object.keys(
-        buildVisualStudioCssVars(DEFAULT_VISUAL_STUDIO_CONFIG, isDark),
-      );
-      cleanupKeys.forEach((k) => root.style.removeProperty(k));
-    }
-
-    const activeCanvasBg = visualStudio.enabled
-      ? resolveVisualStudioColors(visualStudio, isDark).canvas
-      : palette.background;
-    root.style.backgroundColor = activeCanvasBg;
+    root.style.backgroundColor = palette.background;
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute(
         'content',
-        visualStudio.enabled
-          ? resolveVisualStudioColors(visualStudio, isDark).primary
-          : palette.primary,
+        activeMaterial ? activeMaterial.metaThemeColor : palette.primary,
       );
     }
-  }, [resolved, resolvedChatTheme, state, visualStudio]);
+  }, [resolved, resolvedChatTheme, isDark, activeMaterial]);
 
   const value: ThemeContextValue = useMemo(
     () => ({
       state,
       palette: resolved.palette,
       chatTheme: resolvedChatTheme,
-      isDark: resolved.isDark,
-      activeThemeLabel: resolved.activeLabel,
+      activeTheme: resolved.theme,
+      appearanceMode,
+      visualSkin,
+      isWoodenNature,
+      isMaterialSkin,
+      activeMaterial,
+      isDark,
+      activeThemeLabel,
       systemPrefersDark,
-      setThemeMode: (themeMode) => {
-        setState((prev) => ({ ...prev, themeMode }));
+      systemThemeSupported,
+      setVisualSkin: (skin) => {
+        setVisualSkinState(sanitizeVisualSkin(skin));
+      },
+      applySimpleTheme: (themeId, mode) => {
+        const theme = getSimpleThemeById(themeId);
+        const safeMode = sanitizeAppearanceMode(mode);
+        if (safeMode === 'system') {
+          setSystemScheme(detectSystemColorScheme());
+        }
+        setVisualSkinState('original');
+        setState((prev) => ({
+          ...prev,
+          activePresetId: theme.id,
+          themeMode: safeMode,
+        }));
+      },
+      setThemeMode: (mode) => {
+        const safeMode = sanitizeAppearanceMode(mode);
+        if (safeMode === 'system') {
+          setSystemScheme(detectSystemColorScheme());
+        }
+        setVisualSkinState('original');
+        setState((prev) => ({ ...prev, themeMode: safeMode }));
       },
       toggleDarkLight: () => {
-        setState((prev) => {
-          const nextIsDark = !resolved.isDark;
-          return {
-            ...prev,
-            themeMode: nextIsDark ? 'dark' : 'light',
-          };
-        });
-      },
-      applyThemePreset: (presetId) => {
-        const preset = getPresetById(presetId);
+        if (isMaterialSkin) {
+          setVisualSkinState('original');
+          setState((prev) => ({ ...prev, themeMode: isDark ? 'light' : 'dark' }));
+          return;
+        }
         setState((prev) => ({
           ...prev,
-          activePresetId: preset.id,
-          themeMode: preset.isDark ? 'dark' : 'light',
-          glow: {
-            ...prev.glow,
-            color: preset.palette.glow,
-          },
+          themeMode: isDark ? 'light' : 'dark',
         }));
-      },
-      toggleFavoriteTheme: (presetId) => {
-        setState((prev) => {
-          const exists = prev.favoriteThemeIds.includes(presetId);
-          return {
-            ...prev,
-            favoriteThemeIds: exists
-              ? prev.favoriteThemeIds.filter((id) => id !== presetId)
-              : [...prev.favoriteThemeIds, presetId],
-          };
-        });
       },
       restoreDefaultTheme: () => {
-        const def = getPresetById(DEFAULT_THEME_ID);
+        setSystemScheme(detectSystemColorScheme());
+        setVisualSkinState('original');
         setState((prev) => ({
           ...prev,
-          themeMode: 'dark',
-          activePresetId: def.id,
-          activeCustomThemeId: null,
-          glow: { ...DEFAULT_GLOW_CONFIG, color: def.palette.glow },
-        }));
-      },
-      updateDraftPalette: (patch) => {
-        setState((prev) => ({
-          ...prev,
-          themeMode: 'custom',
-          activeCustomThemeId: null,
-          draftCustomPalette: {
-            ...prev.draftCustomPalette,
-            ...patch,
-          },
-          glow: patch.glow ? { ...prev.glow, color: patch.glow } : prev.glow,
-        }));
-      },
-      loadPresetIntoCustomStudio: (presetId) => {
-        const preset = getPresetById(presetId);
-        setState((prev) => ({
-          ...prev,
-          themeMode: 'custom',
-          activeCustomThemeId: null,
-          draftCustomPalette: clonePalette(preset.palette),
-          glow: { ...prev.glow, color: preset.palette.glow },
-        }));
-      },
-      saveCustomTheme: (name) => {
-        const trimmed = name.trim() || `My Theme ${state.customThemes.length + 1}`;
-        const now = Date.now();
-        const created: CustomTheme = {
-          id: `custom-${now}`,
-          name: trimmed,
-          isDark: isHexDark(state.draftCustomPalette.background),
-          palette: clonePalette(state.draftCustomPalette),
-          createdAt: now,
-          updatedAt: now,
-        };
-        setState((prev) => ({
-          ...prev,
-          themeMode: 'custom',
-          activeCustomThemeId: created.id,
-          customThemes: [created, ...prev.customThemes],
-        }));
-        return created;
-      },
-      applyCustomTheme: (id) => {
-        setState((prev) => {
-          const found = prev.customThemes.find((t) => t.id === id);
-          if (!found) return prev;
-          return {
-            ...prev,
-            themeMode: 'custom',
-            activeCustomThemeId: found.id,
-            draftCustomPalette: clonePalette(found.palette),
-            glow: { ...prev.glow, color: found.palette.glow },
-          };
-        });
-      },
-      updateCustomTheme: (id, name, palette) => {
-        setState((prev) => ({
-          ...prev,
-          customThemes: prev.customThemes.map((t) =>
-            t.id === id
-              ? {
-                  ...t,
-                  name: name.trim() || t.name,
-                  isDark: isHexDark(palette.background),
-                  palette: clonePalette(palette),
-                  updatedAt: Date.now(),
-                }
-              : t,
-          ),
-        }));
-      },
-      renameCustomTheme: (id, name) => {
-        const trimmed = name.trim();
-        if (!trimmed) return;
-        setState((prev) => ({
-          ...prev,
-          customThemes: prev.customThemes.map((t) =>
-            t.id === id ? { ...t, name: trimmed, updatedAt: Date.now() } : t,
-          ),
-        }));
-      },
-      deleteCustomTheme: (id) => {
-        setState((prev) => ({
-          ...prev,
-          customThemes: prev.customThemes.filter((t) => t.id !== id),
-          activeCustomThemeId: prev.activeCustomThemeId === id ? null : prev.activeCustomThemeId,
-          themeMode: prev.activeCustomThemeId === id ? 'dark' : prev.themeMode,
-        }));
-      },
-      setAppBackground: (patch) => {
-        setState((prev) => ({
-          ...prev,
-          appBackground: {
-            ...prev.appBackground,
-            ...patch,
-          },
-        }));
-      },
-      toggleFavoriteBackground: (bgId) => {
-        setState((prev) => {
-          const exists = prev.favoriteBackgroundIds.includes(bgId);
-          return {
-            ...prev,
-            favoriteBackgroundIds: exists
-              ? prev.favoriteBackgroundIds.filter((id) => id !== bgId)
-              : [...prev.favoriteBackgroundIds, bgId],
-          };
-        });
-      },
-      resetAppBackground: () => {
-        setState((prev) => ({
-          ...prev,
-          appBackground: { ...DEFAULT_BACKGROUND_CONFIG },
-        }));
-      },
-      updateGlow: (patch) => {
-        setState((prev) => ({
-          ...prev,
-          glow: {
-            ...prev.glow,
-            ...patch,
-          },
-        }));
-      },
-      setAnimationIntensity: (animationIntensity) => {
-        setState((prev) => ({ ...prev, animationIntensity }));
-      },
-      updateChatAppearance: (patch) => {
-        setState((prev) => ({
-          ...prev,
+          themeMode: 'system',
+          activePresetId: DEFAULT_THEME_ID,
           chatAppearance: {
             ...prev.chatAppearance,
-            ...patch,
-          },
-        }));
-      },
-      applyChatThemePreset: (presetId) => {
-        const preset = getChatThemePresetById(presetId);
-        if (!preset) return;
-        setState((prev) => ({
-          ...prev,
-          chatAppearance: {
-            ...prev.chatAppearance,
-            activeChatThemeId: preset.id,
-            useCustomBubbleColors: false,
-            outgoingColor: preset.outgoingStart,
-            outgoingGradientEnd: preset.outgoingEnd,
-            outgoingTextColor: preset.outgoingText,
-            incomingColor: preset.incomingBubble,
-            incomingTextColor: preset.incomingText,
-            chatBackgroundColor: preset.background,
-            headerBg: preset.headerBg,
-            headerText: preset.headerText,
-            inputBg: preset.inputBg,
-            inputText: preset.inputText,
-            timestampColor: preset.timestampColor,
-            accentColor: preset.accent,
-            pattern: preset.pattern,
-          },
-        }));
-      },
-      resetChatThemeToApp: () => {
-        setState((prev) => ({
-          ...prev,
-          chatAppearance: {
-            ...prev.chatAppearance,
-            activeChatThemeId: null,
-            useCustomBubbleColors: false,
-            chatBackgroundColor: undefined,
-            headerBg: undefined,
-            headerText: undefined,
-            inputBg: undefined,
-            inputText: undefined,
-            outgoingTextColor: undefined,
-            timestampColor: undefined,
-            accentColor: undefined,
             pattern: 'none',
           },
         }));
       },
-      setChatWallpaper: (chatId, config) => {
-        setState((prev) => ({
-          ...prev,
-          chatAppearance: {
-            ...prev.chatAppearance,
-            perChatWallpapers: {
-              ...prev.chatAppearance.perChatWallpapers,
-              [chatId]: { ...config },
-            },
-          },
-        }));
-      },
-      resetChatWallpaper: (chatId) => {
-        setState((prev) => {
-          const next = { ...prev.chatAppearance.perChatWallpapers };
-          delete next[chatId];
-          return {
-            ...prev,
-            chatAppearance: {
-              ...prev.chatAppearance,
-              perChatWallpapers: next,
-            },
-          };
-        });
-      },
-      clearWallpaperImages: () => {
-        setState((prev) => {
-          const cleanedPerChat: Record<string, BackgroundConfig> = {};
-          Object.entries(prev.chatAppearance.perChatWallpapers).forEach(([id, cfg]) => {
-            cleanedPerChat[id] = { ...cfg, customImageDataUrl: null };
-          });
-          return {
-            ...prev,
-            appBackground: { ...prev.appBackground, customImageDataUrl: null },
-            chatAppearance: {
-              ...prev.chatAppearance,
-              defaultWallpaper: {
-                ...prev.chatAppearance.defaultWallpaper,
-                customImageDataUrl: null,
-              },
-              perChatWallpapers: cleanedPerChat,
-            },
-          };
-        });
-      },
-      importPersonalizationState: (incoming) => {
-        setState((prev) => ({
-          ...prev,
-          ...incoming,
-          draftCustomPalette: {
-            ...prev.draftCustomPalette,
-            ...(incoming.draftCustomPalette || {}),
-          },
-          appBackground: {
-            ...prev.appBackground,
-            ...(incoming.appBackground || {}),
-          },
-          glow: {
-            ...prev.glow,
-            ...(incoming.glow || {}),
-          },
-          chatAppearance: {
-            ...prev.chatAppearance,
-            ...(incoming.chatAppearance || {}),
-            defaultWallpaper: {
-              ...prev.chatAppearance.defaultWallpaper,
-              ...(incoming.chatAppearance?.defaultWallpaper || {}),
-            },
-            perChatWallpapers: {
-              ...(incoming.chatAppearance?.perChatWallpapers || prev.chatAppearance.perChatWallpapers),
-            },
-          },
-        }));
-      },
       resetAllPersonalization: () => {
-        const def = getPresetById(DEFAULT_THEME_ID);
+        setSystemScheme(detectSystemColorScheme());
+        setVisualSkinState('original');
         setState({
-          themeMode: 'dark',
-          activePresetId: def.id,
-          activeCustomThemeId: null,
-          favoriteThemeIds: ['midnight-sapphire', 'royal-violet', 'aurora'],
+          themeMode: 'system',
+          activePresetId: DEFAULT_THEME_ID,
           customThemes: [],
-          draftCustomPalette: clonePalette(def.palette),
           appBackground: { ...DEFAULT_BACKGROUND_CONFIG },
-          favoriteBackgroundIds: ['bg-abstract-prism', 'bg-aurora-polar'],
-          glow: { ...DEFAULT_GLOW_CONFIG },
-          animationIntensity: 'normal',
           chatAppearance: { ...DEFAULT_CHAT_APPEARANCE },
         });
       },
-      visualStudio,
-      applyVisualStudio: (nextConfig) => {
-        setVisualStudio((prev) =>
-          clampVisualStudioConfig({
-            ...nextConfig,
-            savedCombinations: nextConfig.savedCombinations ?? prev.savedCombinations,
-            enabled: true,
-          }),
-        );
+      setChatPattern: (pattern) => {
+        setState((prev) => ({
+          ...prev,
+          chatAppearance: {
+            ...prev.chatAppearance,
+            pattern: sanitizeChatPattern(pattern),
+          },
+        }));
       },
-      setVisualStudioEnabled: (enabled) => {
-        setVisualStudio((prev) => clampVisualStudioConfig({ ...prev, enabled }));
+      clearWallpaperImages: () => {
+        setState((prev) => ({
+          ...prev,
+          appBackground: { ...DEFAULT_BACKGROUND_CONFIG },
+          chatAppearance: {
+            ...DEFAULT_CHAT_APPEARANCE,
+            pattern: prev.chatAppearance.pattern,
+          },
+        }));
       },
-      saveVisualCombination: (name, config) => {
-        const created = createSavedVisualCombination(name, config);
-        setVisualStudio((prev) =>
-          clampVisualStudioConfig({
-            ...prev,
-            savedCombinations: [created, ...prev.savedCombinations].slice(0, 16),
-          }),
-        );
-        return created;
-      },
-      deleteVisualCombination: (id) => {
-        setVisualStudio((prev) =>
-          clampVisualStudioConfig({
-            ...prev,
-            savedCombinations: prev.savedCombinations.filter((c) => c.id !== id),
-          }),
-        );
-      },
-      restoreOriginalDesign: () => {
-        setVisualStudio((prev) => clampVisualStudioConfig({ ...prev, enabled: false }));
+      importPersonalizationState: (incoming) => {
+        const theme = getSimpleThemeById(incoming.activePresetId);
+        const mode = sanitizeAppearanceMode(incoming.themeMode);
+        setState((prev) => ({
+          ...prev,
+          themeMode: mode,
+          activePresetId: theme.id,
+          chatAppearance: {
+            ...DEFAULT_CHAT_APPEARANCE,
+            pattern: sanitizeChatPattern(incoming.chatAppearance?.pattern),
+          },
+        }));
       },
     }),
-    [state, resolved, resolvedChatTheme, systemPrefersDark, visualStudio],
+    [
+      state,
+      resolved,
+      resolvedChatTheme,
+      appearanceMode,
+      visualSkin,
+      isWoodenNature,
+      isMaterialSkin,
+      activeMaterial,
+      isDark,
+      activeThemeLabel,
+      systemPrefersDark,
+      systemThemeSupported,
+    ],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -968,4 +616,4 @@ export function useZappTheme(): ThemeContextValue {
   return ctx;
 }
 
-export { THEME_PRESETS, CHAT_THEME_PRESETS };
+export { SIMPLE_THEMES, THEME_PRESETS };

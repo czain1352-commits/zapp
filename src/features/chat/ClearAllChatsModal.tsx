@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Loader2, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Trash2 } from 'lucide-react';
+import { GlassSurface, NeonPillButton, SheetModalFrame } from '../../components/ui';
 
 interface ClearAllChatsModalProps {
   chatsCount: number;
@@ -31,107 +32,84 @@ export const ClearAllChatsModal: React.FC<ClearAllChatsModalProps> = ({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Clear all chats confirmation"
-      className="fixed inset-0 z-[100] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 zapp-enter"
-      onClick={() => {
+    <SheetModalFrame
+      open
+      onClose={() => {
         if (!clearing) onClose();
       }}
-    >
-      <div
-        className="zapp-card w-full max-w-md rounded-3xl overflow-hidden shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-[var(--zapp-border)] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-            <h2 className="text-base font-bold truncate">Clear All Chats</h2>
-          </div>
-
-          <button
-            type="button"
+      title="Clear All Chats"
+      ariaLabel="Clear all chats confirmation"
+      maxWidthClass="max-w-md"
+      zIndexClass="z-[100]"
+      leading={
+        <div className="w-9 h-9 rounded-full bg-rose-500/15 border border-rose-400/30 text-rose-400 flex items-center justify-center shrink-0">
+          <AlertTriangle className="w-4 h-4" />
+        </div>
+      }
+      footer={
+        <div className="flex items-center justify-end gap-2">
+          <NeonPillButton
+            variant="secondary"
+            size="sm"
             disabled={clearing}
             onClick={onClose}
-            aria-label="Close confirmation dialog"
-            className="zapp-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center shrink-0 disabled:opacity-50"
           >
-            <X className="w-4 h-4" />
-          </button>
+            Cancel
+          </NeonPillButton>
+          {chatsCount > 0 && (
+            <NeonPillButton
+              variant="danger"
+              size="sm"
+              disabled={!confirmed || clearing}
+              loading={clearing}
+              leadingIcon={<Trash2 className="w-3.5 h-3.5" />}
+              onClick={() => void handleConfirm()}
+            >
+              {clearing ? 'Clearing...' : 'Clear My Chats'}
+            </NeonPillButton>
+          )}
         </div>
+      }
+    >
+      <div className="space-y-4">
+        {chatsCount === 0 ? (
+          <p className="text-sm text-[var(--zapp-muted)] leading-relaxed">
+            You do not have any direct chat conversations to clear right now.
+          </p>
+        ) : (
+          <>
+            <div className="space-y-2 text-sm leading-relaxed">
+              <p className="font-medium">
+                Clear your message history across{' '}
+                <span className="font-bold tabular-nums">{chatsCount}</span>{' '}
+                {chatsCount === 1 ? 'conversation' : 'conversations'}?
+              </p>
+              <p className="text-xs text-[var(--zapp-muted)] leading-relaxed">
+                This clears messages strictly from your own view on your account. Other people
+                in your conversations will keep their own copy, and your friends list will remain
+                unchanged.
+              </p>
+            </div>
 
-        <div className="p-5 space-y-4">
-          {chatsCount === 0 ? (
-            <p className="text-sm text-[var(--zapp-muted)] leading-relaxed">
-              You do not have any direct chat conversations to clear right now.
-            </p>
-          ) : (
-            <>
-              <div className="space-y-2 text-sm leading-relaxed">
-                <p className="font-medium">
-                  Clear your message history across{' '}
-                  <span className="font-bold tabular-nums">{chatsCount}</span>{' '}
-                  {chatsCount === 1 ? 'conversation' : 'conversations'}?
-                </p>
-                <p className="text-xs text-[var(--zapp-muted)] leading-relaxed">
-                  This clears messages strictly from your own view on your account. Other people
-                  in your conversations will keep their own copy, and your friends list will remain
-                  unchanged.
-                </p>
-              </div>
-
-              <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] text-xs font-medium cursor-pointer">
+            <GlassSurface variant="subtle" radius="2xl" padding="sm">
+              <label className="flex items-start gap-2.5 text-xs font-medium cursor-pointer">
                 <input
                   type="checkbox"
                   checked={confirmed}
                   disabled={clearing}
                   onChange={(e) => setConfirmed(e.target.checked)}
-                  className="w-4 h-4 mt-0.5 accent-rose-600 shrink-0"
+                  className="w-4 h-4 mt-0.5 accent-rose-500 shrink-0"
                 />
                 <span className="leading-snug">
                   I understand this will hide all existing direct chat messages from my account.
                 </span>
               </label>
-            </>
-          )}
+            </GlassSurface>
+          </>
+        )}
 
-          {error && <p className="text-xs text-rose-500">{error}</p>}
-
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <button
-              type="button"
-              disabled={clearing}
-              onClick={onClose}
-              className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            {chatsCount > 0 && (
-              <button
-                type="button"
-                disabled={!confirmed || clearing}
-                onClick={() => void handleConfirm()}
-                className="h-10 px-4 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center gap-1.5 disabled:opacity-45 transition-colors"
-              >
-                {clearing ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Clearing...
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Clear My Chats
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-        </div>
+        {error && <p className="text-xs text-rose-400">{error}</p>}
       </div>
-    </div>
+    </SheetModalFrame>
   );
 };

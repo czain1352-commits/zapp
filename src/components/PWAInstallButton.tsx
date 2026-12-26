@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Download, RefreshCw, Share, Smartphone, WifiOff, X } from 'lucide-react';
+import { Download, RefreshCw, Share, Smartphone, WifiOff } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+import { GlassSurface, NeonPillButton, SheetModalFrame } from './ui';
 
 export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
   variant = 'compact',
@@ -22,80 +23,69 @@ export const PWAInstallButton: React.FC<{ variant?: 'compact' | 'full' }> = ({
 
   return (
     <>
-      <button
-        type="button"
+      <NeonPillButton
+        variant={variant === 'full' ? 'primary' : 'secondary'}
+        size="sm"
+        leadingIcon={<Download className="w-3.5 h-3.5" />}
         onClick={() => void handleClick()}
-        className={
-          variant === 'full'
-            ? 'zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0'
-            : 'zapp-btn-secondary min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0'
-        }
       >
-        <Download className="w-3.5 h-3.5" />
-        <span>Install App</span>
-      </button>
+        Install App
+      </NeonPillButton>
 
-      {showGuide && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="zapp-enter zapp-card w-full max-w-sm rounded-3xl p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-                  style={{
-                    background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-                    color: 'var(--zapp-button-text)',
-                  }}
-                >
-                  <Smartphone className="w-4 h-4" />
-                </div>
-                <h3 className="text-base font-bold font-display">Add Zapp to Home Screen</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowGuide(false)}
-                className="zapp-btn-secondary w-8 h-8 rounded-xl flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {isIOS ? (
-              <div className="text-sm text-[var(--zapp-muted)] space-y-2.5 leading-relaxed">
-                <p>
-                  1. Open this link in <strong className="text-[var(--zapp-text)]">Safari</strong>.
-                </p>
-                <p className="inline-flex items-center gap-1.5 flex-wrap">
-                  2. Tap the <strong className="text-[var(--zapp-text)]">Share</strong> icon <Share className="w-4 h-4 inline zapp-icon-accent" /> at the bottom.
-                </p>
-                <p>
-                  3. Tap <strong className="text-[var(--zapp-text)]">Add to Home Screen</strong> → <strong className="text-[var(--zapp-text)]">Add</strong>.
-                </p>
-              </div>
-            ) : (
-              <div className="text-sm text-[var(--zapp-muted)] space-y-2.5 leading-relaxed">
-                <p>
-                  1. Open the <strong className="text-[var(--zapp-text)]">published link</strong> directly in <strong className="text-[var(--zapp-text)]">Chrome</strong>.
-                </p>
-                <p>
-                  2. Tap the <strong className="text-[var(--zapp-text)]">⋮</strong> menu in the top-right corner of Chrome.
-                </p>
-                <p>
-                  3. Tap <strong className="text-[var(--zapp-text)]">Add to Home screen</strong> or <strong className="text-[var(--zapp-text)]">Install app</strong>.
-                </p>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowGuide(false)}
-              className="zapp-btn-primary w-full h-10 rounded-xl text-xs font-semibold"
-            >
-              Got it
-            </button>
+      <SheetModalFrame
+        open={showGuide}
+        onClose={() => setShowGuide(false)}
+        title="Add Zapp to Home Screen"
+        ariaLabel="Add Zapp to Home Screen"
+        leading={
+          <div
+            className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+            style={{
+              background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
+              color: 'var(--zapp-button-text)',
+            }}
+          >
+            <Smartphone className="w-4 h-4" />
           </div>
-        </div>
-      )}
+        }
+        maxWidthClass="sm:max-w-sm"
+        bodyClassName="p-5 space-y-4"
+      >
+        {isIOS ? (
+          <div className="text-sm text-[var(--zapp-muted)] space-y-2.5 leading-relaxed">
+            <p>
+              1. Open this link in <strong className="text-[var(--zapp-text)]">Safari</strong>.
+            </p>
+            <p className="inline-flex items-center gap-1.5 flex-wrap">
+              2. Tap the <strong className="text-[var(--zapp-text)]">Share</strong> icon <Share className="w-4 h-4 inline zapp-icon-accent" /> at the bottom.
+            </p>
+            <p>
+              3. Tap <strong className="text-[var(--zapp-text)]">Add to Home Screen</strong> → <strong className="text-[var(--zapp-text)]">Add</strong>.
+            </p>
+          </div>
+        ) : (
+          <div className="text-sm text-[var(--zapp-muted)] space-y-2.5 leading-relaxed">
+            <p>
+              1. Open the <strong className="text-[var(--zapp-text)]">published link</strong> directly in <strong className="text-[var(--zapp-text)]">Chrome</strong>.
+            </p>
+            <p>
+              2. Tap the <strong className="text-[var(--zapp-text)]">⋮</strong> menu in the top-right corner of Chrome.
+            </p>
+            <p>
+              3. Tap <strong className="text-[var(--zapp-text)]">Add to Home screen</strong> or <strong className="text-[var(--zapp-text)]">Install app</strong>.
+            </p>
+          </div>
+        )}
+
+        <NeonPillButton
+          variant="primary"
+          size="md"
+          fullWidth
+          onClick={() => setShowGuide(false)}
+        >
+          Got it
+        </NeonPillButton>
+      </SheetModalFrame>
     </>
   );
 };
@@ -115,9 +105,11 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div className="fixed bottom-20 md:bottom-4 left-4 right-4 sm:right-auto z-50 flex flex-col gap-2 max-w-sm">
       {!isOnline && (
-        <div
-          role="status"
-          className="zapp-enter zapp-card flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-xs shadow-lg"
+        <GlassSurface
+          variant="elevated"
+          radius="2xl"
+          padding="sm"
+          className="zapp-enter flex items-start gap-2 text-xs shadow-lg"
         >
           <WifiOff className="w-3.5 h-3.5 zapp-icon-accent shrink-0 mt-0.5" />
           <div className="space-y-0.5">
@@ -126,20 +118,23 @@ export const OfflineIndicator: React.FC = () => {
               Calls, uploads, push alerts, and server verification pause until you reconnect.
             </p>
           </div>
-        </div>
+        </GlassSurface>
       )}
 
       {updateReady && (
-        <div
-          role="status"
-          className="zapp-enter zapp-card flex items-center justify-between gap-3 rounded-xl px-3.5 py-2 text-xs shadow-lg"
+        <GlassSurface
+          variant="elevated"
+          radius="2xl"
+          padding="sm"
+          className="zapp-enter flex items-center justify-between gap-3 text-xs shadow-lg"
         >
           <span className="font-medium inline-flex items-center gap-1.5">
             <RefreshCw className="w-3.5 h-3.5 zapp-icon-accent shrink-0" />
             New Zapp version ready
           </span>
-          <button
-            type="button"
+          <NeonPillButton
+            size="sm"
+            variant="primary"
             onClick={() => {
               const fn = (window as unknown as { __ZAPP_APPLY_SW_UPDATE__?: () => Promise<void> })
                 .__ZAPP_APPLY_SW_UPDATE__;
@@ -149,11 +144,10 @@ export const OfflineIndicator: React.FC = () => {
                 window.location.reload();
               }
             }}
-            className="zapp-btn-primary h-7 px-3 rounded-lg text-[11px] font-semibold shrink-0"
           >
             Update
-          </button>
-        </div>
+          </NeonPillButton>
+        </GlassSurface>
       )}
     </div>
   );

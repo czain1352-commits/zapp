@@ -18,6 +18,7 @@ import {
   AffiliateWebhookStatus,
   settleAffiliatePostbackAdmin,
 } from '../../services/shopService';
+import { GlassSurface, NeonPillButton, SegmentedPillTabs } from '../../components/ui';
 
 type PostbackFilter =
   | 'all'
@@ -62,7 +63,7 @@ function getStatusBadge(status: AffiliatePostbackRecord['settlementStatus']): {
     case 'duplicate':
       return { label: 'Duplicate Blocked', classes: 'bg-slate-500/15 text-slate-400 border-slate-500/30' };
     case 'needs_review':
-      return { label: 'Needs Review', classes: 'bg-violet-500/15 text-violet-400 border-violet-500/30' };
+      return { label: 'Needs Review', classes: 'bg-cyan-500/15 text-cyan-400 border-cyan-500/30' };
     case 'ignored_test':
       return { label: 'Test (0 pts)', classes: 'bg-sky-500/15 text-sky-400 border-sky-500/30' };
     default:
@@ -101,7 +102,7 @@ export const AdminAffiliateReviewPanel: React.FC<AdminAffiliateReviewPanelProps>
   return (
     <div className="space-y-4">
       {/* Webhook & Settlement Readiness Card */}
-      <div className="zapp-card rounded-2xl p-4 space-y-3">
+      <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold">Postback Webhook &amp; Auto-Settlement Status</h3>
@@ -109,14 +110,14 @@ export const AdminAffiliateReviewPanel: React.FC<AdminAffiliateReviewPanelProps>
               Raw-body HMAC-SHA256 verification with replay protection. Points only credit after verified approval.
             </p>
           </div>
-          <button
-            type="button"
+          <NeonPillButton
+            size="sm"
+            variant="secondary"
+            leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
             onClick={onRefresh}
-            className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs inline-flex items-center gap-1.5"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
             Refresh
-          </button>
+          </NeonPillButton>
         </div>
 
         <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
@@ -177,31 +178,29 @@ export const AdminAffiliateReviewPanel: React.FC<AdminAffiliateReviewPanelProps>
             <span>{webhookStatus.lastPersistenceError}</span>
           </div>
         )}
-      </div>
+      </GlassSurface>
 
       {/* Persisted Affiliate Postbacks & Transactions Queue */}
-      <div className="zapp-card rounded-2xl overflow-hidden">
+      <GlassSurface variant="base" radius="3xl" padding="none" className="overflow-hidden">
         <div className="px-4 py-3 border-b border-[var(--zapp-border)] space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">
               Affiliate Transactions &amp; Postbacks ({postbacks.length})
             </h3>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {FILTER_LABELS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setFilter(item.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
-                  filter === item.id
-                    ? 'zapp-accent-bg text-white border-transparent'
-                    : 'bg-[var(--zapp-surface-2)] border-[var(--zapp-border)] text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                }`}
-              >
-                {item.label} ({counts[item.id] || 0})
-              </button>
-            ))}
+          <div className="overflow-x-auto zapp-no-scrollbar">
+            <SegmentedPillTabs
+              ariaLabel="Filter affiliate postbacks"
+              size="sm"
+              variant="chips"
+              items={FILTER_LABELS.map((item) => ({
+                id: item.id,
+                label: item.label,
+                count: counts[item.id] || 0,
+              }))}
+              value={filter}
+              onChange={(next) => setFilter(next)}
+            />
           </div>
         </div>
 
@@ -247,8 +246,9 @@ export const AdminAffiliateReviewPanel: React.FC<AdminAffiliateReviewPanelProps>
 
                   {canReview && (
                     <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
+                      <NeonPillButton
+                        size="sm"
+                        variant="primary"
                         disabled={busyActionKey === busyKey}
                         onClick={() => {
                           setBusyActionKey(busyKey);
@@ -263,12 +263,12 @@ export const AdminAffiliateReviewPanel: React.FC<AdminAffiliateReviewPanelProps>
                             .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Settlement failed.'))
                             .finally(() => setBusyActionKey(null));
                         }}
-                        className="zapp-btn-primary h-7 px-3 rounded-lg text-[11px] font-semibold disabled:opacity-50"
                       >
                         Verify &amp; Settle
-                      </button>
-                      <button
-                        type="button"
+                      </NeonPillButton>
+                      <NeonPillButton
+                        size="sm"
+                        variant="secondary"
                         disabled={busyActionKey === busyKey}
                         onClick={() => {
                           setBusyActionKey(busyKey);
@@ -284,10 +284,9 @@ export const AdminAffiliateReviewPanel: React.FC<AdminAffiliateReviewPanelProps>
                             .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Reject failed.'))
                             .finally(() => setBusyActionKey(null));
                         }}
-                        className="zapp-btn-secondary h-7 px-3 rounded-lg text-[11px] disabled:opacity-50"
                       >
                         Reject
-                      </button>
+                      </NeonPillButton>
                     </div>
                   )}
                 </div>
@@ -295,10 +294,10 @@ export const AdminAffiliateReviewPanel: React.FC<AdminAffiliateReviewPanelProps>
             })
           )}
         </div>
-      </div>
+      </GlassSurface>
 
       {/* Tracking & Error Logs */}
-      <div className="zapp-card rounded-2xl overflow-hidden">
+      <GlassSurface variant="base" radius="3xl" padding="none" className="overflow-hidden">
         <button
           type="button"
           onClick={() => setShowLogs((v) => !v)}
@@ -352,7 +351,7 @@ export const AdminAffiliateReviewPanel: React.FC<AdminAffiliateReviewPanelProps>
             )}
           </div>
         )}
-      </div>
+      </GlassSurface>
     </div>
   );
 };

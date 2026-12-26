@@ -11,7 +11,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { UserAvatar } from '../../components/UserAvatar';
+import { AvatarHalo, GlassSurface, NeonPillButton } from '../../components/ui';
 import type { AppUser } from '../../models/types';
 import { getBrainGameById } from './GameRegistry';
 import type {
@@ -76,17 +76,19 @@ export const GameLobby: React.FC<GameLobbyProps> = ({
     return (
       <div
         key={uid}
-        className="zapp-surface px-3.5 py-3 rounded-xl border border-[var(--zapp-border)] flex items-center justify-between gap-3"
+        className="zapp-glass px-3.5 py-3 rounded-2xl border border-[var(--zapp-border)] flex items-center justify-between gap-3"
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <UserAvatar
-            photoUrl={user?.photoUrl}
+          <AvatarHalo
+            photoUrl={user?.photoUrl || undefined}
             name={user?.displayName || 'Player'}
             size="sm"
+            ring={pState?.ready ? 'cyan' : 'muted'}
+            online={Boolean(pState?.ready)}
           />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-sm font-semibold truncate">
+              <span className="text-sm font-semibold truncate text-[var(--zapp-text)]">
                 {user?.displayName || 'Player'}
                 {uid === myUid ? ' (You)' : ''}
               </span>
@@ -97,7 +99,7 @@ export const GameLobby: React.FC<GameLobbyProps> = ({
                 />
               )}
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-[var(--zapp-muted)]">
+            <div className="flex items-center gap-2 text-[11px] text-[var(--zapp-text-muted)]">
               <span className="inline-flex items-center gap-1">
                 {connState === 'connected' ? (
                   <Wifi className="w-3 h-3 text-emerald-400" />
@@ -121,22 +123,22 @@ export const GameLobby: React.FC<GameLobbyProps> = ({
 
         <div className="flex items-center gap-2 shrink-0">
           {isTeamMode && isHost && onChangeTeam && (
-            <button
-              type="button"
+            <NeonPillButton
+              variant="secondary"
+              size="sm"
               disabled={busy}
               onClick={() =>
                 onChangeTeam(uid, team === 'alpha' ? 'beta' : 'alpha')
               }
-              className="zapp-btn-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold"
             >
               Swap
-            </button>
+            </NeonPillButton>
           )}
           <span
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border ${
+            className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold border ${
               pState?.ready
-                ? 'border-emerald-400/40 bg-emerald-500/12 text-emerald-500 dark:text-emerald-300'
-                : 'border-[var(--zapp-border)] bg-[var(--zapp-card)] text-[var(--zapp-muted)]'
+                ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-400'
+                : 'border-[var(--zapp-border)] bg-[var(--zapp-surface)]/70 text-[var(--zapp-text-muted)]'
             }`}
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -148,11 +150,11 @@ export const GameLobby: React.FC<GameLobbyProps> = ({
   };
 
   return (
-    <div className="zapp-card rounded-2xl p-4 sm:p-5 space-y-5 border border-[var(--zapp-border)]">
+    <GlassSurface radius="2xl" padding="md" className="space-y-5 sm:p-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div
-            className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 text-white"
+            className="w-11 h-11 rounded-full flex items-center justify-center shrink-0 text-white shadow-[0_0_16px_rgba(34,211,238,0.28)]"
             style={{
               background:
                 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
@@ -235,62 +237,60 @@ export const GameLobby: React.FC<GameLobbyProps> = ({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--zapp-border)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-[var(--zapp-border)]">
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <NeonPillButton
+            variant={myState?.ready ? 'secondary' : 'primary'}
+            size="sm"
             disabled={busy || !myState}
+            leadingIcon={<CheckCircle2 className="w-4 h-4" />}
             onClick={() => onToggleReady(!myState?.ready)}
-            className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.98] disabled:opacity-50 ${
-              myState?.ready ? 'zapp-btn-secondary' : 'zapp-btn-primary'
-            }`}
           >
-            <CheckCircle2 className="w-4 h-4" />
             {myState?.ready ? 'Cancel Ready' : 'I am Ready'}
-          </button>
+          </NeonPillButton>
 
           {isHost && onInviteFriends && (
-            <button
-              type="button"
+            <NeonPillButton
+              variant="secondary"
+              size="sm"
               disabled={busy}
+              leadingIcon={<UserPlus className="w-4 h-4" />}
               onClick={onInviteFriends}
-              className="zapp-btn-secondary min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
             >
-              <UserPlus className="w-4 h-4" />
               Invite Friends
-            </button>
+            </NeonPillButton>
           )}
         </div>
 
         <div className="flex items-center gap-2">
           {isHost && (
-            <button
-              type="button"
+            <NeonPillButton
+              variant="primary"
+              size="sm"
               disabled={busy || !game?.implemented || !startCheck.allowed}
               title={
                 !game?.implemented
                   ? 'Gameplay module not implemented yet'
                   : startCheck.reason
               }
+              leadingIcon={<Play className="w-4 h-4" />}
               onClick={onStartMatch}
-              className="zapp-btn-primary min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-45"
             >
-              <Play className="w-4 h-4" />
               Start Match
-            </button>
+            </NeonPillButton>
           )}
 
-          <button
-            type="button"
+          <NeonPillButton
+            variant="danger"
+            size="sm"
             disabled={busy}
+            leadingIcon={<LogOut className="w-4 h-4" />}
             onClick={onLeave}
-            className="min-h-[44px] px-3.5 rounded-xl border border-rose-400/40 text-rose-500 dark:text-rose-400 hover:bg-rose-500/10 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
           >
-            <LogOut className="w-4 h-4" />
             Leave
-          </button>
+          </NeonPillButton>
         </div>
       </div>
-    </div>
+    </GlassSurface>
   );
 };

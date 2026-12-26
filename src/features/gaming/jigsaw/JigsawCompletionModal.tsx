@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, Clock, Crown, RotateCcw, Trophy, Users, X } from 'lucide-react';
-import { UserAvatar } from '../../../components/UserAvatar';
+import { AvatarHalo, NeonPillButton } from '../../../components/ui';
 import {
   BattleRankingEntry,
   CoopContributionEntry,
@@ -64,14 +64,14 @@ export const JigsawCompletionModal: React.FC<{
       aria-modal="true"
       aria-labelledby="jigsaw-complete-title"
     >
-      <div className="w-full max-w-xl rounded-3xl border border-white/15 bg-slate-950/95 text-white shadow-2xl overflow-hidden max-h-[92vh] flex flex-col zapp-enter">
+      <div className="w-full max-w-xl rounded-3xl zapp-glass-elevated border border-cyan-300/25 text-white shadow-2xl overflow-hidden max-h-[92vh] flex flex-col zapp-enter">
         <div className="px-6 py-4 border-b border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-400/25 to-teal-500/20 border border-cyan-300/35 text-cyan-200 flex items-center justify-center shrink-0 shadow-[0_0_18px_rgba(34,211,238,0.22)]">
               {mode === 'coop' ? <Users className="w-5 h-5" /> : <Trophy className="w-5 h-5" />}
             </div>
             <div className="min-w-0">
-              <h2 id="jigsaw-complete-title" className="text-lg font-extrabold truncate">
+              <h2 id="jigsaw-complete-title" className="text-lg font-extrabold truncate zapp-title-glow">
                 {mode === 'single'
                   ? 'Puzzle Completed'
                   : mode === 'coop'
@@ -90,7 +90,7 @@ export const JigsawCompletionModal: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close results"
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/15 flex items-center justify-center shrink-0"
+            className="zapp-icon-circle w-9 h-9 flex items-center justify-center shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -99,7 +99,7 @@ export const JigsawCompletionModal: React.FC<{
         <div className="p-6 space-y-5 overflow-y-auto">
           {/* Completed Nature Photograph Showcase */}
           {completedImageUrl && (
-            <div className="rounded-2xl overflow-hidden border border-white/15 shadow-xl bg-black">
+            <div className="rounded-2xl overflow-hidden border border-cyan-300/25 shadow-xl bg-black">
               <img
                 src={completedImageUrl}
                 alt={imageTitle}
@@ -111,37 +111,43 @@ export const JigsawCompletionModal: React.FC<{
 
           {/* Clean Summary Metrics */}
           <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-xl bg-white/6 border border-white/10 p-3.5 text-center">
-              <Clock className="w-4 h-4 text-emerald-400 mx-auto mb-1" />
+            <div className="rounded-2xl bg-white/6 border border-cyan-300/18 p-3.5 text-center">
+              <Clock className="w-4 h-4 text-cyan-300 mx-auto mb-1" />
               <p className="text-lg font-black tabular-nums">{formatJigsawTime(elapsedSec)}</p>
               <p className="text-xs text-slate-400">Time</p>
             </div>
-            <div className="rounded-xl bg-white/6 border border-white/10 p-3.5 text-center">
-              <Award className="w-4 h-4 text-amber-400 mx-auto mb-1" />
-              <p className="text-lg font-black tabular-nums">{displayScore.toLocaleString()}</p>
+            <div className="rounded-2xl bg-white/6 border border-amber-300/20 p-3.5 text-center">
+              <Award className="w-4 h-4 text-amber-300 mx-auto mb-1" />
+              <p className="text-lg font-black tabular-nums text-cyan-200">
+                {displayScore.toLocaleString()}
+              </p>
               <p className="text-xs text-slate-400">{mode === 'coop' ? 'Team Score' : 'Score'}</p>
             </div>
           </div>
 
           {/* Battle Standings */}
           {mode === 'battle' && battleRankings.length > 0 && (
-            <div className="divide-y divide-white/10 rounded-xl border border-white/10 overflow-hidden">
+            <div className="divide-y divide-white/10 rounded-2xl border border-white/12 overflow-hidden">
               {battleRankings.map((entry) => {
                 const info = playerInfoMap[entry.uid];
                 const isMe = entry.uid === currentUid;
                 return (
                   <div
                     key={entry.uid}
-                    className="px-4 py-3 flex items-center justify-between gap-3 bg-white/5"
+                    className={`px-4 py-3 flex items-center justify-between gap-3 ${
+                      entry.rank === 1 ? 'bg-cyan-400/10' : 'bg-white/5'
+                    }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="w-6 text-xs font-black text-slate-400 tabular-nums">
                         #{entry.rank}
                       </span>
-                      <UserAvatar
+                      <AvatarHalo
                         photoUrl={info?.photoUrl}
                         name={info?.displayName || 'Player'}
                         size="xs"
+                        ring={entry.rank === 1 ? 'cyan' : 'muted'}
+                        glow={entry.rank === 1}
                       />
                       <span className="text-sm font-bold truncate">
                         {info?.displayName || 'Player'}
@@ -149,7 +155,7 @@ export const JigsawCompletionModal: React.FC<{
                       </span>
                       {entry.rank === 1 && <Crown className="w-4 h-4 text-amber-400 shrink-0" />}
                     </div>
-                    <span className="text-sm font-bold text-emerald-400 shrink-0 tabular-nums">
+                    <span className="text-sm font-bold text-cyan-300 shrink-0 tabular-nums">
                       {entry.score.toLocaleString()}
                     </span>
                   </div>
@@ -166,14 +172,15 @@ export const JigsawCompletionModal: React.FC<{
                 return (
                   <div
                     key={c.uid}
-                    className="p-3 rounded-xl border border-white/10 bg-white/5 space-y-1.5"
+                    className="p-3 rounded-2xl border border-white/12 bg-white/5 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <UserAvatar
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <AvatarHalo
                           photoUrl={info?.photoUrl}
                           name={info?.displayName || 'Player'}
                           size="xs"
+                          ring="cyan"
                         />
                         <span className="font-bold truncate">
                           {info?.displayName || 'Player'}
@@ -186,7 +193,7 @@ export const JigsawCompletionModal: React.FC<{
                     </div>
                     <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-emerald-400"
+                        className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-teal-400"
                         style={{ width: `${Math.max(4, c.percent)}%` }}
                       />
                     </div>
@@ -199,32 +206,25 @@ export const JigsawCompletionModal: React.FC<{
 
         <div className="px-6 py-4 border-t border-white/10 flex flex-wrap items-center justify-end gap-2.5">
           {canPlayAgain && onConfigureNew && (
-            <button
-              type="button"
-              onClick={onConfigureNew}
-              className="h-11 px-5 rounded-xl bg-white/10 hover:bg-white/15 text-sm font-semibold transition-colors"
-            >
+            <NeonPillButton type="button" variant="secondary" size="md" onClick={onConfigureNew}>
               Select Picture
-            </button>
+            </NeonPillButton>
           )}
           {canPlayAgain && onPlayAgain && (
-            <button
+            <NeonPillButton
               type="button"
+              variant="primary"
+              size="md"
               onClick={onPlayAgain}
-              className="h-11 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold inline-flex items-center gap-2 transition-colors"
+              leadingIcon={<RotateCcw className="w-4 h-4" />}
             >
-              <RotateCcw className="w-4 h-4" />
-              <span>Play Again</span>
-            </button>
+              Play Again
+            </NeonPillButton>
           )}
           {!canPlayAgain && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-11 px-6 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-extrabold transition-colors"
-            >
+            <NeonPillButton type="button" variant="primary" size="md" onClick={onClose}>
               Back to Room
-            </button>
+            </NeonPillButton>
           )}
         </div>
       </div>

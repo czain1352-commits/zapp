@@ -6,6 +6,7 @@ import {
   formatMediaDuration,
   MediaScopeType,
 } from '../../services/chatMediaService';
+import { useZappTheme } from '../../theme/ThemeProvider';
 
 // Coordinate playback so only one voice message plays at a time
 let activeAudioEl: HTMLAudioElement | null = null;
@@ -23,6 +24,7 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
   scopeId,
   isMine,
 }) => {
+  const { isWoodenNature, isMaterialSkin } = useZappTheme();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -179,8 +181,10 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
           aria-label={isPlaying ? 'Pause voice message' : hasEnded ? 'Replay voice message' : 'Play voice message'}
           className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition active:scale-95 ${
             isMine
-              ? 'bg-white/20 hover:bg-white/30 text-white'
-              : 'zapp-accent-bg text-white shadow-sm hover:opacity-95'
+              ? isWoodenNature || isMaterialSkin
+                ? 'wn-gold-btn'
+                : 'bg-white/25 hover:bg-white/35 text-white'
+              : 'zapp-pill-primary'
           }`}
         >
           {loading ? (
@@ -195,8 +199,8 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
         </button>
 
         <div className="flex-1 min-w-0">
-          {/* Interactive waveform */}
-          <div className="flex items-center gap-[2px] h-7 cursor-pointer">
+          {/* Interactive luminous waveform */}
+          <div className="flex items-center gap-[2.5px] h-7 cursor-pointer">
             {waveform.map((val, idx) => {
               const barRatio = (idx + 0.5) / waveform.length;
               const active = barRatio <= progress;
@@ -213,22 +217,26 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
                       active
                         ? isMine
                           ? 'bg-white'
-                          : 'bg-[var(--zapp-accent)]'
+                          : 'bg-[var(--zapp-primary)]'
                         : isMine
                           ? 'bg-white/35'
-                          : 'bg-[var(--zapp-text-muted)]/35'
+                          : 'bg-[var(--zapp-muted)]/35'
                     }`}
-                    style={{ height: `${Math.max(20, Math.min(100, val))}%` }}
+                    style={{ height: `${Math.max(22, Math.min(100, val))}%` }}
                   />
                 </button>
               );
             })}
           </div>
 
-          <div className="flex items-center justify-between mt-0.5">
+          <div className="flex items-center justify-between mt-1">
             <span
               className={`text-[10px] font-medium tabular-nums ${
-                isMine ? 'text-white/80' : 'text-[var(--zapp-text-muted)]'
+                isMine
+                  ? isWoodenNature
+                    ? 'text-[#ffe8ad]'
+                    : 'text-white/85'
+                  : 'text-[var(--zapp-text-muted)]'
               }`}
             >
               {isPlaying || currentTime > 0
@@ -239,10 +247,12 @@ export const VoiceMessagePlayer: React.FC<VoiceMessagePlayerProps> = ({
             <button
               type="button"
               onClick={cycleSpeed}
-              className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition ${
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition ${
                 isMine
-                  ? 'bg-white/15 hover:bg-white/25 text-white'
-                  : 'bg-[var(--zapp-surface-2)] hover:bg-[var(--zapp-border)] text-[var(--zapp-text-muted)]'
+                  ? isWoodenNature
+                    ? 'bg-[#ffca45]/25 hover:bg-[#ffca45]/35 text-[#fff4df]'
+                    : 'bg-white/20 hover:bg-white/30 text-white'
+                  : 'bg-[var(--zapp-accent-soft)] text-[var(--zapp-accent)]'
               }`}
             >
               {speed}x

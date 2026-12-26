@@ -37,33 +37,11 @@ import {
   VibrationPresetId,
 } from '../../services/commSettingsService';
 import { PreviewState, ringtoneService } from '../../services/ringtoneService';
+import { GlassSurface, NeonPillButton, NeonToggleSwitch, SegmentedPillTabs } from '../../components/ui';
 
 type StudioTab = 'ringtones' | 'messages' | 'mixer';
 
 const EQ_HEIGHTS = [0.42, 0.78, 0.56, 0.96, 0.68, 0.88, 0.5, 0.92, 0.64, 0.82, 0.46, 0.72];
-
-const ToggleSwitch: React.FC<{
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  ariaLabel: string;
-}> = ({ checked, onChange, ariaLabel }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={checked}
-    aria-label={ariaLabel}
-    onClick={() => onChange(!checked)}
-    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] ${
-      checked ? 'bg-[var(--zapp-primary)]' : 'bg-[var(--zapp-border)]'
-    }`}
-  >
-    <span
-      className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-        checked ? 'translate-x-6' : 'translate-x-1'
-      }`}
-    />
-  </button>
-);
 
 const AcousticBars: React.FC<{ active: boolean; color?: string }> = ({
   active,
@@ -169,10 +147,10 @@ export const RingtoneStudioPanel: React.FC = () => {
   return (
     <div className="space-y-4 zapp-enter">
       {/* HERO SOUND STAGE */}
-      <div className="zapp-card zapp-card-featured rounded-3xl p-5 sm:p-6 space-y-5">
+      <GlassSurface variant="elevated" featured radius="3xl" padding="md" className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
-            <h2 className="text-xl font-bold tracking-tight">System Ringtones &amp; Sounds</h2>
+            <h2 className="text-xl font-bold tracking-tight zapp-title-glow">System Ringtones &amp; Sounds</h2>
             <p className="text-xs text-[var(--zapp-muted)]">
               Call: {activeRingtoneName} · Direct: {activeDirectName} · Group: {activeGroupName}
               {quietActiveNow ? ' · Quiet Hours Active' : ''}
@@ -180,8 +158,16 @@ export const RingtoneStudioPanel: React.FC = () => {
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <AcousticBars active={preview.active} />
-            <button
-              type="button"
+            <NeonPillButton
+              variant={preview.active ? 'secondary' : 'primary'}
+              size="md"
+              leadingIcon={
+                preview.active ? (
+                  <Square className="w-3.5 h-3.5 fill-current" />
+                ) : (
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                )
+              }
               onClick={() => {
                 if (preview.active) {
                   ringtoneService.stopPreview();
@@ -189,59 +175,29 @@ export const RingtoneStudioPanel: React.FC = () => {
                   ringtoneService.previewCallRingtone(settings.callRingtoneId);
                 }
               }}
-              className={`min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-transform active:scale-[0.98] ${
-                preview.active ? 'zapp-btn-secondary' : 'zapp-btn-primary'
-              }`}
             >
-              {preview.active ? (
-                <>
-                  <Square className="w-3.5 h-3.5 fill-current" />
-                  Stop Preview
-                </>
-              ) : (
-                <>
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                  Play Active Ringtone
-                </>
-              )}
-            </button>
+              {preview.active ? 'Stop Preview' : 'Play Active Ringtone'}
+            </NeonPillButton>
           </div>
         </div>
 
-        {/* Interactive Segmented Control */}
-        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
-          {(
-            [
-              { id: 'ringtones', label: 'Call Ringtones', icon: PhoneCall },
-              { id: 'messages', label: 'Message Tones', icon: MessageSquare },
-              { id: 'mixer', label: 'Volume & System', icon: SlidersHorizontal },
-            ] as const
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all ${
-                  active
-                    ? 'zapp-btn-primary shadow-sm'
-                    : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+        <SegmentedPillTabs
+          ariaLabel="Ringtone studio sections"
+          fullWidth
+          items={[
+            { id: 'ringtones' as const, label: 'Call Ringtones', icon: <PhoneCall className="w-3.5 h-3.5" /> },
+            { id: 'messages' as const, label: 'Message Tones', icon: <MessageSquare className="w-3.5 h-3.5" /> },
+            { id: 'mixer' as const, label: 'Volume & System', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
+          ]}
+          value={tab}
+          onChange={(next) => setTab(next)}
+        />
+      </GlassSurface>
 
       {/* TAB 1: CALL RINGTONES */}
       {tab === 'ringtones' && (
         <div className="space-y-4">
-          <div className="zapp-card rounded-3xl p-5 space-y-4">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-bold">Signature Zapp Ringtones</h3>
@@ -313,10 +269,10 @@ export const RingtoneStudioPanel: React.FC = () => {
                 );
               })}
             </div>
-          </div>
+          </GlassSurface>
 
           {/* Custom Uploaded Ringtone */}
-          <div className="zapp-card rounded-3xl p-5 space-y-3">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
@@ -392,13 +348,13 @@ export const RingtoneStudioPanel: React.FC = () => {
             {uploadError && (
               <p className="text-xs text-rose-400 pt-1">{uploadError}</p>
             )}
-          </div>
+          </GlassSurface>
         </div>
       )}
 
       {/* TAB 2: MESSAGE TONES */}
       {tab === 'messages' && (
-        <div className="zapp-card rounded-3xl p-5 space-y-5">
+        <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold">Message Notification Tones</h3>
@@ -406,32 +362,16 @@ export const RingtoneStudioPanel: React.FC = () => {
                 Assign distinct chimes for 1-to-1 chats and group hangout rooms
               </p>
             </div>
-            <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] shrink-0">
-              <button
-                type="button"
-                onClick={() => setMessageTarget('direct')}
-                className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
-                  messageTarget === 'direct'
-                    ? 'zapp-btn-primary'
-                    : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                }`}
-              >
-                <MessageSquare className="w-3.5 h-3.5" />
-                Direct Chats
-              </button>
-              <button
-                type="button"
-                onClick={() => setMessageTarget('group')}
-                className={`min-h-[40px] px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
-                  messageTarget === 'group'
-                    ? 'zapp-btn-primary'
-                    : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                }`}
-              >
-                <UsersRound className="w-3.5 h-3.5" />
-                Group Rooms
-              </button>
-            </div>
+            <SegmentedPillTabs
+              ariaLabel="Message tone target"
+              size="sm"
+              items={[
+                { id: 'direct' as const, label: 'Direct Chats', icon: <MessageSquare className="w-3.5 h-3.5" /> },
+                { id: 'group' as const, label: 'Group Rooms', icon: <UsersRound className="w-3.5 h-3.5" /> },
+              ]}
+              value={messageTarget}
+              onChange={(next) => setMessageTarget(next)}
+            />
           </div>
 
           <div className="grid gap-2.5 sm:grid-cols-2">
@@ -480,14 +420,14 @@ export const RingtoneStudioPanel: React.FC = () => {
               );
             })}
           </div>
-        </div>
+        </GlassSurface>
       )}
 
       {/* TAB 3: VOLUME MIXER, SYSTEM CUES, VIBRATION & QUIET HOURS */}
       {tab === 'mixer' && (
         <div className="space-y-4">
           {/* Volume Mixer */}
-          <div className="zapp-card rounded-3xl p-5 space-y-5">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-5">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold">Audio Volume Mixer</h3>
@@ -558,7 +498,7 @@ export const RingtoneStudioPanel: React.FC = () => {
                     Start incoming ringtone softly and gradually raise to full volume
                   </p>
                 </div>
-                <ToggleSwitch
+                <NeonToggleSwitch
                   checked={settings.ascendingRingtone}
                   onChange={(v) => update({ ascendingRingtone: v })}
                   ariaLabel="Toggle ascending ringtone"
@@ -572,7 +512,7 @@ export const RingtoneStudioPanel: React.FC = () => {
                     Play classic soft ringing tone while waiting for your friend to answer
                   </p>
                 </div>
-                <ToggleSwitch
+                <NeonToggleSwitch
                   checked={settings.outgoingRingbackEnabled}
                   onChange={(v) => update({ outgoingRingbackEnabled: v })}
                   ariaLabel="Toggle outgoing ringback tone"
@@ -586,7 +526,7 @@ export const RingtoneStudioPanel: React.FC = () => {
                     Play subtle harmonic cues when a call connects, ends, or is busy
                   </p>
                 </div>
-                <ToggleSwitch
+                <NeonToggleSwitch
                   checked={settings.callStatusChimes}
                   onChange={(v) => update({ callStatusChimes: v })}
                   ariaLabel="Toggle call status chimes"
@@ -600,7 +540,7 @@ export const RingtoneStudioPanel: React.FC = () => {
                     Play a soft tactile pop whenever you send a chat message
                   </p>
                 </div>
-                <ToggleSwitch
+                <NeonToggleSwitch
                   checked={settings.inChatSendSound}
                   onChange={(v) => {
                     update({ inChatSendSound: v });
@@ -610,10 +550,10 @@ export const RingtoneStudioPanel: React.FC = () => {
                 />
               </div>
             </div>
-          </div>
+          </GlassSurface>
 
           {/* System Cues Preview Strip */}
-          <div className="zapp-card rounded-3xl p-5 space-y-3">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-3">
             <div>
               <h3 className="text-sm font-bold">Preview System Cues</h3>
               <p className="text-xs text-[var(--zapp-muted)]">
@@ -630,21 +570,21 @@ export const RingtoneStudioPanel: React.FC = () => {
                   { id: 'game', label: 'Game Invite' },
                 ] as const
               ).map((cue) => (
-                <button
+                <NeonPillButton
                   key={cue.id}
-                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  leadingIcon={<Play className="w-3 h-3 fill-current" />}
                   onClick={() => ringtoneService.previewSystemCue(cue.id)}
-                  className="zapp-btn-secondary min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <Play className="w-3 h-3 fill-current" />
                   {cue.label}
-                </button>
+                </NeonPillButton>
               ))}
             </div>
-          </div>
+          </GlassSurface>
 
           {/* Vibration Patterns */}
-          <div className="zapp-card rounded-3xl p-5 space-y-4">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-4">
             <div className="flex items-center gap-2.5">
               <Vibrate className="w-4 h-4 zapp-icon-accent" />
               <div>
@@ -688,13 +628,13 @@ export const RingtoneStudioPanel: React.FC = () => {
                 </div>
               ))}
             </div>
-          </div>
+          </GlassSurface>
 
           {/* Quiet Hours / Do Not Disturb */}
-          <div className="zapp-card rounded-3xl p-5 space-y-4">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-full zapp-glass border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
                   <MoonStar className="w-5 h-5 zapp-icon-accent" />
                 </div>
                 <div>
@@ -704,7 +644,7 @@ export const RingtoneStudioPanel: React.FC = () => {
                   </p>
                 </div>
               </div>
-              <ToggleSwitch
+              <NeonToggleSwitch
                 checked={settings.quietHoursEnabled}
                 onChange={(v) => update({ quietHoursEnabled: v })}
                 ariaLabel="Toggle quiet hours"
@@ -743,7 +683,7 @@ export const RingtoneStudioPanel: React.FC = () => {
                 </label>
               </div>
             )}
-          </div>
+          </GlassSurface>
         </div>
       )}
     </div>

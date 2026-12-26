@@ -1,12 +1,17 @@
 import React, { useMemo, useState } from 'react';
-import { Ban, Flag, ShieldAlert, X } from 'lucide-react';
-import { UserAvatar } from './UserAvatar';
+import { Ban, Flag, ShieldAlert } from 'lucide-react';
 import { AbuseReport, AbuseReportContext, AppUser, ReportReason } from '../models/types';
 import {
   blockUser,
   evaluateReportSubmissionGuard,
   submitAbuseReport,
 } from '../services/safetyService';
+import {
+  AvatarHalo,
+  NeonPillButton,
+  SegmentedPillTabs,
+  SheetModalFrame,
+} from './ui';
 
 const REPORT_REASONS: { id: ReportReason; label: string }[] = [
   { id: 'harassment', label: 'Harassment or abusive behavior' },
@@ -130,138 +135,105 @@ export const BlockReportModal: React.FC<{
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Block or report user"
-      className="fixed inset-0 z-[100] bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 zapp-enter"
-      onClick={onClose}
+    <SheetModalFrame
+      open
+      onClose={onClose}
+      ariaLabel="Block or report user"
+      title="Safety & Report"
+      leading={<ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />}
+      maxWidthClass="sm:max-w-md"
+      zIndexClass="z-[100]"
+      bodyClassName="p-5 space-y-4"
     >
-      <div
-        className="zapp-card w-full max-w-md rounded-3xl overflow-hidden shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-[var(--zapp-border)] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0" />
-            <h2 className="text-base font-bold truncate">Safety &amp; Report</h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close safety dialog"
-            className="zapp-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center"
+      {selectableTargets && selectableTargets.length > 0 ? (
+        <div className="space-y-1.5">
+          <label className="block text-xs font-semibold text-[var(--zapp-muted)]">
+            Conversation or user
+          </label>
+          <select
+            value={effectiveTargetUid}
+            onChange={(e) => {
+              setSelectedUid(e.target.value);
+              setError('');
+            }}
+            className="zapp-input w-full h-11 px-3 rounded-xl text-sm"
           >
-            <X className="w-4 h-4" />
-          </button>
+            {selectableTargets.map((opt) => (
+              <option key={opt.uid} value={opt.uid}>
+                {opt.user?.displayName || 'Zapp User'}
+                {opt.user?.username ? ` (@${opt.user.username})` : ''}
+              </option>
+            ))}
+          </select>
         </div>
+      ) : effectiveTargetUid ? (
+        <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
+          <AvatarHalo
+            photoUrl={effectiveTargetUser?.photoUrl}
+            name={effectiveTargetUser?.displayName || 'User'}
+            size="sm"
+            ring="muted"
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-bold truncate">
+              {effectiveTargetUser?.displayName || 'Zapp User'}
+            </p>
+            <p className="text-xs text-[var(--zapp-muted)] truncate">
+              @{effectiveTargetUser?.username || effectiveTargetUid.slice(0, 8)}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="p-4 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] text-center text-xs text-[var(--zapp-muted)]">
+          Start a conversation first before submitting a conversation report.
+        </div>
+      )}
 
-        <div className="p-5 space-y-4">
-          {selectableTargets && selectableTargets.length > 0 ? (
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[var(--zapp-muted)]">
-                Conversation or user
-              </label>
-              <select
-                value={effectiveTargetUid}
-                onChange={(e) => {
-                  setSelectedUid(e.target.value);
-                  setError('');
-                }}
-                className="zapp-input w-full h-11 px-3 rounded-xl text-sm"
-              >
-                {selectableTargets.map((opt) => (
-                  <option key={opt.uid} value={opt.uid}>
-                    {opt.user?.displayName || 'Zapp User'}
-                    {opt.user?.username ? ` (@${opt.user.username})` : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : effectiveTargetUid ? (
-            <div className="flex items-center gap-3 p-3 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
-              <UserAvatar
-                photoUrl={effectiveTargetUser?.photoUrl}
-                name={effectiveTargetUser?.displayName || 'User'}
-                size="sm"
-              />
-              <div className="min-w-0">
-                <p className="text-sm font-bold truncate">
-                  {effectiveTargetUser?.displayName || 'Zapp User'}
-                </p>
-                <p className="text-xs text-[var(--zapp-muted)] truncate">
-                  @{effectiveTargetUser?.username || effectiveTargetUid.slice(0, 8)}
-                </p>
+      {effectiveTargetUid && (
+        <>
+          <SegmentedPillTabs
+            ariaLabel="Safety action"
+            fullWidth
+            size="sm"
+            items={[
+              { id: 'report' as const, label: 'Report', icon: <Flag className="w-3.5 h-3.5" /> },
+              { id: 'block' as const, label: 'Block User', icon: <Ban className="w-3.5 h-3.5" /> },
+            ]}
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
+              setError('');
+            }}
+          />
+
+          {mode === 'block' ? (
+            <div className="space-y-4">
+              <p className="text-xs text-[var(--zapp-muted)] leading-relaxed">
+                Blocking {effectiveTargetUser?.displayName || 'this user'} immediately prevents
+                them from calling you, sending chat messages, sending friend requests, or
+                joining calls you host.
+              </p>
+              {error && <p className="text-xs text-rose-400">{error}</p>}
+              <div className="flex gap-2 justify-end">
+                <NeonPillButton size="sm" variant="secondary" onClick={onClose}>
+                  Cancel
+                </NeonPillButton>
+                <NeonPillButton
+                  size="sm"
+                  variant="danger"
+                  disabled={submitting || isAlreadyBlocked}
+                  loading={submitting}
+                  onClick={() => void handleBlockOnly()}
+                >
+                  {isAlreadyBlocked
+                    ? 'Already Blocked'
+                    : submitting
+                      ? 'Blocking...'
+                      : 'Confirm Block'}
+                </NeonPillButton>
               </div>
             </div>
           ) : (
-            <div className="p-4 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] text-center text-xs text-[var(--zapp-muted)]">
-              Start a conversation first before submitting a conversation report.
-            </div>
-          )}
-
-          {effectiveTargetUid && (
-            <>
-              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('report');
-                    setError('');
-                  }}
-                  className={`h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    mode === 'report' ? 'zapp-btn-primary' : 'text-[var(--zapp-muted)]'
-                  }`}
-                >
-                  <Flag className="w-3.5 h-3.5" />
-                  Report
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('block');
-                    setError('');
-                  }}
-                  className={`h-9 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                    mode === 'block' ? 'bg-rose-600 text-white' : 'text-[var(--zapp-muted)]'
-                  }`}
-                >
-                  <Ban className="w-3.5 h-3.5" />
-                  Block User
-                </button>
-              </div>
-
-              {mode === 'block' ? (
-                <div className="space-y-4">
-                  <p className="text-xs text-[var(--zapp-muted)] leading-relaxed">
-                    Blocking {effectiveTargetUser?.displayName || 'this user'} immediately prevents
-                    them from calling you, sending chat messages, sending friend requests, or
-                    joining calls you host.
-                  </p>
-                  {error && <p className="text-xs text-rose-400">{error}</p>}
-                  <div className="flex gap-2 justify-end">
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      disabled={submitting || isAlreadyBlocked}
-                      onClick={() => void handleBlockOnly()}
-                      className="h-10 px-4 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50"
-                    >
-                      {isAlreadyBlocked
-                        ? 'Already Blocked'
-                        : submitting
-                          ? 'Blocking...'
-                          : 'Confirm Block'}
-                    </button>
-                  </div>
-                </div>
-              ) : (
                 <form onSubmit={handleSubmitReport} className="space-y-3.5">
                   <div className="space-y-1.5">
                     <label className="block text-xs font-semibold text-[var(--zapp-muted)]">
@@ -315,27 +287,23 @@ export const BlockReportModal: React.FC<{
                   {error && <p className="text-xs text-rose-400">{error}</p>}
 
                   <div className="flex gap-2 justify-end pt-1">
-                    <button
-                      type="button"
-                      onClick={onClose}
-                      className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold"
-                    >
+                    <NeonPillButton size="sm" variant="secondary" onClick={onClose}>
                       Cancel
-                    </button>
-                    <button
+                    </NeonPillButton>
+                    <NeonPillButton
                       type="submit"
+                      size="sm"
+                      variant="danger"
                       disabled={submitting || !duplicateCheck.allowed}
-                      className="h-10 px-4 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white disabled:opacity-50"
+                      loading={submitting}
                     >
                       {submitting ? 'Submitting...' : 'Submit Report'}
-                    </button>
+                    </NeonPillButton>
                   </div>
                 </form>
               )}
             </>
           )}
-        </div>
-      </div>
-    </div>
+    </SheetModalFrame>
   );
 };

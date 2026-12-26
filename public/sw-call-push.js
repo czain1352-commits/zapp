@@ -8,6 +8,14 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+function resolveScopedUrl(relPath) {
+  try {
+    return new URL(relPath, self.registration.scope).href;
+  } catch {
+    return relPath;
+  }
+}
+
 function buildNotificationSpec(payload) {
   const data = payload && typeof payload === 'object' ? payload.data || payload : {};
   const kind = typeof data.kind === 'string' ? data.kind : data.callId ? 'call' : 'message';
@@ -16,6 +24,10 @@ function buildNotificationSpec(payload) {
     : typeof data.callerName === 'string' && data.callerName
       ? data.callerName
       : 'Zapp';
+
+  const iconUrl = resolveScopedUrl('pwa-192x192.png');
+  const badgeUrl = resolveScopedUrl('pwa-192x192.png');
+  const appUrl = resolveScopedUrl('./');
 
   const baseData = {
     kind,
@@ -26,8 +38,12 @@ function buildNotificationSpec(payload) {
     callType: data.callType === 'video' ? 'video' : 'voice',
     senderUid: typeof data.senderUid === 'string' ? data.senderUid : '',
     senderName,
-    url: './',
+    url: appUrl,
   };
+
+  const timestamp = typeof data.sentAtMs === 'number' && Number.isFinite(data.sentAtMs)
+    ? data.sentAtMs
+    : Date.now();
 
   if (kind === 'call') {
     const callLabel = baseData.callType === 'video' ? 'Video Call' : 'Voice Call';
@@ -35,12 +51,13 @@ function buildNotificationSpec(payload) {
       title: payload.title || `Incoming ${callLabel}`,
       options: {
         body: payload.body || `${senderName} is calling you on Zapp`,
-        icon: './pwa-192x192.png',
-        badge: './pwa-192x192.png',
+        icon: iconUrl,
+        badge: badgeUrl,
         tag: baseData.callId ? `zapp-call-${baseData.callId}` : baseData.tag,
         renotify: true,
         silent: false,
         requireInteraction: true,
+        timestamp,
         vibrate: [350, 150, 350, 150, 350, 150, 350],
         data: baseData,
         actions: [
@@ -56,12 +73,13 @@ function buildNotificationSpec(payload) {
       title: payload.title || 'Group Call Started',
       options: {
         body: payload.body || `${senderName} started a hangout call`,
-        icon: './pwa-192x192.png',
-        badge: './pwa-192x192.png',
+        icon: iconUrl,
+        badge: badgeUrl,
         tag: baseData.tag,
         renotify: true,
         silent: false,
         requireInteraction: true,
+        timestamp,
         vibrate: [260, 120, 260, 120, 260],
         data: baseData,
         actions: [{ action: 'open', title: 'Join Room' }],
@@ -74,12 +92,13 @@ function buildNotificationSpec(payload) {
       title: payload.title || 'Gaming World Invite',
       options: {
         body: payload.body || `${senderName} invited you to play on Zapp`,
-        icon: './pwa-192x192.png',
-        badge: './pwa-192x192.png',
+        icon: iconUrl,
+        badge: badgeUrl,
         tag: baseData.tag,
         renotify: true,
         silent: false,
         requireInteraction: true,
+        timestamp,
         vibrate: [180, 70, 120, 70, 220],
         data: baseData,
         actions: [{ action: 'open', title: 'Open Game' }],
@@ -92,11 +111,12 @@ function buildNotificationSpec(payload) {
       title: payload.title || (kind === 'friend_request' ? 'New Friend Request' : 'Friend Request Accepted'),
       options: {
         body: payload.body || `${senderName} connected with you on Zapp`,
-        icon: './pwa-192x192.png',
-        badge: './pwa-192x192.png',
+        icon: iconUrl,
+        badge: badgeUrl,
         tag: baseData.tag,
         renotify: true,
         silent: false,
+        timestamp,
         vibrate: [180, 90, 180],
         data: baseData,
         actions: [{ action: 'open', title: 'View Friends' }],
@@ -109,11 +129,12 @@ function buildNotificationSpec(payload) {
       title: payload.title || 'Missed Call',
       options: {
         body: payload.body || `You missed a call from ${senderName}`,
-        icon: './pwa-192x192.png',
-        badge: './pwa-192x192.png',
+        icon: iconUrl,
+        badge: badgeUrl,
         tag: baseData.tag,
         renotify: true,
         silent: false,
+        timestamp,
         vibrate: [200, 100, 200],
         data: baseData,
         actions: [{ action: 'open', title: 'Open Chat' }],
@@ -133,11 +154,12 @@ function buildNotificationSpec(payload) {
     title: payload.title || senderName || 'Zapp',
     options: {
       body: payload.body || 'You have a new notification on Zapp',
-      icon: './pwa-192x192.png',
-      badge: './pwa-192x192.png',
+      icon: iconUrl,
+      badge: badgeUrl,
       tag: baseData.tag,
       renotify: true,
       silent: false,
+      timestamp,
       vibrate: [160, 80, 160],
       data: baseData,
       actions: [{ action: 'open', title: actionLabel }],
@@ -162,8 +184,9 @@ self.addEventListener('push', (event) => {
       includeUncontrolled: true,
     });
 
+    // Strict check: only treat user as actively viewing Zapp when the tab is BOTH visible AND focused
     const hasFocusedClient = windowClients.some(
-      (c) => c.visibilityState === 'visible' || c.focused === true,
+      (c) => c.focused === true && c.visibilityState === 'visible',
     );
 
     // Notify any open tabs so they can deduplicate and play foreground audio cleanly
@@ -199,10 +222,27 @@ self.addEventListener('push', (event) => {
       }
     }
 
-    // Always display OS notification when outside the app, minimized, or for calls & test alerts
+    // Always display OS notification when outside the app, unfocused, minimized, or for urgent alerts
     const kind = spec.options.data.kind;
-    if (!hasFocusedClient || kind === 'call' || kind === 'test') {
-      await self.registration.showNotification(spec.title, spec.options);
+    if (
+      !hasFocusedClient ||
+      kind === 'call' ||
+      kind === 'group_call' ||
+      kind === 'missed_call' ||
+      kind === 'game_invite' ||
+      kind === 'test'
+    ) {
+      try {
+        await self.registration.showNotification(spec.title, spec.options);
+      } catch {
+        // Retry without actions/vibrate for maximum browser compatibility (e.g. Safari/iOS Web Push)
+        await self.registration.showNotification(spec.title, {
+          body: spec.options.body,
+          icon: spec.options.icon,
+          tag: spec.options.tag,
+          data: spec.options.data,
+        });
+      }
     }
   };
 
@@ -272,7 +312,8 @@ self.addEventListener('notificationclick', (event) => {
         params.set('callAction', action);
       }
       const query = params.toString();
-      await self.clients.openWindow(query ? `./?${query}` : './');
+      const targetUrl = resolveScopedUrl(query ? `./?${query}` : './');
+      await self.clients.openWindow(targetUrl);
     }
   };
 

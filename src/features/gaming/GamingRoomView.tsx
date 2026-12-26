@@ -25,7 +25,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { UserAvatar } from '../../components/UserAvatar';
+import { AvatarHalo, GlassSurface, NeonPillButton } from '../../components/ui';
 import {
   AppUser,
   GamingInvite,
@@ -360,7 +360,7 @@ export const GamingRoomView: React.FC<{
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-6 zapp-enter">
       {/* Reconnection Banner */}
       {!networkOnline && (
-        <div className="zapp-card rounded-2xl border border-amber-500/40 px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-500">
+        <div className="zapp-glass rounded-2xl border border-amber-400/40 px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-300">
           <WifiOff className="w-4 h-4 shrink-0" />
           <span>
             Internet connection lost. Waiting to reconnect you automatically to {room.name}...
@@ -369,7 +369,7 @@ export const GamingRoomView: React.FC<{
       )}
 
       {/* Room Header Bar */}
-      <div className="zapp-card rounded-2xl border p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <GlassSurface variant="elevated" featured radius="3xl" padding="md" className="sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="flex items-start gap-4 min-w-0">
           <div
             className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0 shadow-md"
@@ -426,44 +426,48 @@ export const GamingRoomView: React.FC<{
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
+          <NeonPillButton
+            variant="primary"
+            size="sm"
             onClick={() => setShowInviteModal(true)}
-            className="zapp-btn-primary h-11 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2"
+            leadingIcon={<UserPlus className="w-4 h-4" />}
           >
-            <UserPlus className="w-4 h-4" />
-            <span>Invite Friend</span>
-          </button>
+            Invite Friend
+          </NeonPillButton>
 
-          <button
-            type="button"
+          <NeonPillButton
+            variant="secondary"
+            size="sm"
             onClick={() => void handleToggleReady()}
-            className="zapp-btn-secondary h-11 px-4 rounded-xl text-sm font-semibold inline-flex items-center gap-2"
+            leadingIcon={
+              <CheckCircle2
+                className={`w-4 h-4 ${myPlayer?.ready ? 'text-emerald-400' : 'opacity-65'}`}
+              />
+            }
+            className={myPlayer?.ready ? 'border-emerald-400/45 text-emerald-300' : ''}
           >
-            <CheckCircle2
-              className={`w-4 h-4 ${myPlayer?.ready ? 'text-emerald-500' : 'opacity-60'}`}
-            />
-            <span>{myPlayer?.ready ? 'Ready' : 'Mark Ready'}</span>
-          </button>
+            {myPlayer?.ready ? 'Ready' : 'Mark Ready'}
+          </NeonPillButton>
 
-          <button
-            type="button"
+          <NeonPillButton
+            variant="secondary"
+            size="sm"
             disabled={leaving}
             onClick={() => void handleLeaveRoom()}
-            className="zapp-btn-secondary h-11 px-4 rounded-xl text-sm font-semibold text-rose-500 inline-flex items-center gap-2 disabled:opacity-50"
+            leadingIcon={<LogOut className="w-4 h-4 text-rose-400" />}
+            className="text-rose-300 border-rose-400/25"
           >
-            <LogOut className="w-4 h-4" />
-            <span>{leaving ? 'Leaving...' : 'Leave Room'}</span>
-          </button>
+            {leaving ? 'Leaving...' : 'Leave Room'}
+          </NeonPillButton>
         </div>
-      </div>
+      </GlassSurface>
 
       {/* Main 2-Column Room Workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Game Launch Area (Future Game Mount Surface) */}
         <section className="lg:col-span-8 space-y-6">
-          <div className="zapp-card rounded-2xl border p-6 sm:p-8 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--zapp-border)] pb-4">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--zapp-border)]/70 pb-4">
               <div>
                 <p className="text-xs font-medium text-[var(--zapp-muted)]">
                   Game Launch Area · State Rev #{roomState?.revision || 1}
@@ -523,44 +527,44 @@ export const GamingRoomView: React.FC<{
                 </div>
 
                 <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
-                  <button
-                    type="button"
+                  <NeonPillButton
+                    variant="secondary"
+                    size="md"
                     disabled
                     aria-disabled="true"
-                    className="zapp-btn-secondary h-11 px-5 rounded-xl text-sm font-semibold inline-flex items-center gap-2 opacity-60 cursor-not-allowed"
+                    leadingIcon={<Clock className="w-4 h-4" />}
                   >
-                    <Clock className="w-4 h-4" />
-                    <span>Launch Game · Coming Soon</span>
-                  </button>
-                  <button
-                    type="button"
+                    Launch Game · Coming Soon
+                  </NeonPillButton>
+                  <NeonPillButton
+                    variant="primary"
+                    size="md"
                     onClick={() => setShowInviteModal(true)}
-                    className="zapp-btn-primary h-11 px-5 rounded-xl text-sm font-semibold inline-flex items-center gap-2"
+                    leadingIcon={<UserPlus className="w-4 h-4" />}
                   >
-                    <UserPlus className="w-4 h-4" />
-                    <span>Invite Friend to Test Room</span>
-                  </button>
+                    Invite Friend to Test Room
+                  </NeonPillButton>
                 </div>
               </div>
             )}
-          </div>
+          </GlassSurface>
 
           {/* Shared Voice Chat Panel */}
-          <div className="zapp-card rounded-2xl border p-6 space-y-5">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
                 <div
-                  className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                  className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 border ${
                     voiceSnap.active
-                      ? 'bg-emerald-500/15 text-emerald-500'
-                      : 'bg-[var(--zapp-surface)] zapp-icon-accent'
+                      ? 'bg-emerald-500/18 border-emerald-400/40 text-emerald-300 shadow-[0_0_20px_rgba(16,185,129,0.28)]'
+                      : 'bg-cyan-400/12 border-cyan-400/30 text-cyan-300'
                   }`}
                 >
                   <Headphones className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-base font-bold">Room Voice Chat</h2>
-                  <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5">
+                  <h2 className="text-base font-bold font-display">Room Voice Chat</h2>
+                  <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5 tabular-nums">
                     {voiceStatusLabel} · {voiceActiveCount} in voice ·{' '}
                     {voiceSnap.turnConfigured ? 'STUN + TURN Relay Ready' : 'STUN Configured'}
                   </p>
@@ -568,30 +572,31 @@ export const GamingRoomView: React.FC<{
               </div>
 
               {voiceSnap.active ? (
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant="danger"
+                  size="sm"
                   disabled={voiceBusy}
                   onClick={() => void handleStopVoice()}
-                  className="h-11 px-4 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center justify-center gap-2 shrink-0 transition-colors disabled:opacity-50"
+                  leadingIcon={<PhoneOff className="w-4 h-4" />}
                 >
-                  <PhoneOff className="w-4 h-4" />
-                  <span>End Voice Chat</span>
-                </button>
+                  End Voice Chat
+                </NeonPillButton>
               ) : (
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant="primary"
+                  size="sm"
                   disabled={voiceBusy || hasActiveZappCall}
+                  loading={voiceBusy}
                   onClick={() => void handleStartVoice()}
-                  className="zapp-btn-primary h-11 px-4 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
+                  leadingIcon={<Radio className="w-4 h-4" />}
                 >
-                  <Radio className="w-4 h-4" />
-                  <span>{voiceBusy ? 'Starting...' : 'Start Voice Chat'}</span>
-                </button>
+                  {voiceBusy ? 'Starting...' : 'Start Voice Chat'}
+                </NeonPillButton>
               )}
             </div>
 
             {hasActiveZappCall && (
-              <div className="text-xs text-amber-500 flex items-center gap-2">
+              <div className="text-xs text-amber-300 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>
                   A Zapp Voice/Video Call is currently active. Gaming Voice Chat stays isolated and paused until your Zapp call ends.
@@ -600,59 +605,51 @@ export const GamingRoomView: React.FC<{
             )}
 
             {voiceSnap.error && (
-              <div className="text-xs text-rose-500 flex items-start gap-2">
+              <div className="text-xs text-rose-400 flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{voiceSnap.error}</span>
               </div>
             )}
 
             {voiceSnap.active && (
-              <div className="pt-4 border-t border-[var(--zapp-border)] flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
+              <div className="pt-4 border-t border-[var(--zapp-border)]/70 flex flex-wrap items-center gap-2.5">
+                <NeonPillButton
+                  variant="secondary"
+                  size="sm"
                   disabled={voiceBusy}
                   onClick={() => void handleToggleMic()}
-                  className={`h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border transition-colors ${
-                    voiceSnap.micEnabled
-                      ? 'zapp-btn-secondary'
-                      : 'bg-rose-500/15 text-rose-500 border-rose-500/30'
-                  }`}
+                  leadingIcon={
+                    voiceSnap.micEnabled ? (
+                      <Mic className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <MicOff className="w-4 h-4 text-rose-400" />
+                    )
+                  }
+                  className={
+                    voiceSnap.micEnabled ? '' : 'bg-rose-500/15 text-rose-300 border-rose-400/35'
+                  }
                 >
-                  {voiceSnap.micEnabled ? (
-                    <>
-                      <Mic className="w-4 h-4 text-emerald-500" />
-                      <span>Mic: ON</span>
-                    </>
-                  ) : (
-                    <>
-                      <MicOff className="w-4 h-4" />
-                      <span>Mic: OFF</span>
-                    </>
-                  )}
-                </button>
+                  {voiceSnap.micEnabled ? 'Mic: ON' : 'Mic: OFF'}
+                </NeonPillButton>
 
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant="secondary"
+                  size="sm"
                   disabled={!voiceSnap.micEnabled}
                   onClick={() => void handleToggleMute()}
-                  className={`h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-2 border transition-colors disabled:opacity-40 ${
-                    voiceSnap.muted
-                      ? 'bg-amber-500/15 text-amber-500 border-amber-500/30'
-                      : 'zapp-btn-secondary'
-                  }`}
+                  leadingIcon={
+                    voiceSnap.muted ? (
+                      <VolumeX className="w-4 h-4 text-amber-300" />
+                    ) : (
+                      <Volume2 className="w-4 h-4 text-cyan-300" />
+                    )
+                  }
+                  className={
+                    voiceSnap.muted ? 'bg-amber-500/15 text-amber-300 border-amber-400/35' : ''
+                  }
                 >
-                  {voiceSnap.muted ? (
-                    <>
-                      <VolumeX className="w-4 h-4" />
-                      <span>Unmute</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="w-4 h-4 zapp-icon-accent" />
-                      <span>Mute</span>
-                    </>
-                  )}
-                </button>
+                  {voiceSnap.muted ? 'Unmute' : 'Mute'}
+                </NeonPillButton>
 
                 <span className="text-xs text-[var(--zapp-muted)] ml-auto">
                   {voiceSnap.speaking
@@ -669,29 +666,29 @@ export const GamingRoomView: React.FC<{
                 WebRTC uses STUN servers by default. For players on strict mobile or corporate routers, configure TURN server credentials (VITE_TURN_URL, VITE_TURN_USERNAME, VITE_TURN_CREDENTIAL) for reliable cross-network relay.
               </p>
             )}
-          </div>
+          </GlassSurface>
         </section>
 
         {/* Right Column: Live Player Roster & Pending Invites */}
         <aside className="lg:col-span-4 space-y-6">
-          <div className="zapp-card rounded-2xl border p-5 space-y-4">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 zapp-icon-accent" />
-                <h2 className="text-sm font-bold">
+                <Users className="w-4 h-4 text-cyan-300" />
+                <h2 className="text-sm font-bold font-display tabular-nums">
                   Players ({room.members.length}/{room.maxPlayers})
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setShowInviteModal(true)}
-                className="text-xs font-semibold text-[var(--zapp-accent)] hover:underline"
+                className="text-xs font-semibold text-cyan-300 hover:underline"
               >
                 + Invite
               </button>
             </div>
 
-            <div className="divide-y divide-[var(--zapp-border)]">
+            <div className="divide-y divide-[var(--zapp-border)]/70">
               {room.members.map((memberUid) => {
                 const p = players.find((item) => item.uid === memberUid);
                 const profile = usersMap[memberUid];
@@ -713,19 +710,14 @@ export const GamingRoomView: React.FC<{
                 return (
                   <div key={memberUid} className="py-3 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="relative shrink-0">
-                        <UserAvatar photoUrl={photoUrl} name={displayName} size="sm" />
-                        <span
-                          aria-label={connStatus}
-                          className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[var(--zapp-card)] ${
-                            connStatus === 'connected'
-                              ? 'bg-emerald-500'
-                              : connStatus === 'reconnecting'
-                                ? 'bg-amber-500'
-                                : 'bg-zinc-500'
-                          }`}
-                        />
-                      </div>
+                      <AvatarHalo
+                        photoUrl={photoUrl}
+                        name={displayName}
+                        size="sm"
+                        ring={p?.voiceSpeaking ? 'cyan' : connStatus === 'connected' ? 'cyan' : 'muted'}
+                        glow={Boolean(p?.voiceSpeaking)}
+                        online={connStatus === 'connected'}
+                      />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p className="text-sm font-semibold truncate">
@@ -780,24 +772,25 @@ export const GamingRoomView: React.FC<{
                 );
               })}
             </div>
-          </div>
+          </GlassSurface>
 
           {/* Pending Outgoing Invitations for this room */}
           {pendingRoomInvites.length > 0 && (
-            <div className="zapp-card rounded-2xl border p-5 space-y-3">
-              <h3 className="text-sm font-bold">
+            <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-3">
+              <h3 className="text-sm font-bold font-display">
                 Pending Invites ({pendingRoomInvites.length})
               </h3>
-              <div className="divide-y divide-[var(--zapp-border)]">
+              <div className="divide-y divide-[var(--zapp-border)]/70">
                 {pendingRoomInvites.map((inv) => {
                   const target = usersMap[inv.toUid];
                   return (
                     <div key={inv.id} className="py-2.5 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <UserAvatar
+                        <AvatarHalo
                           photoUrl={target?.photoUrl}
                           name={target?.displayName || 'Friend'}
                           size="xs"
+                          ring="muted"
                         />
                         <div className="min-w-0">
                           <p className="text-xs font-semibold truncate">
@@ -806,29 +799,31 @@ export const GamingRoomView: React.FC<{
                           <p className="text-[11px] text-[var(--zapp-muted)]">Waiting for reply</p>
                         </div>
                       </div>
-                      <button
-                        type="button"
+                      <NeonPillButton
+                        variant="icon"
+                        size="sm"
                         onClick={() => void cancelGamingInvite(inv.id)}
                         aria-label="Cancel invitation"
-                        className="zapp-btn-secondary w-7 h-7 rounded-lg flex items-center justify-center shrink-0 hover:text-rose-500"
+                        className="hover:text-rose-400"
                       >
                         <X className="w-3.5 h-3.5" />
-                      </button>
+                      </NeonPillButton>
                     </div>
                   );
                 })}
               </div>
-            </div>
+            </GlassSurface>
           )}
 
-          <button
-            type="button"
+          <NeonPillButton
+            variant="secondary"
+            size="sm"
+            fullWidth
             onClick={() => onExitedRoom()}
-            className="w-full zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2"
+            leadingIcon={<ArrowLeft className="w-3.5 h-3.5" />}
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Gaming Dashboard (Stay in Room)</span>
-          </button>
+            Back to Gaming Dashboard (Stay in Room)
+          </NeonPillButton>
         </aside>
       </div>
 

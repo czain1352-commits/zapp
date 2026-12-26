@@ -346,7 +346,11 @@ export async function measureAppStorage(
       const val = localStorage.getItem(key) || '';
       const bytes = utf8ByteLength(key) + utf8ByteLength(val);
       localStorageTotalBytes += bytes;
-      if (key === 'zapp_personalization_v1' || key === 'zapp_theme') {
+      if (
+        key === 'zapp_simple_theme_v1' ||
+        key === 'zapp_personalization_v1' ||
+        key === 'zapp_theme'
+      ) {
         personalizationBytes += bytes;
       } else if (key === BACKUP_META_KEY) {
         snapshotMetaBytes += bytes;

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, Crown, RotateCcw, SlidersHorizontal, Trophy, Users, X } from 'lucide-react';
-import { UserAvatar } from '../../../components/UserAvatar';
+import { AvatarHalo, NeonPillButton } from '../../../components/ui';
 import { PictureRevealMultiplayerMode } from '../../../models/types';
 
 export interface PictureRevealResultEntry {
@@ -49,24 +49,24 @@ export const PictureRevealResultsModal: React.FC<{
       aria-labelledby="picture-reveal-results-title"
       className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
     >
-      <div className="zapp-card w-full max-w-lg rounded-2xl border p-6 shadow-2xl space-y-5 relative zapp-enter">
+      <div className="zapp-glass-elevated border border-cyan-300/25 w-full max-w-lg rounded-3xl p-6 shadow-2xl space-y-5 relative zapp-enter text-white">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close results"
-          className="absolute top-4 right-4 p-2 rounded-xl hover:bg-black/10 dark:hover:bg-white/10 text-[var(--zapp-muted)]"
+          className="zapp-icon-circle absolute top-4 right-4 w-9 h-9 flex items-center justify-center"
         >
           <X className="w-4 h-4" />
         </button>
 
         {/* Celebration Header */}
         <div className="text-center space-y-2 pt-1">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-lg">
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white flex items-center justify-center shadow-[0_0_24px_rgba(251,191,36,0.35)]">
             {isCoop ? <Users className="w-7 h-7" /> : <Trophy className="w-7 h-7" />}
           </div>
           <h2
             id="picture-reveal-results-title"
-            className="text-xl sm:text-2xl font-extrabold font-display tracking-tight"
+            className="text-xl sm:text-2xl font-extrabold font-display tracking-tight zapp-title-glow"
           >
             {isCoop
               ? 'Co-op Challenge Complete!'
@@ -84,11 +84,11 @@ export const PictureRevealResultsModal: React.FC<{
 
         {/* Highlight Metric for Co-op / Solo */}
         {(isCoop || isSolo) && (
-          <div className="rounded-2xl border border-[var(--zapp-border)] bg-black/5 dark:bg-white/5 p-4 text-center">
+          <div className="rounded-2xl border border-cyan-300/25 bg-cyan-400/8 p-4 text-center">
             <p className="text-xs font-medium text-[var(--zapp-muted)]">
               {isCoop ? 'Verified Team Score' : 'Final Score'}
             </p>
-            <p className="text-3xl font-extrabold font-display tabular-nums text-[var(--zapp-accent)] mt-1">
+            <p className="text-3xl font-extrabold font-display tabular-nums text-cyan-200 mt-1">
               {(isCoop ? teamScore : topEntry?.score || 0).toLocaleString()} pts
             </p>
           </div>
@@ -99,14 +99,14 @@ export const PictureRevealResultsModal: React.FC<{
           <p className="text-xs font-semibold text-[var(--zapp-muted)]">
             {isCoop ? 'Team Contributions' : isSolo ? 'Run Summary' : 'Final Standings'}
           </p>
-          <div className="rounded-2xl border border-[var(--zapp-border)] divide-y divide-[var(--zapp-border)] overflow-hidden">
+          <div className="rounded-2xl border border-white/12 divide-y divide-white/10 overflow-hidden bg-white/4">
             {entries.map((entry, idx) => {
               const isWinner = !isCoop && !isSolo && idx === 0;
               return (
                 <div
                   key={entry.uid}
                   className={`px-4 py-3 flex items-center justify-between gap-3 ${
-                    isWinner ? 'bg-amber-500/10' : ''
+                    isWinner ? 'bg-cyan-400/10' : ''
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -117,7 +117,13 @@ export const PictureRevealResultsModal: React.FC<{
                         `#${idx + 1}`
                       )}
                     </span>
-                    <UserAvatar photoUrl={entry.photoUrl} name={entry.displayName} size="sm" />
+                    <AvatarHalo
+                      photoUrl={entry.photoUrl}
+                      name={entry.displayName}
+                      size="sm"
+                      ring={isWinner || entry.isCurrentUser ? 'cyan' : 'muted'}
+                      glow={isWinner}
+                    />
                     <div className="min-w-0">
                       <p className="text-sm font-bold truncate">
                         {entry.displayName}
@@ -129,7 +135,7 @@ export const PictureRevealResultsModal: React.FC<{
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="text-sm font-extrabold tabular-nums inline-flex items-center gap-1">
+                    <span className="text-sm font-extrabold tabular-nums text-cyan-200 inline-flex items-center gap-1">
                       {isWinner && <Award className="w-3.5 h-3.5 text-amber-400" />}
                       {entry.score.toLocaleString()} pts
                     </span>
@@ -143,34 +149,32 @@ export const PictureRevealResultsModal: React.FC<{
         {/* Actions */}
         <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
           {onChangeSettings && canRestart && (
-            <button
+            <NeonPillButton
               type="button"
+              variant="secondary"
+              size="md"
               onClick={onChangeSettings}
-              className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+              leadingIcon={<SlidersHorizontal className="w-3.5 h-3.5" />}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Change Settings</span>
-            </button>
+              Change Settings
+            </NeonPillButton>
           )}
           {onPlayAgain && canRestart && (
-            <button
+            <NeonPillButton
               type="button"
-              disabled={restartBusy}
+              variant="primary"
+              size="md"
+              loading={restartBusy}
               onClick={onPlayAgain}
-              className="zapp-btn-primary h-10 px-5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+              leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{restartBusy ? 'Starting...' : 'Play Again'}</span>
-            </button>
+              {restartBusy ? 'Starting...' : 'Play Again'}
+            </NeonPillButton>
           )}
           {!canRestart && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="zapp-btn-primary h-10 px-5 rounded-xl text-xs font-bold"
-            >
+            <NeonPillButton type="button" variant="primary" size="md" onClick={onClose}>
               Done
-            </button>
+            </NeonPillButton>
           )}
         </div>
       </div>

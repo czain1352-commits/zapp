@@ -1009,6 +1009,299 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerUid", "deviceId", "endpoint", "p256dh", "auth", "userAgent", "updatedAt"]
+    },
+    "StatusPrivacy": {
+      "title": "StatusPrivacy",
+      "description": "Owner-private default privacy preferences for Zapp Status & Stories.",
+      "type": "object",
+      "properties": {
+        "mode": { "type": "string", "enum": ["contacts", "except", "only"] },
+        "excludedUids": { "type": "array", "items": { "type": "string" }, "maxItems": 100 },
+        "allowedUids": { "type": "array", "items": { "type": "string" }, "maxItems": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mode", "excludedUids", "allowedUids", "updatedAt"]
+    },
+    "StatusItem": {
+      "title": "StatusItem",
+      "description": "24-hour ephemeral Status / Story entry scoped by accepted friendships, mutual blocks, and explicit audienceUids.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "type": { "type": "string", "enum": ["photo", "video", "text", "gradient", "emoji", "sticker"] },
+        "caption": { "type": "string", "maxLength": 240 },
+        "text": { "type": "string", "maxLength": 400 },
+        "textStyle": { "type": "string", "enum": ["bold", "italic", "neon", "serif", "minimal"] },
+        "background": { "type": "string", "maxLength": 180 },
+        "emojiId": { "type": "string", "maxLength": 80 },
+        "stickerId": { "type": "string", "maxLength": 80 },
+        "stickerLabel": { "type": "string", "maxLength": 80 },
+        "overlayEmojiIds": { "type": "array", "items": { "type": "string" }, "maxItems": 8 },
+        "overlayStickerIds": { "type": "array", "items": { "type": "string" }, "maxItems": 4 },
+        "mediaStoragePath": { "type": "string", "maxLength": 260 },
+        "mediaMimeType": { "type": "string", "maxLength": 100 },
+        "mediaFileName": { "type": "string", "maxLength": 160 },
+        "mediaSizeBytes": { "type": "integer", "minimum": 0, "maximum": 20971520 },
+        "mediaDurationSec": { "type": "integer", "minimum": 0, "maximum": 180 },
+        "inlineDataUrl": { "type": "string", "maxLength": 300000 },
+        "storageBackend": { "type": "string", "enum": ["none", "firebase_storage", "firestore_inline"] },
+        "cropX": { "type": "number", "minimum": 0, "maximum": 100 },
+        "cropY": { "type": "number", "minimum": 0, "maximum": 100 },
+        "cropScale": { "type": "number", "minimum": 0.5, "maximum": 3 },
+        "privacyMode": { "type": "string", "enum": ["contacts", "except", "only"] },
+        "audienceUids": { "type": "array", "items": { "type": "string" }, "maxItems": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerUid", "type", "caption", "text", "textStyle", "background",
+        "emojiId", "stickerId", "stickerLabel", "overlayEmojiIds", "overlayStickerIds",
+        "mediaStoragePath", "mediaMimeType", "mediaFileName", "mediaSizeBytes",
+        "mediaDurationSec", "inlineDataUrl", "storageBackend", "cropX", "cropY",
+        "cropScale", "privacyMode", "audienceUids", "createdAt", "expiresAt"
+      ]
+    },
+    "StatusView": {
+      "title": "StatusView",
+      "description": "Owner-only readable view receipt for a specific StatusItem.",
+      "type": "object",
+      "properties": {
+        "viewerUid": { "type": "string" },
+        "viewerName": { "type": "string", "maxLength": 60 },
+        "viewerPhotoUrl": { "type": "string", "maxLength": 150000 },
+        "viewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["viewerUid", "viewerName", "viewerPhotoUrl", "viewedAt"]
+    },
+    "StatusInteraction": {
+      "title": "StatusInteraction",
+      "description": "Emoji reaction or private DM reply reference readable only by status owner or actor.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "statusId": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "actorUid": { "type": "string" },
+        "actorName": { "type": "string", "maxLength": 60 },
+        "kind": { "type": "string", "enum": ["reaction", "reply"] },
+        "emoji": { "type": "string", "maxLength": 64 },
+        "text": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "statusId", "ownerUid", "actorUid", "actorName", "kind", "emoji", "text", "createdAt"]
+    },
+    "ConnectedGame": {
+      "title": "ConnectedGame",
+      "description": "Super Admin managed metadata for an independently hosted external game connected to Zapp. Strictly isolated from regular users until explicitly published.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "coverImageUrl": { "type": "string", "maxLength": 500 },
+        "gameUrl": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "integrationType": { "type": "string", "enum": ["web", "sdk", "api", "deep_link"] },
+        "packageIdentifier": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "version": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "supportedPlatforms": { "type": "array" },
+        "connectionMethod": { "type": "string", "enum": ["https_iframe", "https_redirect", "sdk_postmessage", "rest_api", "app_link"] },
+        "authMethod": { "type": "string", "enum": ["none", "signed_session_token", "oauth_bearer", "api_hmac"] },
+        "launchMode": { "type": "string", "enum": ["iframe_sandbox", "external_tab", "deep_link", "api_headless"] },
+        "status": { "type": "string", "enum": ["connected", "pending", "error", "disconnected"] },
+        "active": { "type": "boolean" },
+        "publishedToHub": { "type": "boolean" },
+        "publishState": { "type": "string", "enum": ["draft", "published", "unpublished", "scheduled"] },
+        "enabled": { "type": "boolean" },
+        "multiplayerSupported": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "scheduledPublishAtMs": { "type": "number" },
+        "publishedAtMs": { "type": "number" },
+        "maxPlayers": { "type": "number" },
+        "lastDiagnosticMessage": { "type": "string", "maxLength": 400 },
+        "lastTestedAtMs": { "type": "number" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "logoUrl", "coverImageUrl", "gameUrl", "integrationType", "packageIdentifier", "version", "supportedPlatforms", "connectionMethod", "authMethod", "launchMode", "status", "active", "publishedToHub", "lastDiagnosticMessage", "lastTestedAtMs", "createdByUid", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "GameConfiguration": {
+      "title": "GameConfiguration",
+      "description": "Admin-only technical connector configuration (origins, SDK/API/deep-link settings, non-plaintext secret prefix/hash metadata).",
+      "type": "object",
+      "properties": {
+        "gameId": { "type": "string", "minLength": 3, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "allowedOrigins": { "type": "array" },
+        "sdkConfig": { "type": "object" },
+        "apiConfig": { "type": "object" },
+        "deepLinkConfig": { "type": "object" },
+        "apiSecretHash": { "type": "string", "maxLength": 128 },
+        "apiSecretSalt": { "type": "string", "maxLength": 64 },
+        "apiSecretEnvelope": { "type": "string", "maxLength": 512 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gameId", "allowedOrigins", "sdkConfig", "apiConfig", "deepLinkConfig", "updatedByUid", "updatedAt"]
+    },
+    "GameSession": {
+      "title": "GameSession",
+      "description": "Verified external game session record with token JTI, expiry, revocation status, and Admin test marker.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "gameId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "gameName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "origin": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["active", "closed", "expired", "revoked"] },
+        "isAdminTest": { "type": "boolean" },
+        "tokenJti": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "expiresAtMs": { "type": "number" },
+        "lastEventType": { "type": "string", "maxLength": 48 },
+        "lastScore": { "type": "number" },
+        "lastLevel": { "type": "number" },
+        "eventCount": { "type": "number" },
+        "createdAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gameId", "gameName", "uid", "origin", "status", "isAdminTest", "tokenJti", "expiresAtMs", "lastEventType", "lastScore", "lastLevel", "eventCount", "createdAtMs", "updatedAt"]
+    },
+    "GameProgress": {
+      "title": "GameProgress",
+      "description": "Server-verified player progress record for a connected external game.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "gameId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "highestScore": { "type": "number" },
+        "currentLevel": { "type": "number" },
+        "levelsCompleted": { "type": "number" },
+        "progressPercent": { "type": "number" },
+        "totalSessions": { "type": "number" },
+        "lastVerifiedSource": { "type": "string", "enum": ["admin_test", "bridge_verified", "api_hmac"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gameId", "uid", "highestScore", "currentLevel", "levelsCompleted", "progressPercent", "totalSessions", "lastVerifiedSource", "updatedAt"]
+    },
+    "GameAchievement": {
+      "title": "GameAchievement",
+      "description": "Server-verified unlocked achievement record for a connected external game.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "gameId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "achievementCode": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "verifiedSource": { "type": "string", "enum": ["admin_test", "bridge_verified", "api_hmac"] },
+        "unlockedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gameId", "uid", "achievementCode", "title", "verifiedSource", "unlockedAtMs", "updatedAt"]
+    },
+    "GameConnectionLog": {
+      "title": "GameConnectionLog",
+      "description": "Append-only Admin diagnostic and event log for connected external games.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 128 },
+        "gameId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "gameName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "eventType": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "level": { "type": "string", "enum": ["info", "warn", "error"] },
+        "status": { "type": "string", "enum": ["connected", "pending", "error", "disconnected"] },
+        "httpStatus": { "type": "number" },
+        "latencyMs": { "type": "number" },
+        "diagnosticMessage": { "type": "string", "maxLength": 400 },
+        "details": { "type": "string", "maxLength": 600 },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "gameId", "gameName", "actorUid", "eventType", "level", "status", "httpStatus", "latencyMs", "diagnosticMessage", "details", "createdAtMs", "createdAt"]
+    },
+    "PublishedGame": {
+      "title": "PublishedGame",
+      "description": "Sanitized public-read catalog record mirrored from connectedGames exclusively when explicitly published and enabled by Super Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "coverImageUrl": { "type": "string", "maxLength": 500 },
+        "gameUrl": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "integrationType": { "type": "string", "enum": ["web", "sdk", "api", "deep_link"] },
+        "launchMode": { "type": "string", "enum": ["iframe_sandbox", "external_tab", "deep_link", "api_headless"] },
+        "supportedPlatforms": { "type": "array" },
+        "version": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "externalOrigin": { "type": "string", "maxLength": 300 },
+        "allowedOrigins": { "type": "array" },
+        "multiplayerSupported": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "publishState": { "type": "string", "enum": ["draft", "published", "unpublished", "scheduled"] },
+        "scheduledPublishAtMs": { "type": "number" },
+        "publishedAtMs": { "type": "number" },
+        "maxPlayers": { "type": "number" },
+        "sessionTtlMinutes": { "type": "number" },
+        "sandboxPermissions": { "type": "array" },
+        "fallbackUrl": { "type": "string", "maxLength": 500 },
+        "fallbackMessage": { "type": "string", "maxLength": 240 },
+        "androidScheme": { "type": "string", "maxLength": 260 },
+        "iosScheme": { "type": "string", "maxLength": 260 },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["id", "name", "description", "gameUrl", "integrationType", "launchMode", "multiplayerSupported", "featured", "enabled", "publishState", "maxPlayers", "updatedAtMs"]
+    },
+    "ConnectedGameSession": {
+      "title": "ConnectedGameSession",
+      "description": "Shared multiplayer or solo session record for a published Connected Game inside Zapp Rooms.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "sessionId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "gameId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "gameName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "gameLogoUrl": { "type": "string", "maxLength": 500 },
+        "hostUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 80 },
+        "invitedUids": { "type": "array" },
+        "participantUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["waiting", "active", "closed", "expired", "game_unpublished"] },
+        "multiplayer": { "type": "boolean" },
+        "origin": { "type": "string", "maxLength": 300 },
+        "maxPlayers": { "type": "number" },
+        "createdAtMs": { "type": "number" },
+        "expiresAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["id", "sessionId", "gameId", "hostUid", "invitedUids", "participantUids", "status", "createdAtMs", "expiresAtMs"]
+    },
+    "ConnectedGameInvite": {
+      "title": "ConnectedGameInvite",
+      "description": "Real-time friend invitation to join a shared Connected Game session.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 100 },
+        "sessionId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "gameId": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "gameName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "gameLogoUrl": { "type": "string", "maxLength": 500 },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromName": { "type": "string", "maxLength": 80 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "expired", "cancelled"] },
+        "createdAtMs": { "type": "number" },
+        "expiresAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" }
+      },
+      "required": ["id", "sessionId", "gameId", "fromUid", "toUid", "status", "createdAtMs", "expiresAtMs"]
     }
   },
   "firestore": {
@@ -1251,6 +1544,54 @@
     "/vrAccess/{userId}": {
       "schema": { "$ref": "#/entities/VrUserAccess" },
       "description": "Per-user VR trial and manual-only package access state."
+    },
+    "/statuses/{statusId}": {
+      "schema": { "$ref": "#/entities/StatusItem" },
+      "description": "24-hour ephemeral Status & Stories items enforced by expiry, friendship, mutual block, and audienceUids."
+    },
+    "/statuses/{statusId}/views/{viewerUid}": {
+      "schema": { "$ref": "#/entities/StatusView" },
+      "description": "Private view receipts readable strictly by the status owner."
+    },
+    "/statuses/{statusId}/interactions/{interactionId}": {
+      "schema": { "$ref": "#/entities/StatusInteraction" },
+      "description": "Reactions and reply references readable only by the status owner or the interacting viewer."
+    },
+    "/connectedGames/{gameId}": {
+      "schema": { "$ref": "#/entities/ConnectedGame" },
+      "description": "Super Admin only external game registry managed via Universal Game Connector."
+    },
+    "/gameConfigurations/{gameId}": {
+      "schema": { "$ref": "#/entities/GameConfiguration" },
+      "description": "Super Admin only connector technical settings and hashed API secret metadata."
+    },
+    "/gameSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/GameSession" },
+      "description": "Verified external game sessions; readable by owner UID or Super Admin, writable only by Super Admin/server."
+    },
+    "/gameProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/GameProgress" },
+      "description": "Server-verified player progress; readable by owner UID or Super Admin, writable only by Super Admin/server."
+    },
+    "/gameAchievements/{achievementId}": {
+      "schema": { "$ref": "#/entities/GameAchievement" },
+      "description": "Server-verified game achievements; readable by owner UID or Super Admin, writable only by Super Admin/server."
+    },
+    "/gameConnectionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/GameConnectionLog" },
+      "description": "Append-only Super Admin connection diagnostic and bridge event logs."
+    },
+    "/publishedGames/{gameId}": {
+      "schema": { "$ref": "#/entities/PublishedGame" },
+      "description": "Public-read sanitized catalog of explicitly published Connected Games displayed in Zapp Rooms."
+    },
+    "/connectedGameSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ConnectedGameSession" },
+      "description": "Shared multiplayer/solo game sessions readable and updatable strictly by host, invited, participant UIDs, or Super Admin."
+    },
+    "/connectedGameInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/ConnectedGameInvite" },
+      "description": "Multiplayer friend game invitations readable and updatable strictly by sender, recipient, or Super Admin."
     }
   }
 }

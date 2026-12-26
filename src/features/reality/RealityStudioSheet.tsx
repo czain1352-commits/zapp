@@ -28,6 +28,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { GlassSurface, NeonPillButton, SegmentedPillTabs } from '../../components/ui';
 import {
   getPresetById,
   getPresetThumbnailDataUrl,
@@ -488,37 +489,42 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
         className="hidden"
       />
 
-      <div className="zapp-card w-full sm:max-w-2xl max-h-[90vh] rounded-t-3xl sm:rounded-3xl border shadow-2xl flex flex-col overflow-hidden">
+      <div
+        className="zapp-glass-elevated w-full sm:max-w-2xl max-h-[90vh] rounded-t-3xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
         {/* Top Header */}
-        <div className="px-4 sm:px-6 pt-3 pb-3 border-b border-[var(--zapp-border)] shrink-0">
-          <div className="w-10 h-1 rounded-full bg-[var(--zapp-border)] mx-auto mb-2.5 sm:hidden" />
+        <div className="px-4 sm:px-6 pt-3 pb-3.5 border-b border-[var(--zapp-border)]/75 shrink-0">
+          <div className="w-10 h-1 rounded-full bg-[var(--zapp-muted)]/35 mx-auto mb-2.5 sm:hidden" />
           <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 zapp-icon-accent shrink-0" />
-                <h3 className="font-display text-base font-bold truncate">Zapp Reality Studio</h3>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-cyan-400/15 border border-cyan-400/35 flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4 text-cyan-300" />
               </div>
-              <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5">{statusSummary}</p>
+              <div className="min-w-0">
+                <h3 className="font-display text-base font-bold truncate zapp-title-glow">Zapp Reality Studio</h3>
+                <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5">{statusSummary}</p>
+              </div>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
+              <NeonPillButton
+                variant="secondary"
+                size="sm"
                 onClick={handleReset}
                 aria-label="Reset background"
-                className="zapp-btn-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}
               >
-                <RotateCcw className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Reset</span>
-              </button>
-              <button
-                type="button"
+              </NeonPillButton>
+              <NeonPillButton
+                variant="icon"
+                size="sm"
                 onClick={onClose}
                 aria-label="Close Reality panel"
-                className="zapp-btn-secondary min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center"
               >
                 <X className="w-4 h-4" />
-              </button>
+              </NeonPillButton>
             </div>
           </div>
         </div>
@@ -527,21 +533,21 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
         <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-4 space-y-5">
           {/* Camera off notice */}
           {!isVideoOn && (
-            <div className="p-3.5 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-between gap-3">
+            <GlassSurface variant="subtle" radius="2xl" padding="sm" className="flex items-center justify-between gap-3">
               <p className="text-xs text-[var(--zapp-muted)]">
                 Turn camera on to apply backgrounds live to this call. You can still explore 3D Worlds below.
               </p>
               {onEnableCamera && (
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant="primary"
+                  size="sm"
                   onClick={onEnableCamera}
-                  className="zapp-btn-primary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                  leadingIcon={<Video className="w-3.5 h-3.5" />}
                 >
-                  <Video className="w-3.5 h-3.5" />
                   Turn On
-                </button>
+                </NeonPillButton>
               )}
-            </div>
+            </GlassSurface>
           )}
 
           {/* Fallback Notice */}
@@ -552,7 +558,7 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
           )}
 
           {/* Preview Before Applying Switch + Live Stage */}
-          <div className="p-3 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] space-y-3">
+          <GlassSurface variant="subtle" radius="2xl" padding="sm" className="space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-semibold">Preview Before Applying</p>
@@ -562,18 +568,16 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                     : 'Changes update your live video right away'}
                 </p>
               </div>
-              <button
-                type="button"
+              <NeonPillButton
                 role="switch"
                 aria-checked={previewBeforeApply}
+                variant={previewBeforeApply ? 'primary' : 'secondary'}
+                size="sm"
                 onClick={() => setPreviewBeforeApply((v) => !v)}
-                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
-                  previewBeforeApply ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                }`}
+                leadingIcon={<Eye className="w-3.5 h-3.5" />}
               >
-                <Eye className="w-3.5 h-3.5" />
-                <span>{previewBeforeApply ? 'Preview On' : 'Live Sync'}</span>
-              </button>
+                {previewBeforeApply ? 'Preview On' : 'Live Sync'}
+              </NeonPillButton>
             </div>
 
             {previewBeforeApply && isVideoOn ? (
@@ -672,8 +676,9 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                   <span>{currentWorld3d.animations.slice(0, 2).join(' · ')}</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
+                  <NeonPillButton
+                    variant="icon"
+                    size="sm"
                     aria-label="Zoom in 3D world"
                     onClick={() =>
                       handleCameraChange({
@@ -681,12 +686,12 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                         zoom: activeSettings.world3dCamera.zoom - 0.15,
                       })
                     }
-                    className="zapp-btn-secondary min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center"
                   >
                     <ZoomIn className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
+                  </NeonPillButton>
+                  <NeonPillButton
+                    variant="icon"
+                    size="sm"
                     aria-label="Zoom out 3D world"
                     onClick={() =>
                       handleCameraChange({
@@ -694,64 +699,45 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                         zoom: activeSettings.world3dCamera.zoom + 0.15,
                       })
                     }
-                    className="zapp-btn-secondary min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center"
                   >
                     <ZoomOut className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
+                  </NeonPillButton>
+                  <NeonPillButton
+                    variant="secondary"
+                    size="sm"
                     onClick={() => handleCameraChange(currentWorld3d.defaultCamera)}
-                    className="zapp-btn-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1"
+                    leadingIcon={<Compass className="w-3.5 h-3.5" />}
                   >
-                    <Compass className="w-3.5 h-3.5" />
-                    <span>Center View</span>
-                  </button>
+                    Center View
+                  </NeonPillButton>
                   {previewBeforeApply && (
-                    <button
-                      type="button"
+                    <NeonPillButton
+                      variant="primary"
+                      size="sm"
                       onClick={handleApplyDraft}
                       disabled={!hasPendingChanges}
-                      className="zapp-btn-primary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold disabled:opacity-45 inline-flex items-center gap-1.5"
+                      leadingIcon={<Check className="w-3.5 h-3.5" />}
                     >
-                      <Check className="w-3.5 h-3.5" />
-                      <span>Apply World</span>
-                    </button>
+                      Apply World
+                    </NeonPillButton>
                   )}
                 </div>
               </div>
             )}
-          </div>
+          </GlassSurface>
 
           {/* Studio Section Tabs */}
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
-            <button
-              type="button"
-              onClick={() => setStudioTab('scenes')}
-              className={`min-h-[44px] px-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                studioTab === 'scenes' ? 'zapp-btn-primary shadow-sm' : 'text-[var(--zapp-muted)]'
-              }`}
-            >
-              Scenes &amp; 3D
-            </button>
-            <button
-              type="button"
-              onClick={() => setStudioTab('ar')}
-              className={`min-h-[44px] px-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                studioTab === 'ar' ? 'zapp-btn-primary shadow-sm' : 'text-[var(--zapp-muted)]'
-              }`}
-            >
-              AR Effects{activeArCount > 0 ? ` (${activeArCount})` : ''}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStudioTab('vlog')}
-              className={`min-h-[44px] px-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                studioTab === 'vlog' ? 'zapp-btn-primary shadow-sm' : 'text-[var(--zapp-muted)]'
-              }`}
-            >
-              Vlog &amp; Tuning
-            </button>
-          </div>
+          <SegmentedPillTabs<'scenes' | 'ar' | 'vlog'>
+            ariaLabel="Reality Studio sections"
+            fullWidth
+            value={studioTab}
+            onChange={setStudioTab}
+            items={[
+              { id: 'scenes', label: 'Scenes & 3D' },
+              { id: 'ar', label: 'AR Effects', count: activeArCount > 0 ? activeArCount : undefined },
+              { id: 'vlog', label: 'Vlog & Tuning' },
+            ]}
+          />
 
           {studioTab === 'scenes' && (
             <>
@@ -772,17 +758,16 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                 const Icon = item.icon;
                 const active = activeSettings.mode === item.id;
                 return (
-                  <button
+                  <NeonPillButton
                     key={item.id}
-                    type="button"
+                    variant={active ? 'primary' : 'secondary'}
+                    size="sm"
+                    fullWidth
                     onClick={() => handleModeSelect(item.id)}
-                    className={`min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all active:scale-[0.97] ${
-                      active ? 'zapp-btn-primary shadow-sm' : 'zapp-btn-secondary'
-                    }`}
+                    leadingIcon={<Icon className="w-3.5 h-3.5 shrink-0" />}
                   >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{item.label}</span>
-                  </button>
+                  </NeonPillButton>
                 );
               })}
             </div>
@@ -816,56 +801,53 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                     Real-time WebGL lighting, depth & environmental animations
                   </p>
                 </div>
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setShowStoragePanel((v) => !v)}
-                  className="zapp-btn-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+                  leadingIcon={<HardDrive className="w-3.5 h-3.5 text-cyan-300" />}
                 >
-                  <HardDrive className="w-3.5 h-3.5 zapp-icon-accent" />
-                  <span>
-                    Storage ({cachedCount}/{WORLDS_3D_PRESETS.length})
-                  </span>
-                </button>
+                  Storage ({cachedCount}/{WORLDS_3D_PRESETS.length})
+                </NeonPillButton>
               </div>
 
               {/* 3D Storage & Asset Cache Manager */}
               {showStoragePanel && (
-                <div className="p-3.5 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] space-y-3">
+                <GlassSurface variant="subtle" radius="2xl" padding="sm" className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-xs font-bold">3D Asset Cache &amp; Storage</p>
-                      <p className="text-[11px] text-[var(--zapp-muted)]">
+                      <p className="text-[11px] text-[var(--zapp-muted)] tabular-nums">
                         {cachedCount} of {WORLDS_3D_PRESETS.length} worlds cached ·{' '}
                         {formatAssetBytes(totalCachedBytes)} used locally
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
+                      <NeonPillButton
+                        variant="primary"
+                        size="sm"
                         disabled={Boolean(downloadingAllProgress)}
                         onClick={() => void handleDownloadAllWorlds()}
-                        className="zapp-btn-primary min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                        leadingIcon={<Download className="w-3.5 h-3.5" />}
                       >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>
-                          {downloadingAllProgress
-                            ? `Caching ${downloadingAllProgress}`
-                            : 'Download All'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
+                        {downloadingAllProgress
+                          ? `Caching ${downloadingAllProgress}`
+                          : 'Download All'}
+                      </NeonPillButton>
+                      <NeonPillButton
+                        variant="secondary"
+                        size="sm"
                         disabled={cachedCount === 0}
                         onClick={() => void handleClearCache()}
-                        className="zapp-btn-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold text-rose-400 inline-flex items-center gap-1.5 disabled:opacity-40"
+                        leadingIcon={<Trash2 className="w-3.5 h-3.5 text-rose-400" />}
+                        className="text-rose-300"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Clear Cache</span>
-                      </button>
+                        Clear Cache
+                      </NeonPillButton>
                     </div>
                   </div>
 
-                  <div className="max-h-48 overflow-y-auto divide-y divide-[var(--zapp-border)]">
+                  <div className="max-h-48 overflow-y-auto divide-y divide-[var(--zapp-border)]/70">
                     {WORLDS_3D_PRESETS.map((w) => {
                       const entry = cacheManifest[w.id];
                       const isBusy = downloadingWorldId === w.id;
@@ -883,28 +865,30 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                             </p>
                           </div>
                           {entry ? (
-                            <button
-                              type="button"
+                            <NeonPillButton
+                              variant="secondary"
+                              size="sm"
                               onClick={() => void handleRemoveSingleWorld(w.id)}
-                              className="zapp-btn-secondary min-h-[38px] px-2.5 rounded-lg text-[11px] font-semibold text-rose-400 shrink-0"
+                              className="text-rose-300 shrink-0"
                             >
                               Remove
-                            </button>
+                            </NeonPillButton>
                           ) : (
-                            <button
-                              type="button"
+                            <NeonPillButton
+                              variant="secondary"
+                              size="sm"
                               disabled={isBusy}
                               onClick={() => void handleDownloadSingleWorld(w.id)}
-                              className="zapp-btn-secondary min-h-[38px] px-2.5 rounded-lg text-[11px] font-semibold shrink-0 disabled:opacity-50"
+                              className="shrink-0"
                             >
                               {isBusy ? 'Caching...' : 'Cache'}
-                            </button>
+                            </NeonPillButton>
                           )}
                         </div>
                       );
                     })}
                   </div>
-                </div>
+                </GlassSurface>
               )}
 
               {/* 12 3D Worlds Card Grid */}
@@ -919,8 +903,8 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                       onClick={() => handleWorld3dSelect(world.id)}
                       className={`group relative rounded-2xl overflow-hidden border text-left transition-all active:scale-[0.98] ${
                         isSelected
-                          ? 'border-[var(--zapp-primary)] ring-2 ring-[var(--zapp-primary)]/40'
-                          : 'border-[var(--zapp-border)] hover:border-[var(--zapp-primary)]/60'
+                          ? 'border-cyan-400/80 ring-2 ring-cyan-400/35 shadow-[0_0_22px_rgba(34,211,238,0.22)]'
+                          : 'border-[var(--zapp-border)] hover:border-cyan-400/45'
                       }`}
                     >
                       <div className="relative aspect-[16/10] bg-slate-950 overflow-hidden">
@@ -929,16 +913,16 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                           alt={world.name}
                           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
-                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-bold">
+                        <span className="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-bold">
                           3D
                         </span>
                         {cached && (
-                          <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-emerald-600/90 text-white text-[10px] font-semibold">
+                          <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-emerald-600/90 text-white text-[10px] font-semibold">
                             Cached
                           </span>
                         )}
                       </div>
-                      <div className="p-2 bg-[var(--zapp-surface)] flex items-center justify-between gap-1.5">
+                      <div className="p-2 bg-[var(--zapp-surface)]/85 flex items-center justify-between gap-1.5">
                         <div className="min-w-0">
                           <p className="text-xs font-semibold truncate">{world.name}</p>
                           <p className="text-[10px] text-[var(--zapp-muted)] truncate">
@@ -946,7 +930,7 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                           </p>
                         </div>
                         {isSelected && (
-                          <Check className="w-3.5 h-3.5 text-[var(--zapp-primary)] shrink-0" />
+                          <Check className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                         )}
                       </div>
                     </button>
@@ -967,27 +951,23 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
               </div>
 
               {/* Category Horizontal Tabs */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5">
-                <button
-                  type="button"
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1.5 zapp-no-scrollbar">
+                <NeonPillButton
+                  variant={selectedCategory === 'All' ? 'primary' : 'secondary'}
+                  size="sm"
                   onClick={() => setSelectedCategory('All')}
-                  className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
-                    selectedCategory === 'All' ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                  }`}
                 >
                   All
-                </button>
+                </NeonPillButton>
                 {REALITY_CATEGORIES.map((category) => (
-                  <button
+                  <NeonPillButton
                     key={category}
-                    type="button"
+                    variant={selectedCategory === category ? 'primary' : 'secondary'}
+                    size="sm"
                     onClick={() => setSelectedCategory(category)}
-                    className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all ${
-                      selectedCategory === category ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                    }`}
                   >
                     {category}
-                  </button>
+                  </NeonPillButton>
                 ))}
               </div>
 
@@ -1004,8 +984,8 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                       onClick={() => handlePresetSelect(preset.id)}
                       className={`group relative rounded-2xl overflow-hidden border text-left transition-all active:scale-[0.98] ${
                         isSelected
-                          ? 'border-[var(--zapp-primary)] ring-2 ring-[var(--zapp-primary)]/40'
-                          : 'border-[var(--zapp-border)] hover:border-[var(--zapp-primary)]/60'
+                          ? 'border-cyan-400/80 ring-2 ring-cyan-400/35 shadow-[0_0_22px_rgba(34,211,238,0.22)]'
+                          : 'border-[var(--zapp-border)] hover:border-cyan-400/45'
                       }`}
                     >
                       <div className="aspect-[16/10] bg-slate-900 overflow-hidden">
@@ -1015,7 +995,7 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                           className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       </div>
-                      <div className="p-2 bg-[var(--zapp-surface)] flex items-center justify-between gap-1.5">
+                      <div className="p-2 bg-[var(--zapp-surface)]/85 flex items-center justify-between gap-1.5">
                         <div className="min-w-0">
                           <p className="text-xs font-semibold truncate">{preset.name}</p>
                           <p className="text-[10px] text-[var(--zapp-muted)] truncate">
@@ -1023,7 +1003,7 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                           </p>
                         </div>
                         {isSelected && (
-                          <Check className="w-3.5 h-3.5 text-[var(--zapp-primary)] shrink-0" />
+                          <Check className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                         )}
                       </div>
                     </button>
@@ -1055,15 +1035,15 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                     <span className="tabular-nums">{activeArCount} active</span>
                   </p>
                 </div>
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant="secondary"
+                  size="sm"
                   disabled={activeArCount === 0 && activeSettings.ar.intensity === 90}
                   onClick={handleResetArOnly}
-                  className="zapp-btn-secondary min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40"
+                  leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset AR</span>
-                </button>
+                  Reset AR
+                </NeonPillButton>
               </div>
 
               {/* 8-Item AR Object Library Grid */}
@@ -1085,16 +1065,16 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                       }}
                       className={`min-h-[78px] p-2.5 rounded-2xl border text-left transition-all active:scale-[0.98] flex flex-col justify-between gap-1.5 ${
                         isSelected
-                          ? 'border-[var(--zapp-primary)] ring-2 ring-[var(--zapp-primary)]/35 bg-[var(--zapp-surface)]'
+                          ? 'border-cyan-400/80 ring-2 ring-cyan-400/35 bg-[var(--zapp-surface)]/90'
                           : st.enabled
-                            ? 'border-emerald-500/60 bg-[var(--zapp-surface)]'
-                            : 'border-[var(--zapp-border)] bg-[var(--zapp-surface)]/60'
+                            ? 'border-emerald-400/60 bg-[var(--zapp-surface)]/80'
+                            : 'border-[var(--zapp-border)] bg-[var(--zapp-surface)]/55 hover:border-cyan-400/40'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5 w-full">
                         <span
                           style={{ color: meta.accentHex }}
-                          className="w-7 h-7 rounded-lg bg-black/20 flex items-center justify-center shrink-0"
+                          className="w-7 h-7 rounded-full bg-black/25 flex items-center justify-center shrink-0"
                         >
                           {renderArObjectIcon(meta.id)}
                         </span>
@@ -1114,7 +1094,7 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
               </div>
 
               {/* Selected AR Object Inspector */}
-              <div className="p-3.5 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] space-y-3">
+              <GlassSurface variant="subtle" radius="2xl" padding="sm" className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-xs font-bold truncate">{selectedArMeta.name}</p>
@@ -1122,19 +1102,17 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                       {selectedArMeta.category} · {selectedArMeta.description}
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <NeonPillButton
                     role="switch"
                     aria-checked={selectedArState.enabled}
+                    variant={selectedArState.enabled ? 'primary' : 'secondary'}
+                    size="sm"
                     onClick={() =>
                       updateArObject(selectedArMeta.id, { enabled: !selectedArState.enabled })
                     }
-                    className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
-                      selectedArState.enabled ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                    }`}
                   >
-                    <span>{selectedArState.enabled ? 'Visible' : 'Hidden'}</span>
-                  </button>
+                    {selectedArState.enabled ? 'Visible' : 'Hidden'}
+                  </NeonPillButton>
                 </div>
 
                 {/* Position X / Y */}
@@ -1241,30 +1219,28 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                     </span>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
+                    <NeonPillButton
+                      variant={selectedArState.layer === 'behind' ? 'primary' : 'secondary'}
+                      size="sm"
+                      fullWidth
                       onClick={() => updateArObject(selectedArMeta.id, { layer: 'behind' })}
-                      className={`min-h-[44px] rounded-xl text-xs font-semibold transition-all ${
-                        selectedArState.layer === 'behind' ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                      }`}
                     >
                       Behind You
-                    </button>
-                    <button
-                      type="button"
+                    </NeonPillButton>
+                    <NeonPillButton
+                      variant={selectedArState.layer === 'front' ? 'primary' : 'secondary'}
+                      size="sm"
+                      fullWidth
                       onClick={() => updateArObject(selectedArMeta.id, { layer: 'front' })}
-                      className={`min-h-[44px] rounded-xl text-xs font-semibold transition-all ${
-                        selectedArState.layer === 'front' ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                      }`}
                     >
                       In Front
-                    </button>
+                    </NeonPillButton>
                   </div>
                 </div>
-              </div>
+              </GlassSurface>
 
               {/* Global AR Intensity + Honest Technology Disclosure */}
-              <div className="p-3.5 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] space-y-2.5">
+              <GlassSurface variant="subtle" radius="2xl" padding="sm" className="space-y-2.5">
                 <label className="block space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold">Effect Intensity</span>
@@ -1291,14 +1267,14 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                   {stats.arStatus?.note ||
                     'AR props stay strictly on-device with no raw camera or room scans uploaded.'}
                 </p>
-              </div>
+              </GlassSurface>
             </div>
           )}
 
           {studioTab === 'vlog' && (
             <>
           {/* Lighting, Blur, Brightness & Quality Adjustments */}
-          <div className="p-3.5 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] space-y-3.5">
+          <GlassSurface variant="subtle" radius="2xl" padding="sm" className="space-y-3.5">
             {activeSettings.mode === 'blur' && (
               <label className="block space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
@@ -1377,49 +1353,47 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
               </div>
               <div className="grid grid-cols-4 gap-2">
                 {(['auto', 'low', 'medium', 'high'] as RealityQualitySetting[]).map((q) => (
-                  <button
+                  <NeonPillButton
                     key={q}
-                    type="button"
+                    variant={activeSettings.quality === q ? 'primary' : 'secondary'}
+                    size="sm"
+                    fullWidth
                     onClick={() => commitChange((prev) => ({ ...prev, quality: q }))}
-                    className={`min-h-[44px] rounded-xl text-xs font-semibold capitalize transition-all ${
-                      activeSettings.quality === q ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                    }`}
+                    className="capitalize"
                   >
                     {q}
-                  </button>
+                  </NeonPillButton>
                 ))}
               </div>
             </div>
-          </div>
+          </GlassSurface>
 
           {/* Phase 3: Vlog Mode (Camera Movement & Perspective Tracking) */}
-          <div className="p-3.5 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] space-y-3.5">
+          <GlassSurface variant="subtle" radius="2xl" padding="sm" className="space-y-3.5">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="text-xs font-bold inline-flex items-center gap-1.5">
-                  <Move3d className="w-4 h-4 zapp-icon-accent shrink-0" />
+                  <Move3d className="w-4 h-4 text-cyan-300 shrink-0" />
                   <span>Vlog Mode</span>
                 </p>
                 <p className="text-[11px] text-[var(--zapp-muted)] mt-0.5">
                   Perspective-aware camera &amp; sensor tracking
                 </p>
               </div>
-              <button
-                type="button"
+              <NeonPillButton
                 role="switch"
                 aria-checked={activeSettings.vlog.enabled}
+                variant={activeSettings.vlog.enabled ? 'primary' : 'secondary'}
+                size="sm"
                 onClick={() =>
                   commitChange((prev) => ({
                     ...prev,
                     vlog: clampVlogSettings({ ...prev.vlog, enabled: !prev.vlog.enabled }),
                   }))
                 }
-                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
-                  activeSettings.vlog.enabled ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                }`}
               >
-                <span>{activeSettings.vlog.enabled ? 'Tracking On' : 'Tracking Off'}</span>
-              </button>
+                {activeSettings.vlog.enabled ? 'Tracking On' : 'Tracking Off'}
+              </NeonPillButton>
             </div>
 
             {activeSettings.vlog.enabled && (
@@ -1451,10 +1425,11 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                 </label>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <NeonPillButton
                     role="switch"
                     aria-checked={activeSettings.vlog.smoothMovement}
+                    variant={activeSettings.vlog.smoothMovement ? 'primary' : 'secondary'}
+                    size="sm"
                     onClick={() =>
                       commitChange((prev) => ({
                         ...prev,
@@ -1464,34 +1439,29 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
                         }),
                       }))
                     }
-                    className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-all ${
-                      activeSettings.vlog.smoothMovement ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                    }`}
                   >
-                    <span>
-                      {activeSettings.vlog.smoothMovement ? 'Smooth Movement: On' : 'Smooth Movement: Off'}
-                    </span>
-                  </button>
+                    {activeSettings.vlog.smoothMovement ? 'Smooth Movement: On' : 'Smooth Movement: Off'}
+                  </NeonPillButton>
 
-                  <button
-                    type="button"
+                  <NeonPillButton
+                    variant="secondary"
+                    size="sm"
                     onClick={handleResetVlogView}
-                    className="zapp-btn-secondary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                    leadingIcon={<Compass className="w-3.5 h-3.5" />}
                   >
-                    <Compass className="w-3.5 h-3.5" />
-                    <span>{vlogCenteredNotice ? 'View Centered' : 'Reset View'}</span>
-                  </button>
+                    {vlogCenteredNotice ? 'View Centered' : 'Reset View'}
+                  </NeonPillButton>
 
                   {stats.vlogStatus?.permissionState === 'prompt' && onRequestVlogPermission && (
-                    <button
-                      type="button"
+                    <NeonPillButton
+                      variant="primary"
+                      size="sm"
                       disabled={vlogPermissionBusy}
                       onClick={() => void handleRequestVlogSensors()}
-                      className="zapp-btn-primary min-h-[44px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
+                      leadingIcon={<MonitorSmartphone className="w-3.5 h-3.5" />}
                     >
-                      <MonitorSmartphone className="w-3.5 h-3.5" />
-                      <span>{vlogPermissionBusy ? 'Requesting...' : 'Allow Sensors'}</span>
-                    </button>
+                      {vlogPermissionBusy ? 'Requesting...' : 'Allow Sensors'}
+                    </NeonPillButton>
                   )}
                 </div>
               </>
@@ -1500,51 +1470,45 @@ export const RealityStudioSheet: React.FC<RealityStudioSheetProps> = ({
             <p className="text-[11px] leading-relaxed text-[var(--zapp-muted)]">
               {vlogCapabilityText}
             </p>
-          </div>
+          </GlassSurface>
             </>
           )}
         </div>
 
         {/* Bottom Sticky Bar */}
-        <div className="px-4 sm:px-6 py-3 border-t border-[var(--zapp-border)] bg-[var(--zapp-surface)] flex items-center justify-between gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="zapp-btn-secondary min-h-[44px] px-4 rounded-xl text-xs font-semibold"
-          >
+        <div className="px-4 sm:px-6 py-3.5 border-t border-[var(--zapp-border)]/75 bg-[var(--zapp-surface)]/55 flex items-center justify-between gap-3 shrink-0">
+          <NeonPillButton variant="secondary" size="sm" onClick={onClose}>
             Back to Call
-          </button>
+          </NeonPillButton>
 
           {previewBeforeApply ? (
-            <button
-              type="button"
+            <NeonPillButton
+              variant="primary"
+              size="sm"
               onClick={handleApplyDraft}
               disabled={!hasPendingChanges}
-              className="zapp-btn-primary min-h-[44px] px-5 rounded-xl text-xs font-semibold disabled:opacity-45 inline-flex items-center gap-1.5"
+              leadingIcon={<Check className="w-4 h-4" />}
             >
-              <Check className="w-4 h-4" />
-              <span>
-                {draft.mode === 'world3d'
-                  ? hasPendingChanges
-                    ? 'Apply World'
-                    : 'World Applied'
-                  : hasPendingChanges
-                    ? 'Apply to Call'
-                    : 'Applied'}
-              </span>
-            </button>
+              {draft.mode === 'world3d'
+                ? hasPendingChanges
+                  ? 'Apply World'
+                  : 'World Applied'
+                : hasPendingChanges
+                  ? 'Apply to Call'
+                  : 'Applied'}
+            </NeonPillButton>
           ) : (
-            <button
-              type="button"
+            <NeonPillButton
+              variant="primary"
+              size="sm"
               onClick={() => {
                 onApplySettings(activeSettings);
                 onClose();
               }}
-              className="zapp-btn-primary min-h-[44px] px-5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
+              leadingIcon={<Check className="w-4 h-4" />}
             >
-              <Check className="w-4 h-4" />
-              <span>{activeSettings.mode === 'world3d' ? 'Apply World' : 'Done'}</span>
-            </button>
+              {activeSettings.mode === 'world3d' ? 'Apply World' : 'Done'}
+            </NeonPillButton>
           )}
         </div>
       </div>

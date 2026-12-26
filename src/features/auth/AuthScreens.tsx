@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
-import { ArrowRight, Check, Loader2, Moon, Sun, X, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Loader2, Moon, Sun, X } from 'lucide-react';
 import { PWAInstallButton } from '../../components/PWAInstallButton';
+import {
+  AuroraHeroBanner,
+  GlassSurface,
+  NeonPillButton,
+} from '../../components/ui';
 import { AVATAR_PRESETS } from '../../core/constants';
 import { isValidUsernameFormat, normalizeUsername } from '../../core/utils';
 import {
@@ -30,6 +35,7 @@ export const AuthScreens: React.FC<{
   onProfileCreated: () => void;
 }> = ({ firebaseUser, needsOnboarding, darkMode, onToggleTheme, onProfileCreated }) => {
   const [mode, setMode] = useState<AuthMode>('login');
+  const [mobileShowForm, setMobileShowForm] = useState<boolean>(needsOnboarding);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState(firebaseUser?.displayName || '');
@@ -41,6 +47,10 @@ export const AuthScreens: React.FC<{
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (needsOnboarding) setMobileShowForm(true);
+  }, [needsOnboarding]);
 
   useEffect(() => {
     if (firebaseUser?.displayName && !displayName) {
@@ -159,64 +169,129 @@ export const AuthScreens: React.FC<{
     }
   };
 
+  const showMobileWelcome = !needsOnboarding && !mobileShowForm;
+
+  const openMobileAuth = (nextMode: AuthMode) => {
+    setMode(nextMode);
+    setError('');
+    setNotice('');
+    setMobileShowForm(true);
+  };
+
   return (
-    <div className="min-h-screen relative flex flex-col lg:flex-row bg-[var(--zapp-bg)] text-[var(--zapp-text)] overflow-hidden">
-      {/* Left Brand Panel */}
-      <div
-        className="lg:w-[44%] text-white p-8 lg:p-14 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-r border-white/10"
+    <div className="min-h-[100dvh] relative flex flex-col lg:flex-row bg-[var(--zapp-bg)] text-[var(--zapp-text)] overflow-x-hidden">
+      {/* Left / Mobile Welcome Aurora Showcase */}
+      <AuroraHeroBanner
+        radius="none"
+        padding="none"
+        bordered={false}
+        className={`${
+          showMobileWelcome ? 'flex-1 min-h-[100dvh]' : 'hidden lg:flex'
+        } lg:w-[46%] lg:min-h-[100dvh] p-6 sm:p-10 lg:p-14 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-cyan-400/20`}
         style={{
-          background:
-            'radial-gradient(circle at 82% 18%, rgba(91, 108, 250, 0.34), transparent 52%), radial-gradient(circle at 14% 86%, rgba(56, 189, 248, 0.16), transparent 46%), linear-gradient(155deg, #090D16 0%, #11182A 55%, #171D34 100%)',
+          paddingTop: 'max(1.5rem, env(safe-area-inset-top))',
+          paddingBottom: 'max(1.75rem, env(safe-area-inset-bottom))',
         }}
       >
-        <div className="relative z-10 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div
-              className="w-10 h-10 rounded-xl flex items-center justify-center"
-              style={{
-                background: 'linear-gradient(135deg, #5B6CFA, #8B5CF6)',
-              }}
-            >
-              <Zap className="w-5 h-5 text-white fill-white" />
-            </div>
-            <span className="text-2xl font-extrabold tracking-tight font-display">Zapp</span>
+        {/* Top Utility Bar */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <img
+              src="./icons/zapp-logo.png"
+              alt="Zapp"
+              className="w-9 h-9 rounded-xl object-cover ring-1 ring-cyan-300/50 shadow-[0_0_20px_rgba(34,211,238,0.35)] lg:block hidden"
+            />
+            <span className="text-xl font-extrabold tracking-tight font-display hidden lg:inline">
+              Zapp
+            </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 ml-auto">
             <PWAInstallButton variant="compact" />
             <button
               type="button"
               onClick={onToggleTheme}
               aria-label="Toggle color theme"
-              className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 hover:bg-white/14 border border-white/12 flex items-center justify-center transition-colors active:scale-95"
+              className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/18 border border-cyan-300/25 flex items-center justify-center transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
             >
-              {darkMode ? <Sun className="w-4 h-4 text-white" /> : <Moon className="w-4 h-4 text-white" />}
+              {darkMode ? (
+                <Sun className="w-4 h-4 text-cyan-100" />
+              ) : (
+                <Moon className="w-4 h-4 text-cyan-100" />
+              )}
             </button>
           </div>
         </div>
 
-        <div className="relative z-10 my-10 lg:my-0 max-w-md space-y-5 zapp-enter">
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-[1.08] [text-wrap:balance]">
-            Rooms, calls, and live games for your circle.
-          </h1>
-          <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-            Private messaging, voice and video rooms, multiplayer Brain Games, and weekly leaderboards in one fast workspace.
-          </p>
-          <div className="pt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-sky-200/90 font-medium">
-            <span>Rooms Studio</span>
-            <span aria-hidden="true" className="opacity-45">·</span>
-            <span>HD Voice &amp; Video</span>
-            <span aria-hidden="true" className="opacity-45">·</span>
-            <span>Multiplayer Games</span>
+        {/* Center Brand Focal Point (matches reference Welcome screen on mobile & polished desktop hero) */}
+        <div className="my-auto py-8 flex flex-col items-center lg:items-start text-center lg:text-left gap-6 max-w-md mx-auto lg:mx-0 zapp-enter">
+          <div className="relative flex items-center justify-center">
+            <div
+              aria-hidden="true"
+              className="absolute w-40 h-40 sm:w-44 sm:h-44 rounded-full blur-2xl opacity-55"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(34, 211, 238, 0.72) 0%, rgba(14, 165, 233, 0.25) 48%, transparent 72%)',
+              }}
+            />
+            <div className="relative rounded-[28px] p-1.5 bg-gradient-to-br from-cyan-300/65 via-sky-400/35 to-teal-300/45 shadow-[0_0_46px_rgba(34,211,238,0.48)]">
+              <img
+                src="./icons/zapp-logo.png"
+                alt="Zapp"
+                className="w-24 h-24 sm:w-28 sm:h-28 rounded-[22px] object-cover"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <h1 className="text-5xl sm:text-6xl font-extrabold tracking-tight font-display zapp-title-glow leading-none">
+              Zapp
+            </h1>
+            <p className="text-base sm:text-lg font-medium text-cyan-100/90 tracking-wide">
+              Chat • Share • Connect
+            </p>
+            <p className="hidden lg:block text-sm text-cyan-50/75 leading-relaxed pt-2 max-w-sm">
+              Private messaging, stories, HD voice and video calls, hangout rooms, and multiplayer games built around your circle.
+            </p>
+          </div>
+
+          {/* Mobile Primary CTAs */}
+          <div className="w-full max-w-xs flex flex-col items-center gap-3.5 pt-4 lg:hidden">
+            <NeonPillButton
+              variant="primary"
+              size="lg"
+              fullWidth
+              trailingIcon={<ChevronRight className="w-5 h-5" />}
+              onClick={() => openMobileAuth('signup')}
+              className="text-base"
+            >
+              Get Started
+            </NeonPillButton>
+            <button
+              type="button"
+              onClick={() => openMobileAuth('login')}
+              className="min-h-[44px] px-6 rounded-full text-sm font-semibold text-cyan-50/95 hover:text-white hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+            >
+              Sign In
+            </button>
           </div>
         </div>
 
-        <p className="relative z-10 text-xs text-slate-400">
-          Zapp · Private social workspace
+        {/* Bottom Subtle Metadata */}
+        <p className="text-xs text-cyan-100/65 text-center lg:text-left">
+          Chats &amp; Stories · HD Voice &amp; Video · Rooms &amp; Games
         </p>
-      </div>
+      </AuroraHeroBanner>
 
-      {/* Right Auth / Onboarding Card */}
-      <div className="relative flex-1 flex items-center justify-center p-6 sm:p-10">
+      {/* Right / Mobile Auth & Onboarding Surface */}
+      <div
+        className={`${
+          showMobileWelcome ? 'hidden lg:flex' : 'flex'
+        } relative flex-1 flex-col items-center justify-center p-5 sm:p-10`}
+        style={{
+          paddingTop: 'max(1.25rem, env(safe-area-inset-top))',
+          paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+        }}
+      >
         <div
           aria-hidden="true"
           className="pointer-events-none absolute top-16 right-12 w-72 h-72 rounded-full"
@@ -224,7 +299,45 @@ export const AuthScreens: React.FC<{
             background: 'radial-gradient(circle, rgba(var(--zapp-glow-rgb), 0.16) 0%, transparent 70%)',
           }}
         />
-        <div className="relative z-10 w-full max-w-md zapp-card rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl zapp-enter">
+
+        {/* Mobile back-to-welcome & theme toggle bar */}
+        {!needsOnboarding && (
+          <div className="lg:hidden relative z-10 w-full max-w-md flex items-center justify-between mb-4">
+            <NeonPillButton
+              variant="icon"
+              size="md"
+              onClick={() => setMobileShowForm(false)}
+              aria-label="Back to welcome"
+              className="w-10 h-10"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </NeonPillButton>
+            <div className="flex items-center gap-2">
+              <img
+                src="./icons/zapp-logo.png"
+                alt="Zapp"
+                className="w-7 h-7 rounded-lg object-cover ring-1 ring-cyan-400/40"
+              />
+              <span className="text-base font-extrabold tracking-tight font-display">Zapp</span>
+            </div>
+            <NeonPillButton
+              variant="icon"
+              size="md"
+              onClick={onToggleTheme}
+              aria-label="Toggle color theme"
+              className="w-10 h-10"
+            >
+              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </NeonPillButton>
+          </div>
+        )}
+
+        <GlassSurface
+          variant="elevated"
+          radius="3xl"
+          padding="lg"
+          className="relative z-10 w-full max-w-md space-y-6 zapp-enter"
+        >
           {needsOnboarding && firebaseUser ? (
             <form onSubmit={handleOnboardingSubmit} className="space-y-5">
               <div className="space-y-1">
@@ -325,30 +438,33 @@ export const AuthScreens: React.FC<{
               )}
 
               <div className="flex items-center gap-3 pt-1">
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant="secondary"
+                  size="md"
                   onClick={() => void logoutUser()}
-                  className="zapp-btn-secondary h-11 px-4 rounded-xl text-sm font-medium"
                 >
                   Switch account
-                </button>
-                <button
+                </NeonPillButton>
+                <NeonPillButton
                   type="submit"
-                  disabled={loading || usernameStatus === 'taken' || usernameStatus === 'invalid'}
-                  className="zapp-btn-primary flex-1 h-11 px-4 rounded-xl disabled:opacity-50 text-sm font-semibold inline-flex items-center justify-center gap-2"
+                  variant="primary"
+                  size="md"
+                  loading={loading}
+                  disabled={usernameStatus === 'taken' || usernameStatus === 'invalid'}
+                  trailingIcon={<ArrowRight className="w-4 h-4" />}
+                  className="flex-1"
                 >
-                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Enter Zapp'}
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                  Enter Zapp
+                </NeonPillButton>
               </div>
             </form>
           ) : (
             <>
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-2xl font-bold tracking-tight">
+                  <h2 className="text-2xl font-bold tracking-tight font-display">
                     {mode === 'login' && 'Sign in to Zapp'}
-                    {mode === 'signup' && 'Create your Zapp account'}
+                    {mode === 'signup' && 'Create your account'}
                     {mode === 'reset' && 'Reset your password'}
                   </h2>
                   <p className="text-sm text-[var(--zapp-muted)] mt-0.5">
@@ -360,15 +476,15 @@ export const AuthScreens: React.FC<{
               </div>
 
               {/* Primary Google Sign-In */}
-              <button
-                type="button"
-                disabled={loading}
+              <NeonPillButton
+                variant="primary"
+                size="md"
+                fullWidth
+                loading={loading}
                 onClick={() => void handleGoogleSignIn()}
-                className="zapp-btn-primary w-full h-11 px-4 rounded-xl disabled:opacity-50 text-sm font-semibold flex items-center justify-center gap-2.5"
               >
-                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
                 Continue with Google
-              </button>
+              </NeonPillButton>
 
               <div className="flex items-center gap-3 text-xs text-[var(--zapp-muted)]">
                 <div className="flex-1 h-px bg-[var(--zapp-border)]" />
@@ -455,15 +571,17 @@ export const AuthScreens: React.FC<{
                   </p>
                 )}
 
-                <button
+                <NeonPillButton
                   type="submit"
+                  variant="secondary"
+                  size="md"
+                  fullWidth
                   disabled={loading}
-                  className="zapp-btn-secondary w-full h-11 px-4 rounded-xl text-sm font-semibold"
                 >
                   {mode === 'login' && 'Sign in with email'}
                   {mode === 'signup' && 'Create account'}
                   {mode === 'reset' && 'Send reset link'}
-                </button>
+                </NeonPillButton>
               </form>
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--zapp-muted)] pt-1">
@@ -508,7 +626,7 @@ export const AuthScreens: React.FC<{
               </div>
             </>
           )}
-        </div>
+        </GlassSurface>
       </div>
     </div>
   );

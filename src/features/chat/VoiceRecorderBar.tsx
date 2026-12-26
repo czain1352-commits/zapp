@@ -386,19 +386,19 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
 
   if (isRecording) {
     return (
-      <div className="flex-1 flex items-center gap-2.5 bg-rose-500/10 border border-rose-500/35 rounded-2xl px-3 py-1.5 select-none touch-none">
+      <div className="flex-1 flex items-center gap-2.5 bg-rose-500/12 border border-rose-500/35 rounded-full px-2 py-1.5 select-none touch-none">
         <button
           type="button"
           onClick={() => finishRecording(true)}
           aria-label="Cancel voice recording"
-          className="w-9 h-9 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 flex items-center justify-center shrink-0 transition"
+          className="w-9 h-9 rounded-full bg-rose-500/20 hover:bg-rose-500/30 text-rose-500 flex items-center justify-center shrink-0 transition"
         >
           <Trash2 className="w-4 h-4" />
         </button>
 
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
-          <span className="text-xs font-bold tabular-nums text-rose-500 shrink-0">
+          <span className="text-xs font-bold tabular-nums text-rose-400 shrink-0">
             {formatMediaDuration(elapsedSec)}
           </span>
 
@@ -407,7 +407,7 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
             {liveBars.map((val, idx) => (
               <span
                 key={idx}
-                className="flex-1 rounded-full bg-rose-500/80 transition-all duration-75"
+                className="flex-1 rounded-full bg-rose-400/90 transition-all duration-75"
                 style={{ height: `${Math.max(18, val)}%` }}
               />
             ))}
@@ -422,7 +422,7 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
           type="button"
           onClick={() => finishRecording(false)}
           aria-label="Send voice message"
-          className="w-11 h-11 rounded-2xl zapp-accent-bg text-white flex items-center justify-center shrink-0 shadow-md scale-105 transition"
+          className="w-10 h-10 rounded-full zapp-pill-primary flex items-center justify-center shrink-0 transition"
         >
           <Send className="w-4 h-4" />
         </button>
@@ -437,7 +437,7 @@ export const VoiceRecorderControl: React.FC<VoiceRecorderButtonProps> = ({
       onPointerDown={handlePointerDown}
       title="Hold to record voice message"
       aria-label="Hold to record voice message"
-      className="w-11 h-11 rounded-2xl zapp-accent-bg text-white flex items-center justify-center shrink-0 shadow-sm hover:opacity-95 active:scale-95 disabled:opacity-40 transition select-none touch-none"
+      className="w-11 h-11 rounded-full zapp-pill-primary flex items-center justify-center shrink-0 hover:brightness-95 active:scale-95 disabled:opacity-40 transition select-none touch-none"
     >
       <Mic className="w-5 h-5" />
     </button>

@@ -58,6 +58,7 @@ import {
   toggleFavoriteStickerId,
   ZappStickerArt,
 } from './zappStickers';
+import { NeonPillButton, SegmentedPillTabs } from '../../components/ui';
 
 export type PickerTab = 'emoji' | 'sticker';
 
@@ -272,37 +273,21 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
   const activeStats = tab === 'emoji' ? emojiStats : stickerStats;
 
   return (
-    <div className="mb-2 rounded-2xl zapp-card-surface border border-[var(--zapp-border)] shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150">
+    <div className="mb-2 rounded-3xl zapp-glass-elevated border border-[var(--zapp-border)] shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150">
       {/* Header: Main Tabs + Controls */}
-      <div className="flex items-center justify-between gap-2 px-2.5 py-2 border-b border-[var(--zapp-border)] bg-[var(--zapp-surface-2)]/75">
-        <div className="flex items-center gap-1 rounded-xl bg-[var(--zapp-surface)] p-0.5 border border-[var(--zapp-border)]">
-          <button
-            type="button"
-            onClick={() => handleSwitchTab('emoji')}
-            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-              tab === 'emoji'
-                ? 'zapp-accent-bg text-white shadow-sm'
-                : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
-            }`}
-          >
-            <Smile className="w-3.5 h-3.5" />
-            Emojis
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSwitchTab('sticker')}
-            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-              tab === 'sticker'
-                ? 'zapp-accent-bg text-white shadow-sm'
-                : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            Stickers
-          </button>
-        </div>
+      <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-[var(--zapp-border)] bg-[var(--zapp-surface)]/45">
+        <SegmentedPillTabs<PickerTab>
+          size="sm"
+          value={tab}
+          onChange={handleSwitchTab}
+          ariaLabel="Emoji and sticker tabs"
+          items={[
+            { id: 'emoji', label: 'Emojis', icon: <Smile className="w-3.5 h-3.5" /> },
+            { id: 'sticker', label: 'Stickers', icon: <Sparkles className="w-3.5 h-3.5" /> },
+          ]}
+        />
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={toggleSendMode}
@@ -311,10 +296,10 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                 ? 'Preview before sending is ON. Tap for instant 1-tap send.'
                 : 'Instant 1-tap send is ON. Tap to preview before sending.'
             }
-            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition ${
+            className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[11px] font-semibold transition ${
               sendMode === 'preview'
-                ? 'border-[var(--zapp-accent)]/40 bg-[var(--zapp-accent-soft)] zapp-accent-text'
-                : 'border-[var(--zapp-border)] text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
+                ? 'zapp-pill-primary'
+                : 'zapp-pill-secondary'
             }`}
           >
             {sendMode === 'preview' ? (
@@ -337,10 +322,10 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
               setPreviewItem(null);
             }}
             title={editFavMode ? 'Done pinning favorites' : 'Pin or unpin favorites'}
-            className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-[11px] font-semibold transition ${
+            className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-full text-[11px] font-semibold transition ${
               editFavMode
-                ? 'bg-amber-500/20 text-amber-500 border border-amber-500/40'
-                : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-surface)]'
+                ? 'bg-amber-500/20 text-amber-400 border border-amber-400/40'
+                : 'zapp-pill-secondary'
             }`}
           >
             <Star className={`w-3.5 h-3.5 ${editFavMode ? 'fill-amber-400' : ''}`} />
@@ -351,7 +336,7 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Zapp Studio picker"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-surface)]"
+            className="w-8 h-8 rounded-full zapp-icon-circle flex items-center justify-center text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)] transition"
           >
             <X className="w-4 h-4" />
           </button>
@@ -359,8 +344,8 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
       </div>
 
       {/* Search + Sticker Sub-Views */}
-      <div className="px-2.5 py-2 border-b border-[var(--zapp-border)]/70 flex items-center gap-2">
-        <div className="flex-1 flex items-center gap-1.5 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] px-2.5 h-8 focus-within:border-[var(--zapp-accent)] transition">
+      <div className="px-3 py-2 border-b border-[var(--zapp-border)]/70 flex items-center gap-2">
+        <div className="flex-1 flex items-center gap-2 rounded-full bg-[var(--zapp-surface)]/80 border border-[var(--zapp-border)] px-3 h-9 focus-within:border-[var(--zapp-accent)] focus-within:ring-2 focus-within:ring-[var(--zapp-accent)]/20 transition">
           <Search className="w-3.5 h-3.5 text-[var(--zapp-text-muted)] shrink-0" />
           <input
             type="search"
@@ -372,7 +357,7 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
             }}
             placeholder={
               tab === 'emoji'
-                ? 'Search emojis, moods, mascots...'
+                ? 'Search emojis, moods, themes...'
                 : 'Search stickers, packs, tags...'
             }
             aria-label={tab === 'emoji' ? 'Search Zapp emojis' : 'Search Zapp stickers'}
@@ -385,7 +370,7 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
               aria-label="Clear search"
               className="text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]"
             >
-              <X className="w-3 h-3" />
+              <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -395,10 +380,11 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
             <button
               type="button"
               onClick={() => setStickerSubView('grid')}
-              className={`h-8 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition ${
+              aria-label="Sticker grid"
+              className={`h-8 w-8 rounded-full text-[11px] font-semibold inline-flex items-center justify-center transition ${
                 stickerSubView === 'grid'
-                  ? 'bg-[var(--zapp-accent-soft)] zapp-accent-text'
-                  : 'text-[var(--zapp-text-muted)] hover:bg-[var(--zapp-surface)]'
+                  ? 'zapp-pill-primary'
+                  : 'zapp-pill-secondary'
               }`}
             >
               <LayoutGrid className="w-3.5 h-3.5" />
@@ -410,10 +396,10 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                 setPreviewItem(null);
               }}
               title="Sticker Pack Manager"
-              className={`h-8 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition ${
+              className={`h-8 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition ${
                 stickerSubView === 'packs'
-                  ? 'bg-[var(--zapp-accent-soft)] zapp-accent-text'
-                  : 'text-[var(--zapp-text-muted)] hover:bg-[var(--zapp-surface)]'
+                  ? 'zapp-pill-primary'
+                  : 'zapp-pill-secondary'
               }`}
             >
               <Package className="w-3.5 h-3.5" />
@@ -426,10 +412,10 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                 setPreviewItem(null);
               }}
               title="My Custom Stickers"
-              className={`h-8 px-2 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 transition ${
+              className={`h-8 px-2.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1 transition ${
                 stickerSubView === 'custom'
-                  ? 'bg-[var(--zapp-accent-soft)] zapp-accent-text'
-                  : 'text-[var(--zapp-text-muted)] hover:bg-[var(--zapp-surface)]'
+                  ? 'zapp-pill-primary'
+                  : 'zapp-pill-secondary'
               }`}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -441,7 +427,7 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
 
       {/* Collections Row (shown when browsing emoji or sticker grids) */}
       {(tab === 'emoji' || stickerSubView === 'grid') && (
-        <div className="flex items-center gap-1 px-2.5 py-1.5 overflow-x-auto border-b border-[var(--zapp-border)]/60">
+        <div className="flex items-center gap-1.5 px-3 py-1.5 overflow-x-auto zapp-no-scrollbar border-b border-[var(--zapp-border)]/60">
           {COLLECTION_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = collection === item.id;
@@ -454,10 +440,10 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                   setEmojiPage(1);
                   setStickerPage(1);
                 }}
-                className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition ${
+                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition ${
                   active
-                    ? 'bg-[var(--zapp-accent-soft)] zapp-accent-text'
-                    : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-surface)]'
+                    ? 'zapp-pill-primary'
+                    : 'zapp-pill-secondary'
                 }`}
               >
                 <Icon className="w-3 h-3" />
@@ -471,12 +457,12 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
       {/* Category Strip + Expand Toggle */}
       {(tab === 'emoji' || stickerSubView === 'grid') && (
         <div className="border-b border-[var(--zapp-border)]/60">
-          <div className="flex items-center gap-1 px-2.5 py-1.5 overflow-x-auto">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 overflow-x-auto zapp-no-scrollbar">
             <button
               type="button"
               onClick={() => setShowAllCategories((v) => !v)}
               title="Browse all categories"
-              className="shrink-0 inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wide border border-[var(--zapp-border)] text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)] transition"
+              className="shrink-0 inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wide zapp-pill-secondary transition"
             >
               {tab === 'emoji'
                 ? `${EMOJI_STUDIO_CATEGORIES.length}`
@@ -498,10 +484,10 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                   setStickerPage(1);
                 }
               }}
-              className={`shrink-0 px-2 py-1 rounded-lg text-[11px] font-medium transition ${
+              className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium transition ${
                 (tab === 'emoji' ? emojiCategory === 'all' : stickerCategory === 'all' && activePackFilter === 'all')
-                  ? 'bg-[var(--zapp-surface-2)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-border)]'
-                  : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
+                  ? 'bg-[var(--zapp-accent-soft)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-accent)]/40'
+                  : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-surface-2)]/60'
               }`}
             >
               All
@@ -516,10 +502,10 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                       setEmojiCategory(cat.id);
                       setEmojiPage(1);
                     }}
-                    className={`shrink-0 px-2 py-1 rounded-lg text-[11px] font-medium transition ${
+                    className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium transition ${
                       emojiCategory === cat.id
-                        ? 'bg-[var(--zapp-surface-2)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-border)]'
-                        : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
+                        ? 'bg-[var(--zapp-accent-soft)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-accent)]/40'
+                        : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-surface-2)]/60'
                     }`}
                   >
                     {cat.label}
@@ -534,10 +520,10 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                       setActivePackFilter('all');
                       setStickerPage(1);
                     }}
-                    className={`shrink-0 px-2 py-1 rounded-lg text-[11px] font-medium transition ${
+                    className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-medium transition ${
                       stickerCategory === cat.id
-                        ? 'bg-[var(--zapp-surface-2)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-border)]'
-                        : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
+                        ? 'bg-[var(--zapp-accent-soft)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-accent)]/40'
+                        : 'text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-surface-2)]/60'
                     }`}
                   >
                     {cat.label}
@@ -546,7 +532,7 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
           </div>
 
           {showAllCategories && (
-            <div className="px-2.5 pb-2 max-h-28 overflow-y-auto flex flex-wrap gap-1">
+            <div className="px-3 pb-2.5 max-h-28 overflow-y-auto flex flex-wrap gap-1.5">
               {(tab === 'emoji' ? EMOJI_STUDIO_CATEGORIES : STICKER_STUDIO_CATEGORIES).map(
                 (cat) => {
                   const selected =
@@ -566,9 +552,9 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                         }
                         setShowAllCategories(false);
                       }}
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-medium border transition ${
+                      className={`px-2.5 py-0.5 rounded-full text-[10px] font-medium border transition ${
                         selected
-                          ? 'border-[var(--zapp-accent)] bg-[var(--zapp-accent-soft)] zapp-accent-text'
+                          ? 'border-[var(--zapp-accent)]/60 bg-[var(--zapp-accent-soft)] zapp-accent-text'
                           : 'border-[var(--zapp-border)] text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
                       }`}
                     >
@@ -842,7 +828,7 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                       {stk.renderer === 'webp_3d' && (
                         <span
                           aria-hidden="true"
-                          className="absolute bottom-1 left-1 px-1 rounded bg-slate-950/75 text-[8px] font-black text-cyan-300"
+                          className="absolute bottom-1 left-1 px-1.5 py-0.2 rounded-full bg-black/65 backdrop-blur-sm border border-cyan-400/30 text-[8px] font-black text-cyan-300"
                         >
                           3D
                         </span>
@@ -877,8 +863,8 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
 
       {/* Preview-Before-Send Bar */}
       {previewItem && (
-        <div className="px-3 py-2 border-t border-[var(--zapp-border)] bg-[var(--zapp-surface-2)]/90 flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+        <div className="px-3 py-2.5 border-t border-[var(--zapp-border)] zapp-glass flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-[var(--zapp-surface)]/85 border border-[var(--zapp-accent)]/30 flex items-center justify-center shrink-0">
             {previewItem.kind === 'emoji' ? (
               <ZappEmojiIcon
                 emojiId={previewItem.entry.id}
@@ -896,7 +882,7 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
             )}
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold truncate">
+            <p className="text-xs font-bold truncate text-[var(--zapp-text)]">
               {previewItem.kind === 'emoji' ? previewItem.entry.label : previewItem.meta.label}
             </p>
             <p className="text-[10px] text-[var(--zapp-text-muted)] truncate">
@@ -916,7 +902,7 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                 }
               }}
               aria-label="Toggle favorite"
-              className="w-8 h-8 rounded-lg border border-[var(--zapp-border)] flex items-center justify-center hover:bg-[var(--zapp-surface)]"
+              className="w-9 h-9 rounded-full zapp-icon-circle flex items-center justify-center transition"
             >
               <Star
                 className={`w-3.5 h-3.5 ${
@@ -928,8 +914,10 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                 }`}
               />
             </button>
-            <button
-              type="button"
+            <NeonPillButton
+              size="sm"
+              variant="primary"
+              leadingIcon={<Send className="w-3 h-3" />}
               onClick={() => {
                 if (previewItem.kind === 'emoji') {
                   commitEmoji(previewItem.entry);
@@ -938,17 +926,15 @@ export const EmojiStickerPicker: React.FC<EmojiStickerPickerProps> = ({
                   commitSticker(previewItem.meta);
                 }
               }}
-              className="h-8 px-3 rounded-lg zapp-accent-bg text-white text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-95 active:scale-95 transition"
             >
-              <Send className="w-3 h-3" />
               {previewItem.kind === 'emoji' ? 'Insert' : 'Send'}
-            </button>
+            </NeonPillButton>
           </div>
         </div>
       )}
 
       {/* Honest Catalog Readiness Footer */}
-      <div className="px-3 py-1.5 border-t border-[var(--zapp-border)]/60 bg-[var(--zapp-surface)]/80 flex items-center justify-between gap-2 text-[10px] text-[var(--zapp-text-muted)]">
+      <div className="px-3 py-1.5 border-t border-[var(--zapp-border)]/60 bg-[var(--zapp-surface)]/65 flex items-center justify-between gap-2 text-[10px] text-[var(--zapp-text-muted)]">
         <span className="truncate">
           {activeStats.totalAvailableCount} ready ({activeStats.generatedRasterCount} 3D WebP ·{' '}
           {activeStats.legacySvgCount} Classic)

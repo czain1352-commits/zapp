@@ -36,10 +36,10 @@ function getExtensionBadge(fileName: string, mimeType: string): { label: string;
   if (['XLS', 'XLSX', 'CSV'].includes(ext)) return { label: ext, color: 'bg-emerald-500/15 text-emerald-500' };
   if (['PPT', 'PPTX'].includes(ext)) return { label: ext, color: 'bg-amber-500/15 text-amber-500' };
   if (['MP3', 'WAV', 'M4A', 'OGG', 'AAC', 'FLAC'].includes(ext) || mimeType.startsWith('audio/')) {
-    return { label: ext || 'AUDIO', color: 'bg-violet-500/15 text-violet-500' };
+    return { label: ext || 'AUDIO', color: 'bg-teal-500/15 text-teal-400' };
   }
-  if (['ZIP', 'RAR', '7Z', 'TAR', 'GZ'].includes(ext)) return { label: ext, color: 'bg-indigo-500/15 text-indigo-500' };
-  return { label: ext.slice(0, 5) || 'FILE', color: 'bg-slate-500/15 text-slate-500' };
+  if (['ZIP', 'RAR', '7Z', 'TAR', 'GZ'].includes(ext)) return { label: ext, color: 'bg-cyan-500/15 text-cyan-400' };
+  return { label: ext.slice(0, 5) || 'FILE', color: 'bg-slate-500/15 text-slate-400' };
 }
 
 function triggerBlobDownload(url: string, fileName: string): void {
@@ -114,7 +114,7 @@ const PhotoTile: React.FC<{
         }
         if (displaySrc) onOpenLightbox(displaySrc);
       }}
-      className={`relative block overflow-hidden rounded-xl bg-black/20 border border-white/10 group text-left ${
+      className={`wn-media-frame relative block overflow-hidden rounded-xl bg-black/20 border border-white/10 group text-left ${
         single ? 'w-full max-w-[280px]' : 'w-full aspect-square'
       }`}
     >
@@ -190,7 +190,7 @@ const VideoPlayerCard: React.FC<{
 
   if (videoUrl) {
     return (
-      <div className="w-full max-w-[290px] rounded-xl overflow-hidden bg-black border border-white/15">
+      <div className="wn-media-frame w-full max-w-[290px] rounded-xl overflow-hidden bg-black border border-white/15">
         <video
           src={videoUrl}
           controls
@@ -208,7 +208,7 @@ const VideoPlayerCard: React.FC<{
       <button
         type="button"
         onClick={() => void handleLoadAndPlay()}
-        className="relative w-full h-44 rounded-xl overflow-hidden bg-slate-900 border border-white/15 flex items-center justify-center group"
+        className="wn-media-frame relative w-full h-44 rounded-xl overflow-hidden bg-slate-900 border border-white/15 flex items-center justify-center group"
       >
         {att.thumbnailDataUrl && (
           <img

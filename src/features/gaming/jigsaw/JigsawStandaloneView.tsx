@@ -9,6 +9,11 @@ import {
   User,
   Users,
 } from 'lucide-react';
+import {
+  GlassSurface,
+  NeonPillButton,
+  SegmentedPillTabs,
+} from '../../../components/ui';
 import { AppUser, JigsawDifficultyId, JigsawMultiplayerMode } from '../../../models/types';
 import { jigsawAudio, JigsawStudioPreferences } from './jigsawAudio';
 import { JigsawBoardCanvas } from './JigsawBoardCanvas';
@@ -253,43 +258,46 @@ export const JigsawStandaloneView: React.FC<{
           referrerPolicy="no-referrer"
           className="fixed inset-0 w-full h-full object-cover scale-105 opacity-25 pointer-events-none select-none"
         />
-        <div className="fixed inset-0 bg-gradient-to-b from-slate-950/90 via-slate-950/85 to-slate-950/95 pointer-events-none" />
+        <div className="fixed inset-0 bg-gradient-to-b from-[#04101d]/88 via-[#051828]/82 to-[#040d18]/94 pointer-events-none" />
 
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 pb-24 lg:pb-8 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 text-white">
+          <div className="zapp-glass-elevated rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-white">
             <div className="flex items-center gap-3 min-w-0">
-              <button
+              <NeonPillButton
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => setSoloSession(null)}
-                className="h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors shrink-0"
+                leadingIcon={<ArrowLeft className="w-4 h-4" />}
+                className="shrink-0"
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Back</span>
-              </button>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight truncate">
+                Back
+              </NeonPillButton>
+              <h1 className="text-base sm:text-lg font-bold tracking-tight truncate zapp-title-glow">
                 {soloSession.imageTitle}
               </h1>
             </div>
 
-            <div className="flex items-center gap-4 text-xs font-bold tabular-nums">
+            <div className="flex items-center gap-3 text-xs font-bold tabular-nums">
               {prefs.showTimer && (
-                <span className="inline-flex items-center gap-1.5 text-slate-200">
-                  <Clock className="w-4 h-4 text-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/8 border border-white/12 px-3 py-1.5 text-slate-100">
+                  <Clock className="w-3.5 h-3.5 text-cyan-300" />
                   {formatJigsawTime(elapsedSec)}
                 </span>
               )}
-              <span className="text-emerald-400">
+              <span className="rounded-full bg-cyan-400/15 border border-cyan-300/35 px-3 py-1.5 text-cyan-200">
                 {lockedCount}/{blueprint.totalPieces} ({pct}%)
               </span>
               {completed && (
-                <button
+                <NeonPillButton
                   type="button"
+                  variant="primary"
+                  size="sm"
                   onClick={() => setShowResults(true)}
-                  className="h-9 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                  leadingIcon={<Trophy className="w-3.5 h-3.5" />}
                 >
-                  <Trophy className="w-3.5 h-3.5" />
-                  <span>Results</span>
-                </button>
+                  Results
+                </NeonPillButton>
               )}
             </div>
           </div>
@@ -346,73 +354,54 @@ export const JigsawStandaloneView: React.FC<{
         referrerPolicy="no-referrer"
         className="fixed inset-0 w-full h-full object-cover transition-opacity duration-500 pointer-events-none select-none"
       />
-      <div className="fixed inset-0 bg-gradient-to-b from-slate-950/75 via-slate-950/72 to-slate-950/92 pointer-events-none" />
+      <div className="fixed inset-0 bg-gradient-to-b from-[#04101d]/74 via-[#051828]/68 to-[#040d18]/92 pointer-events-none" />
 
       <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-24 lg:pb-10 space-y-6">
         {/* Clean Minimal Studio Top Bar */}
         <div className="flex items-center justify-between gap-4">
-          <button
+          <NeonPillButton
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={onBack}
-            className="h-10 px-4 rounded-xl bg-slate-950/60 hover:bg-slate-950/80 backdrop-blur-md border border-white/15 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+            leadingIcon={<ArrowLeft className="w-4 h-4" />}
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back</span>
-          </button>
+            Back
+          </NeonPillButton>
 
-          <button
+          <NeonPillButton
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => setShowSettings(true)}
-            className="h-10 px-4 rounded-xl bg-slate-950/60 hover:bg-slate-950/80 backdrop-blur-md border border-white/15 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+            leadingIcon={<SlidersHorizontal className="w-4 h-4 text-cyan-300" />}
           >
-            <SlidersHorizontal className="w-4 h-4 text-emerald-400" />
-            <span>Settings</span>
-          </button>
+            Settings
+          </NeonPillButton>
         </div>
 
         {/* Studio Title & Clean Solo / Multiplayer Switch */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white font-display drop-shadow-sm">
+          <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-white font-display zapp-title-glow">
             Nature Puzzle Studio
           </h1>
 
-          <div className="inline-flex p-1 rounded-xl bg-slate-950/70 backdrop-blur-md border border-white/15 self-start sm:self-auto">
-            <button
-              type="button"
-              onClick={() => {
-                jigsawAudio.play('ui_click');
-                setStudioTab('solo');
-              }}
-              className={`h-10 px-5 rounded-lg text-sm font-bold inline-flex items-center gap-2 transition-colors ${
-                studioTab === 'solo'
-                  ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                  : 'text-white/80 hover:text-white'
-              }`}
-            >
-              <User className="w-4 h-4" />
-              <span>Solo</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                jigsawAudio.play('ui_click');
-                setStudioTab('multiplayer');
-              }}
-              className={`h-10 px-5 rounded-lg text-sm font-bold inline-flex items-center gap-2 transition-colors ${
-                studioTab === 'multiplayer'
-                  ? 'bg-emerald-500 text-slate-950 shadow-sm'
-                  : 'text-white/80 hover:text-white'
-              }`}
-            >
-              <Users className="w-4 h-4" />
-              <span>Multiplayer</span>
-            </button>
-          </div>
+          <SegmentedPillTabs
+            ariaLabel="Puzzle studio mode"
+            value={studioTab}
+            onChange={(next) => {
+              jigsawAudio.play('ui_click');
+              setStudioTab(next);
+            }}
+            items={[
+              { id: 'solo', label: 'Solo', icon: <User className="w-4 h-4" /> },
+              { id: 'multiplayer', label: 'Multiplayer', icon: <Users className="w-4 h-4" /> },
+            ]}
+          />
         </div>
 
         {/* Main Translucent Studio Panel */}
-        <div className="rounded-3xl bg-slate-950/70 backdrop-blur-xl border border-white/15 p-5 sm:p-7 shadow-2xl">
+        <GlassSurface variant="elevated" radius="3xl" padding="lg" featured className="shadow-2xl">
           {studioTab === 'solo' ? (
             <JigsawLobbySetup
               showModePicker={false}
@@ -434,13 +423,13 @@ export const JigsawStandaloneView: React.FC<{
                     roomName: `${currentUser.displayName.split(' ')[0]}'s Nature Battle`,
                   });
                 }}
-                className="rounded-2xl bg-white/8 hover:bg-white/14 border border-white/15 hover:border-emerald-400/70 p-6 text-left space-y-3 transition-colors disabled:opacity-50"
+                className="group rounded-2xl zapp-glass border border-white/15 hover:border-cyan-300/60 hover:shadow-[0_0_24px_rgba(34,211,238,0.18)] p-6 text-left space-y-3 transition-all disabled:opacity-50"
               >
-                <div className="w-12 h-12 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400/25 to-teal-500/20 border border-cyan-300/35 text-cyan-200 flex items-center justify-center shadow-[0_0_18px_rgba(34,211,238,0.2)]">
                   <Swords className="w-6 h-6" />
                 </div>
                 <h2 className="text-lg font-extrabold text-white">Friend Battle</h2>
-                <span className="text-xs font-bold text-emerald-400 inline-block">
+                <span className="text-xs font-bold text-cyan-300 inline-block group-hover:translate-x-0.5 transition-transform">
                   Create Private Room →
                 </span>
               </button>
@@ -456,13 +445,13 @@ export const JigsawStandaloneView: React.FC<{
                     roomName: `${currentUser.displayName.split(' ')[0]}'s Co-op Puzzle`,
                   });
                 }}
-                className="rounded-2xl bg-white/8 hover:bg-white/14 border border-white/15 hover:border-emerald-400/70 p-6 text-left space-y-3 transition-colors disabled:opacity-50"
+                className="group rounded-2xl zapp-glass border border-white/15 hover:border-sky-300/60 hover:shadow-[0_0_24px_rgba(56,189,248,0.18)] p-6 text-left space-y-3 transition-all disabled:opacity-50"
               >
-                <div className="w-12 h-12 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-400/25 to-cyan-500/20 border border-sky-300/35 text-sky-200 flex items-center justify-center shadow-[0_0_18px_rgba(56,189,248,0.2)]">
                   <Users className="w-6 h-6" />
                 </div>
                 <h2 className="text-lg font-extrabold text-white">Co-op Puzzle</h2>
-                <span className="text-xs font-bold text-sky-400 inline-block">
+                <span className="text-xs font-bold text-sky-300 inline-block group-hover:translate-x-0.5 transition-transform">
                   Shared Board Room →
                 </span>
               </button>
@@ -478,19 +467,19 @@ export const JigsawStandaloneView: React.FC<{
                     roomName: 'Nature Online Battle',
                   });
                 }}
-                className="rounded-2xl bg-white/8 hover:bg-white/14 border border-white/15 hover:border-emerald-400/70 p-6 text-left space-y-3 transition-colors disabled:opacity-50"
+                className="group rounded-2xl zapp-glass border border-white/15 hover:border-amber-300/60 hover:shadow-[0_0_24px_rgba(251,191,36,0.18)] p-6 text-left space-y-3 transition-all disabled:opacity-50"
               >
-                <div className="w-12 h-12 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400/25 to-orange-500/20 border border-amber-300/35 text-amber-200 flex items-center justify-center shadow-[0_0_18px_rgba(251,191,36,0.2)]">
                   <Shuffle className="w-6 h-6" />
                 </div>
                 <h2 className="text-lg font-extrabold text-white">Online Battle</h2>
-                <span className="text-xs font-bold text-amber-400 inline-block">
+                <span className="text-xs font-bold text-amber-300 inline-block group-hover:translate-x-0.5 transition-transform">
                   Quick Match →
                 </span>
               </button>
             </div>
           )}
-        </div>
+        </GlassSurface>
       </div>
 
       <JigsawStudioSettingsDrawer open={showSettings} onClose={() => setShowSettings(false)} />

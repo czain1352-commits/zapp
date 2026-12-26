@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Crown, Laugh, MessageSquare, Trophy } from 'lucide-react';
-import { UserAvatar } from '../../components/UserAvatar';
+import {
+  AuroraHeroBanner,
+  AvatarHalo,
+  GlassSurface,
+} from '../../components/ui';
 import { getIsoWeekId } from '../../core/utils';
 import { AppUser, PlayerWeeklyScore, WeeklySummary } from '../../models/types';
 import {
@@ -31,7 +35,9 @@ export const LeaderboardTab: React.FC<{
     <div className="p-4 sm:p-6 max-w-4xl mx-auto space-y-6 zapp-enter">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold tracking-tight">Weekly Leaderboard</h2>
+          <h2 className="text-xl font-extrabold font-display tracking-tight zapp-title-glow">
+            Weekly Leaderboard
+          </h2>
           <p className="text-xs text-[var(--zapp-muted)]">
             Week {currentWeekId} · Points from mini games, plus laughs and activity
           </p>
@@ -39,49 +45,41 @@ export const LeaderboardTab: React.FC<{
       </div>
 
       {champion && (
-        <div
-          style={{
-            background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-            color: 'var(--zapp-button-text)',
-            boxShadow: '0 18px 48px -18px rgba(var(--zapp-glow-rgb), 0.72)',
-          }}
-          className="zapp-card-featured relative overflow-hidden p-5 rounded-3xl flex items-center justify-between gap-4"
-        >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-12 -right-10 w-44 h-44 rounded-full"
-            style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.18) 0%, transparent 70%)' }}
-          />
-          <div className="relative z-10 flex items-center gap-3.5 min-w-0">
-            <div className="p-0.5 rounded-2xl bg-white/25">
-              <UserAvatar
+        <AuroraHeroBanner ribbons bordered radius="3xl" padding="md">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-4 min-w-0">
+              <AvatarHalo
                 photoUrl={usersMap[champion.uid]?.photoUrl}
                 name={usersMap[champion.uid]?.displayName || 'Champion'}
                 size="lg"
+                ring="cyan"
+                glow
               />
+              <div className="min-w-0">
+                <p className="text-xs text-cyan-300 font-semibold inline-flex items-center gap-1.5">
+                  <Crown className="w-3.5 h-3.5 text-amber-400" />
+                  Current Weekly Leader
+                </p>
+                <p className="text-lg font-extrabold truncate zapp-title-glow">
+                  {usersMap[champion.uid]?.displayName || 'Member'}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-xs opacity-90 font-semibold inline-flex items-center gap-1.5">
-                <Crown className="w-3.5 h-3.5" />
-                Current Weekly Leader
+            <div className="text-right shrink-0">
+              <p className="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums text-cyan-200">
+                {champion.points}
               </p>
-              <p className="text-lg font-bold truncate">
-                {usersMap[champion.uid]?.displayName || 'Member'}
-              </p>
+              <p className="text-xs text-[var(--zapp-muted)]">points</p>
             </div>
           </div>
-          <div className="relative z-10 text-right shrink-0">
-            <p className="font-mono text-2xl font-extrabold tabular-nums">{champion.points}</p>
-            <p className="text-xs opacity-85">points</p>
-          </div>
-        </div>
+        </AuroraHeroBanner>
       )}
 
-      <div className="zapp-card rounded-3xl overflow-hidden">
+      <GlassSurface variant="elevated" radius="3xl" padding="none" className="overflow-hidden">
         {scores.length === 0 ? (
           <div className="p-10 text-center space-y-2.5">
-            <div className="w-12 h-12 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
-              <Trophy className="w-6 h-6 zapp-icon-accent" />
+            <div className="w-12 h-12 rounded-2xl bg-cyan-400/12 border border-cyan-300/25 flex items-center justify-center mx-auto">
+              <Trophy className="w-6 h-6 text-cyan-300" />
             </div>
             <p className="text-sm font-semibold">No points recorded this week yet</p>
             <p className="text-xs text-[var(--zapp-muted)]">
@@ -92,24 +90,33 @@ export const LeaderboardTab: React.FC<{
           <div className="divide-y divide-[var(--zapp-border)]">
             {scores.map((row, idx) => {
               const u = usersMap[row.uid];
+              const isTopThree = idx < 3;
               return (
                 <div
                   key={row.uid}
-                  className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-[var(--zapp-surface)] transition-colors"
+                  className={`px-4 sm:px-5 py-3.5 flex items-center justify-between gap-4 transition-colors hover:bg-white/5 ${
+                    idx === 0 ? 'bg-cyan-400/8' : ''
+                  }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
                       className={`font-mono text-sm font-bold w-7 tabular-nums ${
                         idx === 0
-                          ? 'zapp-icon-accent'
-                          : idx < 3
+                          ? 'text-cyan-300'
+                          : isTopThree
                             ? 'text-[var(--zapp-text)]'
                             : 'text-[var(--zapp-muted)]'
                       }`}
                     >
                       #{idx + 1}
                     </span>
-                    <UserAvatar photoUrl={u?.photoUrl} name={u?.displayName || 'M'} size="sm" />
+                    <AvatarHalo
+                      photoUrl={u?.photoUrl}
+                      name={u?.displayName || 'M'}
+                      size="sm"
+                      ring={idx === 0 ? 'cyan' : isTopThree ? 'muted' : 'none'}
+                      glow={idx === 0}
+                    />
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate">{u?.displayName || 'Member'}</p>
                       <p className="text-xs text-[var(--zapp-muted)] truncate">
@@ -127,7 +134,7 @@ export const LeaderboardTab: React.FC<{
                       <MessageSquare className="w-3.5 h-3.5" />
                       {row.messagesSent}
                     </div>
-                    <div className="font-mono text-sm font-bold tabular-nums zapp-icon-accent">
+                    <div className="font-mono text-sm font-bold tabular-nums text-cyan-300">
                       {row.points} pts
                     </div>
                   </div>
@@ -136,15 +143,15 @@ export const LeaderboardTab: React.FC<{
             })}
           </div>
         )}
-      </div>
+      </GlassSurface>
 
       {summaries.length > 0 && (
-        <div className="zapp-card rounded-3xl p-5 space-y-3">
+        <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-3">
           <h3 className="text-sm font-bold tracking-tight">Past Weekly Summaries</h3>
           <div className="divide-y divide-[var(--zapp-border)]">
             {summaries.map((sum) => (
               <div key={sum.weekId} className="py-3 text-xs flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="font-mono font-bold zapp-icon-accent">{sum.weekId}</span>
+                <span className="font-mono font-bold text-cyan-300">{sum.weekId}</span>
                 <span>Champion: <strong>{usersMap[sum.championUid]?.displayName || 'Member'}</strong></span>
                 <span aria-hidden="true" className="text-[var(--zapp-muted)]">·</span>
                 <span>Funniest: <strong>{usersMap[sum.funniestUid]?.displayName || 'Member'}</strong></span>
@@ -153,7 +160,7 @@ export const LeaderboardTab: React.FC<{
               </div>
             ))}
           </div>
-        </div>
+        </GlassSurface>
       )}
     </div>
   );

@@ -39,6 +39,7 @@ import {
   ZappBackupArchive,
 } from '../../services/backupStorageService';
 import { useZappTheme } from '../../theme/ThemeProvider';
+import { GlassSurface, NeonPillButton, NeonToggleSwitch } from '../../components/ui';
 
 export interface BackupStorageContext {
   currentUser: AppUser;
@@ -304,29 +305,29 @@ export const BackupStoragePanel: React.FC<{ context: BackupStorageContext }> = (
       )}
 
       {/* 1. Storage Usage & Cleanup */}
-      <div className="zapp-card rounded-3xl p-5 space-y-4">
+      <GlassSurface variant="elevated" radius="3xl" padding="md" className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full zapp-glass border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
               <HardDrive className="w-5 h-5 zapp-icon-accent" />
             </div>
             <div>
-              <h2 className="text-lg font-bold tracking-tight">Storage</h2>
+              <h2 className="text-lg font-bold tracking-tight zapp-title-glow">Storage</h2>
               <p className="text-xs text-[var(--zapp-muted)]">
                 Space used on this device
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void refreshStorage()}
+          <NeonPillButton
+            size="sm"
+            variant="secondary"
             disabled={refreshing}
             aria-label="Refresh storage"
-            className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+            leadingIcon={<RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />}
+            onClick={() => void refreshStorage()}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             Refresh
-          </button>
+          </NeonPillButton>
         </div>
 
         {/* Quota Bar */}
@@ -440,52 +441,40 @@ export const BackupStoragePanel: React.FC<{ context: BackupStorageContext }> = (
 
         {/* Media & Network Storage Preferences */}
         <div className="grid gap-2.5 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => togglePref('autoCompressUploads')}
-            className="p-3.5 rounded-2xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)] flex items-center justify-between gap-3 text-left"
-          >
+          <div className="p-3.5 rounded-2xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)] flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold">Save Photo Space</p>
               <p className="text-[11px] text-[var(--zapp-muted)]">
                 Shrink photos before saving
               </p>
             </div>
-            <span
-              className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold shrink-0 ${
-                prefs.autoCompressUploads ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-              }`}
-            >
-              {prefs.autoCompressUploads ? 'ON' : 'OFF'}
-            </span>
-          </button>
+            <NeonToggleSwitch
+              checked={prefs.autoCompressUploads}
+              onChange={() => togglePref('autoCompressUploads')}
+              ariaLabel="Toggle save photo space"
+            />
+          </div>
 
-          <button
-            type="button"
-            onClick={() => togglePref('lowBandwidthMedia')}
-            className="p-3.5 rounded-2xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)] flex items-center justify-between gap-3 text-left"
-          >
+          <div className="p-3.5 rounded-2xl border border-[var(--zapp-border)] bg-[var(--zapp-surface)] flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-semibold">Data Saver</p>
               <p className="text-[11px] text-[var(--zapp-muted)]">
                 Use less mobile data
               </p>
             </div>
-            <span
-              className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold shrink-0 ${
-                prefs.lowBandwidthMedia ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-              }`}
-            >
-              {prefs.lowBandwidthMedia ? 'ON' : 'OFF'}
-            </span>
-          </button>
+            <NeonToggleSwitch
+              checked={prefs.lowBandwidthMedia}
+              onChange={() => togglePref('lowBandwidthMedia')}
+              ariaLabel="Toggle data saver"
+            />
+          </div>
         </div>
-      </div>
+      </GlassSurface>
 
       {/* 2. Backup Account & Chat Data */}
-      <div className="zapp-card rounded-3xl p-5 space-y-4">
+      <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-4">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-full zapp-glass border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
             <Database className="w-5 h-5 zapp-icon-accent" />
           </div>
           <div>
@@ -534,44 +523,46 @@ export const BackupStoragePanel: React.FC<{ context: BackupStorageContext }> = (
         </div>
 
         <div className="flex flex-wrap gap-2.5">
-          <button
-            type="button"
+          <NeonPillButton
+            variant="primary"
+            size="sm"
             disabled={busyAction !== null}
+            loading={busyAction === 'download'}
+            leadingIcon={<Download className="w-4 h-4" />}
             onClick={() => void handleExportDownload()}
-            className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
-            <Download className="w-4 h-4" />
             {busyAction === 'download' ? 'Saving...' : 'Download Backup'}
-          </button>
+          </NeonPillButton>
 
-          <button
-            type="button"
+          <NeonPillButton
+            variant="secondary"
+            size="sm"
             disabled={busyAction !== null}
+            loading={busyAction === 'snapshot'}
+            leadingIcon={<Database className="w-4 h-4 zapp-icon-accent" />}
             onClick={() => void handleSaveSnapshot()}
-            className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
           >
-            <Database className="w-4 h-4 zapp-icon-accent" />
             {busyAction === 'snapshot' ? 'Saving...' : 'Save on Device'}
-          </button>
+          </NeonPillButton>
 
           {report?.hasLocalSnapshot && (
-            <button
-              type="button"
+            <NeonPillButton
+              variant="secondary"
+              size="sm"
               disabled={busyAction !== null}
+              leadingIcon={<Download className="w-3.5 h-3.5" />}
               onClick={() => void handleDownloadSnapshot()}
-              className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
             >
-              <Download className="w-3.5 h-3.5" />
               Download Saved Copy
-            </button>
+            </NeonPillButton>
           )}
         </div>
-      </div>
+      </GlassSurface>
 
       {/* 3. Restore from Backup */}
-      <div className="zapp-card rounded-3xl p-5 space-y-4">
+      <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-4">
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-full zapp-glass border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
             <Upload className="w-5 h-5 zapp-icon-accent" />
           </div>
           <div>
@@ -665,25 +656,26 @@ export const BackupStoragePanel: React.FC<{ context: BackupStorageContext }> = (
             </div>
 
             <div className="flex items-center gap-2 justify-end">
-              <button
-                type="button"
+              <NeonPillButton
+                size="sm"
+                variant="secondary"
                 onClick={() => setPendingArchive(null)}
-                className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold"
               >
                 Cancel
-              </button>
-              <button
-                type="button"
+              </NeonPillButton>
+              <NeonPillButton
+                size="sm"
+                variant="primary"
                 disabled={busyAction === 'restore' || (!restoreThemes && !restorePrivacy)}
+                loading={busyAction === 'restore'}
                 onClick={() => void handleConfirmRestore()}
-                className="zapp-btn-primary h-9 px-4 rounded-xl text-xs font-semibold disabled:opacity-50"
               >
                 {busyAction === 'restore' ? 'Restoring...' : 'Restore Now'}
-              </button>
+              </NeonPillButton>
             </div>
           </div>
         )}
-      </div>
+      </GlassSurface>
     </div>
   );
 };

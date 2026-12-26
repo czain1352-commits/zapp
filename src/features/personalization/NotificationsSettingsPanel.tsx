@@ -15,6 +15,11 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import {
+  GlassSurface,
+  NeonPillButton,
+  NeonToggleSwitch,
+} from '../../components/ui';
 import { NotificationPreferences, NotificationSoundProfile } from '../../models/types';
 import {
   fetchWebPushStatus,
@@ -93,55 +98,55 @@ export const NotificationsSettingsPanel: React.FC<{
   const iosTip = isIosNonStandalone();
 
   return (
-    <div className="zapp-card rounded-3xl divide-y divide-[var(--zapp-border)]">
+    <GlassSurface variant="elevated" radius="3xl" padding="none" className="divide-y divide-[var(--zapp-border)] overflow-hidden">
       {/* Main Background Push Permission Header */}
       <div className="p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-cyan-400 to-sky-600 text-[#041522] flex items-center justify-center shrink-0 shadow-[0_0_16px_rgba(34,211,238,0.28)]">
               <BellRing className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-bold">Mobile & Background Notifications</p>
+              <p className="text-sm font-bold">Mobile &amp; Background Notifications</p>
               <p className="text-xs text-[var(--zapp-muted)]">
-                Receive calls, messages, friend requests & game invites with sound even outside the app
+                Receive calls, messages, friend requests &amp; game invites with sound even outside the app
               </p>
             </div>
           </div>
-          <button
+          <NeonPillButton
             type="button"
+            variant={notifPermission === 'granted' ? 'secondary' : 'primary'}
+            size="sm"
             disabled={notifPermission === 'unsupported'}
             onClick={onRequestNotifications}
-            className={`h-10 px-4 rounded-xl text-xs font-semibold shrink-0 inline-flex items-center gap-1.5 ${
-              notifPermission === 'granted' ? 'zapp-btn-secondary' : 'zapp-btn-primary'
-            }`}
+            leadingIcon={notifPermission === 'granted' ? <Check className="w-3.5 h-3.5 text-cyan-300" /> : undefined}
+            className="shrink-0"
           >
-            {notifPermission === 'granted' ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-400" />
-                {hasCurrentDevice ? 'Active on Phone' : 'Re-sync Device'}
-              </>
-            ) : notifPermission === 'denied' ? (
-              'Blocked in Browser'
-            ) : notifPermission === 'unsupported' ? (
-              'Not Supported'
-            ) : (
-              'Enable Alerts'
-            )}
-          </button>
+            {notifPermission === 'granted'
+              ? hasCurrentDevice
+                ? 'Active on Phone'
+                : 'Re-sync Device'
+              : notifPermission === 'denied'
+                ? 'Blocked in Browser'
+                : notifPermission === 'unsupported'
+                  ? 'Not Supported'
+                  : 'Enable Alerts'}
+          </NeonPillButton>
         </div>
 
         {notifPermission === 'granted' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs">
-            <span className="text-emerald-400 font-medium inline-flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-cyan-400/10 border border-cyan-300/30 text-xs">
+            <span className="text-cyan-200 font-medium inline-flex items-center gap-1.5">
               <Smartphone className="w-3.5 h-3.5" />
               {hasCurrentDevice
                 ? `Background push ready (${pushDevices} active ${pushDevices === 1 ? 'device' : 'devices'})`
                 : 'Notifications enabled — tap Re-sync Device to connect background push'}
             </span>
             <div className="flex items-center gap-2">
-              <button
+              <NeonPillButton
                 type="button"
+                variant="secondary"
+                size="sm"
                 onClick={() => {
                   ringtoneService.unlockAudio();
                   ringtoneService.playNotificationSound('message', prefs.soundProfile, {
@@ -149,20 +154,20 @@ export const NotificationsSettingsPanel: React.FC<{
                     bypassThrottle: true,
                   });
                 }}
-                className="zapp-btn-secondary h-8 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1"
+                leadingIcon={<Play className="w-3 h-3" />}
               >
-                <Play className="w-3 h-3" />
                 Test Sound
-              </button>
-              <button
+              </NeonPillButton>
+              <NeonPillButton
                 type="button"
-                disabled={testing}
+                variant="primary"
+                size="sm"
+                loading={testing}
                 onClick={() => void handleSendTest()}
-                className="zapp-btn-primary h-8 px-3 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-60"
+                leadingIcon={<Send className="w-3 h-3" />}
               >
-                <Send className="w-3 h-3" />
                 {testing ? 'Sending...' : 'Test Alert'}
-              </button>
+              </NeonPillButton>
             </div>
           </div>
         )}
@@ -190,9 +195,9 @@ export const NotificationsSettingsPanel: React.FC<{
       <div className="p-5 space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-full bg-cyan-400/12 border border-cyan-300/25 flex items-center justify-center shrink-0">
               {prefs.soundEnabled ? (
-                <Volume2 className="w-4 h-4 zapp-icon-accent" />
+                <Volume2 className="w-4 h-4 text-cyan-300" />
               ) : (
                 <VolumeX className="w-4 h-4 text-[var(--zapp-muted)]" />
               )}
@@ -200,25 +205,21 @@ export const NotificationsSettingsPanel: React.FC<{
             <div>
               <p className="text-sm font-semibold">Notification Sound</p>
               <p className="text-xs text-[var(--zapp-muted)]">
-                Play alert chimes & ringtones when messages or calls arrive
+                Play alert chimes &amp; ringtones when messages or calls arrive
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => updatePref({ soundEnabled: !prefs.soundEnabled })}
-            className={`h-9 px-3.5 rounded-xl text-xs font-bold shrink-0 ${
-              prefs.soundEnabled ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-            }`}
-          >
-            {prefs.soundEnabled ? 'ON' : 'OFF'}
-          </button>
+          <NeonToggleSwitch
+            checked={prefs.soundEnabled}
+            onChange={(next) => updatePref({ soundEnabled: next })}
+            ariaLabel="Toggle notification sound"
+          />
         </div>
 
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
-              <Vibrate className="w-4 h-4 zapp-icon-accent" />
+            <div className="w-9 h-9 rounded-full bg-cyan-400/12 border border-cyan-300/25 flex items-center justify-center shrink-0">
+              <Vibrate className="w-4 h-4 text-cyan-300" />
             </div>
             <div>
               <p className="text-sm font-semibold">Phone Vibration</p>
@@ -227,15 +228,11 @@ export const NotificationsSettingsPanel: React.FC<{
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => updatePref({ vibrationEnabled: !prefs.vibrationEnabled })}
-            className={`h-9 px-3.5 rounded-xl text-xs font-bold shrink-0 ${
-              prefs.vibrationEnabled ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-            }`}
-          >
-            {prefs.vibrationEnabled ? 'ON' : 'OFF'}
-          </button>
+          <NeonToggleSwitch
+            checked={prefs.vibrationEnabled}
+            onChange={(next) => updatePref({ vibrationEnabled: next })}
+            ariaLabel="Toggle phone vibration"
+          />
         </div>
 
         <div className="space-y-2 pt-1">
@@ -247,7 +244,7 @@ export const NotificationsSettingsPanel: React.FC<{
               <button
                 type="button"
                 onClick={onOpenRingtones}
-                className="text-xs font-semibold text-[var(--zapp-primary)] hover:underline whitespace-nowrap"
+                className="text-xs font-semibold text-cyan-300 hover:underline whitespace-nowrap"
               >
                 Open Ringtone Studio
               </button>
@@ -257,17 +254,16 @@ export const NotificationsSettingsPanel: React.FC<{
             {SOUND_PROFILES.map((item) => {
               const active = prefs.soundProfile === item.id;
               return (
-                <button
+                <NeonPillButton
                   key={item.id}
                   type="button"
+                  variant={active ? 'primary' : 'secondary'}
+                  size="sm"
                   onClick={() => handlePreviewSound(item.id)}
-                  className={`h-10 px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-all ${
-                    active ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                  }`}
+                  leadingIcon={<Bell className="w-3.5 h-3.5" />}
                 >
-                  <Bell className="w-3.5 h-3.5" />
                   {item.label}
-                </button>
+                </NeonPillButton>
               );
             })}
           </div>
@@ -296,35 +292,33 @@ export const NotificationsSettingsPanel: React.FC<{
             const Icon = cat.icon;
             const enabled = prefs[cat.key];
             return (
-              <button
+              <div
                 key={cat.key}
-                type="button"
-                onClick={() => updatePref({ [cat.key]: !enabled })}
-                className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-3 transition-all ${
+                className={`p-3 rounded-2xl border flex items-center justify-between gap-3 transition-all ${
                   enabled
-                    ? 'border-[var(--zapp-primary)]/60 bg-[var(--zapp-surface)]'
-                    : 'border-[var(--zapp-border)] opacity-70'
+                    ? 'border-cyan-300/40 bg-cyan-400/8'
+                    : 'border-[var(--zapp-border)] opacity-75'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Icon className="w-4 h-4 zapp-icon-accent shrink-0" />
+                  <span className="w-8 h-8 rounded-full bg-cyan-400/12 flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4 text-cyan-300" />
+                  </span>
                   <div className="min-w-0">
                     <p className="text-xs font-bold truncate">{cat.label}</p>
                     <p className="text-[11px] text-[var(--zapp-muted)] truncate">{cat.desc}</p>
                   </div>
                 </div>
-                <span
-                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold shrink-0 ${
-                    enabled ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                  }`}
-                >
-                  {enabled ? 'ON' : 'OFF'}
-                </span>
-              </button>
+                <NeonToggleSwitch
+                  checked={enabled}
+                  onChange={(next) => updatePref({ [cat.key]: next })}
+                  ariaLabel={`Toggle ${cat.label} notifications`}
+                />
+              </div>
             );
           })}
         </div>
       </div>
-    </div>
+    </GlassSurface>
   );
 };

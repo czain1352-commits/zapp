@@ -83,6 +83,7 @@ export class VoiceCallManager {
   private audioCtx: AudioContext | null = null;
   private speakingRaf: number | null = null;
   private statsTimer: ReturnType<typeof setInterval> | null = null;
+  private makingOfferPeers = new Set<string>();
   private lastSpeaking = false;
   private isMuted = false;
   private videoEnabled = false;
@@ -355,7 +356,20 @@ export class VoiceCallManager {
     this.callbacks.onRemoteStreams?.(record);
   }
 
+  private stopSpeakingMonitor(): void {
+    if (this.speakingRaf !== null) {
+      cancelAnimationFrame(this.speakingRaf);
+      this.speakingRaf = null;
+    }
+    if (this.audioCtx) {
+      void this.audioCtx.close().catch(() => {});
+      this.audioCtx = null;
+    }
+  }
+
   private startSpeakingMonitor(stream: MediaStream): void {
+    this.stopSpeakingMonitor();
+    if (stream.getAudioTracks().length === 0) return;
     try {
       this.audioCtx = new AudioContext();
       if (this.audioCtx.state === 'suspended') {
@@ -401,6 +415,21 @@ export class VoiceCallManager {
       });
     }
 
+    if (shouldOffer && typeof pc.addTransceiver === 'function') {
+      const hasAudio = Boolean(this.localStream?.getAudioTracks().length);
+      const hasVideo = Boolean(this.localStream?.getVideoTracks().length);
+      try {
+        if (!hasAudio) {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        }
+        if (!hasVideo && this.callMode === 'video') {
+          pc.addTransceiver('video', { direction: 'recvonly' });
+        }
+      } catch {
+        // Fallback to offerToReceiveAudio/Video flags
+      }
+    }
+
     pc.onicecandidate = (event) => {
       if (!event.candidate || !this.active) return;
       const candJson = event.candidate.toJSON();
@@ -410,9 +439,17 @@ export class VoiceCallManager {
 
     pc.oniceconnectionstatechange = () => {
       if (!this.active) return;
-      if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
-        pc.restartIce();
-      } else if (pc.iceConnectionState === 'connected') {
+      const st = pc.iceConnectionState;
+      if (st === 'disconnected' || st === 'failed') {
+        try {
+          pc.restartIce();
+        } catch {
+          // Ignore unsupported restartIce
+        }
+        if (this.myUid < peerUid) {
+          void this.sendPeerOffer(peerUid, pc, true);
+        }
+      } else if (st === 'connected' || st === 'completed') {
         void applyAdaptiveVideoQuality(pc, this.peers.size > 2 ? 'balanced' : 'hd');
       }
     };
@@ -449,19 +486,35 @@ export class VoiceCallManager {
     };
 
     if (shouldOffer) {
-      try {
-        const offer = await pc.createOffer({
-          offerToReceiveAudio: true,
-          offerToReceiveVideo: true,
-        });
-        await pc.setLocalDescription(offer);
-        await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
-      } catch {
-        // Peer disconnected before offer completed
-      }
+      await this.sendPeerOffer(peerUid, pc, false);
     }
 
     return pc;
+  }
+
+  private async sendPeerOffer(
+    peerUid: string,
+    pc: RTCPeerConnection,
+    iceRestart = false,
+  ): Promise<void> {
+    if (!this.active || pc.signalingState !== 'stable' || this.makingOfferPeers.has(peerUid)) {
+      return;
+    }
+    this.makingOfferPeers.add(peerUid);
+    try {
+      const offer = await pc.createOffer({
+        offerToReceiveAudio: true,
+        offerToReceiveVideo: true,
+        iceRestart,
+      });
+      if (!this.active || pc.signalingState !== 'stable') return;
+      await pc.setLocalDescription(offer);
+      await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
+    } catch {
+      // Peer disconnected before offer completed
+    } finally {
+      this.makingOfferPeers.delete(peerUid);
+    }
   }
 
   private async sendSignal(
@@ -488,20 +541,36 @@ export class VoiceCallManager {
     signalId: string,
     data: { fromUid: string; type: 'offer' | 'answer' | 'candidate'; payload: string },
   ): Promise<void> {
+    if (!this.active) return;
     let pc = this.peers.get(data.fromUid);
     try {
       if (data.type === 'offer') {
         if (!pc) {
           pc = await this.createPeerConnection(data.fromUid, false);
         }
+        if (pc.signalingState === 'closed') return;
         const offer = JSON.parse(data.payload) as RTCSessionDescriptionInit;
         assertEncryptedSdp(offer.sdp);
+        const polite = this.myUid > data.fromUid;
+        const offerCollision =
+          this.makingOfferPeers.has(data.fromUid) || pc.signalingState !== 'stable';
+        if (offerCollision && !polite) {
+          return;
+        }
+        if (offerCollision && polite && pc.signalingState === 'have-local-offer') {
+          try {
+            await pc.setLocalDescription({ type: 'rollback' });
+          } catch {
+            // Fall through for browsers handling implicit rollback
+          }
+        }
         await pc.setRemoteDescription(new RTCSessionDescription(offer));
         await this.flushCandidates(data.fromUid, pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         await this.sendSignal(data.fromUid, 'answer', JSON.stringify(answer));
       } else if (data.type === 'answer' && pc) {
+        if (pc.signalingState === 'closed') return;
         const answer = JSON.parse(data.payload) as RTCSessionDescriptionInit;
         assertEncryptedSdp(answer.sdp);
         if (pc.signalingState === 'have-local-offer') {
@@ -510,6 +579,7 @@ export class VoiceCallManager {
         }
       } else if (data.type === 'candidate') {
         const candidate = JSON.parse(data.payload) as RTCIceCandidateInit;
+        if (!candidate || typeof candidate.candidate !== 'string') return;
         if (this.relayOnly && !isRelayIceCandidate(candidate)) return;
         if (pc && pc.remoteDescription && pc.remoteDescription.type) {
           await pc.addIceCandidate(new RTCIceCandidate(candidate));
@@ -540,8 +610,12 @@ export class VoiceCallManager {
   }
 
   private closePeer(peerUid: string): void {
+    this.makingOfferPeers.delete(peerUid);
     const pc = this.peers.get(peerUid);
     if (pc) {
+      pc.onicecandidate = null;
+      pc.ontrack = null;
+      pc.oniceconnectionstatechange = null;
       pc.getSenders().forEach((s) => {
         if (s.track && s.track !== this.localStream?.getAudioTracks()[0] && s.track !== this.localStream?.getVideoTracks()[0]) {
           s.track.stop();
@@ -553,6 +627,11 @@ export class VoiceCallManager {
     }
     const audio = this.audioElements.get(peerUid);
     if (audio) {
+      try {
+        audio.pause();
+      } catch {
+        // Ignore pause error
+      }
       audio.srcObject = null;
       this.audioElements.delete(peerUid);
     }
@@ -622,12 +701,7 @@ export class VoiceCallManager {
             await audioTransceiver.sender.replaceTrack(newTrack).catch(() => {});
             if (audioTransceiver.direction === 'recvonly' || audioTransceiver.direction === 'inactive') {
               audioTransceiver.direction = 'sendrecv';
-              const offer = await pc.createOffer({
-                offerToReceiveAudio: true,
-                offerToReceiveVideo: true,
-              });
-              await pc.setLocalDescription(offer);
-              await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
+              await this.sendPeerOffer(peerUid, pc, false);
             }
           } else {
             const sender = findRtcSenderByKind(pc, 'audio');
@@ -635,12 +709,7 @@ export class VoiceCallManager {
               await sender.replaceTrack(newTrack).catch(() => {});
             } else {
               pc.addTrack(newTrack, this.localStream);
-              const offer = await pc.createOffer({
-                offerToReceiveAudio: true,
-                offerToReceiveVideo: true,
-              });
-              await pc.setLocalDescription(offer);
-              await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
+              await this.sendPeerOffer(peerUid, pc, false);
             }
           }
         }
@@ -744,30 +813,18 @@ export class VoiceCallManager {
           (t) => t.sender?.track?.kind === 'video' || t.receiver?.track?.kind === 'video',
         );
         if (videoTransceiver) {
-          await videoTransceiver.sender.replaceTrack(newTrack);
+          await videoTransceiver.sender.replaceTrack(newTrack).catch(() => {});
           if (videoTransceiver.direction === 'recvonly' || videoTransceiver.direction === 'inactive') {
             videoTransceiver.direction = 'sendrecv';
-            try {
-              const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
-              await pc.setLocalDescription(offer);
-              await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
-            } catch {
-              // Peer closed transiently
-            }
+            await this.sendPeerOffer(peerUid, pc, false);
           }
         } else {
           const videoSender = findRtcSenderByKind(pc, 'video');
           if (videoSender) {
-            await videoSender.replaceTrack(newTrack);
+            await videoSender.replaceTrack(newTrack).catch(() => {});
           } else {
             pc.addTrack(newTrack, this.localStream);
-            try {
-              const offer = await pc.createOffer({ offerToReceiveAudio: true, offerToReceiveVideo: true });
-              await pc.setLocalDescription(offer);
-              await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
-            } catch {
-              // Peer closed transiently
-            }
+            await this.sendPeerOffer(peerUid, pc, false);
           }
         }
       }
@@ -945,14 +1002,7 @@ export class VoiceCallManager {
       clearInterval(this.statsTimer);
       this.statsTimer = null;
     }
-    if (this.speakingRaf !== null) {
-      cancelAnimationFrame(this.speakingRaf);
-      this.speakingRaf = null;
-    }
-    if (this.audioCtx) {
-      void this.audioCtx.close().catch(() => {});
-      this.audioCtx = null;
-    }
+    this.stopSpeakingMonitor();
     if (this.unsubRoom) {
       this.unsubRoom();
       this.unsubRoom = null;

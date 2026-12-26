@@ -162,14 +162,20 @@ export async function updateDirectCallStatus(
       | 'endedByUid'
     >
   >,
-): Promise<void> {
+): Promise<boolean> {
+  const safePatch = { ...patch };
+  if (typeof safePatch.durationSec === 'number') {
+    safePatch.durationSec = Math.max(0, Math.min(86400, Math.round(safePatch.durationSec)));
+  }
   try {
     await updateDoc(doc(db, COLLECTIONS.DIRECT_CALLS, callId), {
-      ...patch,
+      ...safePatch,
       updatedAt: serverTimestamp(),
     });
+    return true;
   } catch {
     // Ignore if call already reached a terminal locked state
+    return false;
   }
 }
 
@@ -259,8 +265,10 @@ export class DirectCallController {
   private qualityTier: VideoQualityTier = 'hd';
   private statsTimer: ReturnType<typeof setInterval> | null = null;
   private reconnectFailTimer: ReturnType<typeof setTimeout> | null = null;
+  private iceDisconnectRestartTimer: ReturnType<typeof setTimeout> | null = null;
   private active = false;
   private makingOffer = false;
+  private pendingRenegotiate = false;
   private onlineHandler: (() => void) | null = null;
   private offlineHandler: (() => void) | null = null;
   private localFingerprint = '';
@@ -278,6 +286,10 @@ export class DirectCallController {
       clearTimeout(this.reconnectFailTimer);
       this.reconnectFailTimer = null;
     }
+    if (this.iceDisconnectRestartTimer) {
+      clearTimeout(this.iceDisconnectRestartTimer);
+      this.iceDisconnectRestartTimer = null;
+    }
   }
 
   private scheduleReconnectFailure(): void {
@@ -287,9 +299,31 @@ export class DirectCallController {
       if (!this.active) return;
       const st = this.pc?.iceConnectionState;
       if (st !== 'connected' && st !== 'completed') {
+        if (!hasTurnConfigured()) {
+          this.callbacks.onError?.(
+            'Could not connect across these networks. Try switching between Wi-Fi and mobile data.',
+          );
+        }
         this.callbacks.onConnectionState?.('failed');
       }
     }, CALL_STALE_THRESHOLDS.RECONNECT_FAIL_MS);
+  }
+
+  private scheduleIceRestartOffer(): void {
+    if (!this.isCaller || this.iceDisconnectRestartTimer || !this.active) return;
+    this.iceDisconnectRestartTimer = setTimeout(() => {
+      this.iceDisconnectRestartTimer = null;
+      if (!this.active || !this.pc) return;
+      const st = this.pc.iceConnectionState;
+      if (st !== 'connected' && st !== 'completed') {
+        try {
+          this.pc.restartIce();
+        } catch {
+          // Ignore unsupported restartIce
+        }
+        void this.createAndSendOffer(true);
+      }
+    }, 2500);
   }
 
   constructor(params: {
@@ -419,7 +453,11 @@ export class DirectCallController {
           void this.handleSignal(change.doc.id, data);
         });
       },
-      () => {},
+      () => {
+        if (this.active) {
+          this.callbacks.onError?.('Unable to reach call signaling server. Check your connection.');
+        }
+      },
     );
 
     if (this.isCaller) {
@@ -473,6 +511,22 @@ export class DirectCallController {
       });
     }
 
+    // Ensure unified-plan offerer always negotiates audio/video receive even in listen-only or camera-off mode
+    if (this.isCaller && typeof pc.addTransceiver === 'function') {
+      const hasAudio = Boolean(this.localStream?.getAudioTracks().length);
+      const hasVideo = Boolean(this.localStream?.getVideoTracks().length);
+      try {
+        if (!hasAudio) {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        }
+        if (!hasVideo && this.callType === 'video') {
+          pc.addTransceiver('video', { direction: 'recvonly' });
+        }
+      } catch {
+        // Fallback to offerToReceiveAudio/Video flags
+      }
+    }
+
     pc.onicecandidate = (event) => {
       if (!event.candidate || !this.active) return;
       const candJson = event.candidate.toJSON();
@@ -514,11 +568,20 @@ export class DirectCallController {
       } else if (st === 'disconnected') {
         this.callbacks.onConnectionState?.('reconnecting');
         this.scheduleReconnectFailure();
-        pc.restartIce();
+        try {
+          pc.restartIce();
+        } catch {
+          // Ignore unsupported restartIce
+        }
+        this.scheduleIceRestartOffer();
       } else if (st === 'failed') {
         this.callbacks.onConnectionState?.('reconnecting');
         this.scheduleReconnectFailure();
-        pc.restartIce();
+        try {
+          pc.restartIce();
+        } catch {
+          // Ignore unsupported restartIce
+        }
         if (this.isCaller) {
           void this.createAndSendOffer(true);
         }
@@ -536,9 +599,22 @@ export class DirectCallController {
         void inspectPeerEncryptionStats(pc, this.safetyCode, this.relayOnly).then((enc) => {
           if (this.active) this.callbacks.onEncryptionInfo?.(enc);
         });
+      } else if (pc.connectionState === 'disconnected') {
+        this.callbacks.onConnectionState?.('reconnecting');
+        this.scheduleReconnectFailure();
+        this.scheduleIceRestartOffer();
       } else if (pc.connectionState === 'failed') {
-        this.clearReconnectTimer();
-        this.callbacks.onConnectionState?.('failed');
+        // Give ICE restart a chance to recover on transient mobile network handovers before failing the call
+        this.callbacks.onConnectionState?.('reconnecting');
+        this.scheduleReconnectFailure();
+        try {
+          pc.restartIce();
+        } catch {
+          // Ignore unsupported restartIce
+        }
+        if (this.isCaller) {
+          void this.createAndSendOffer(true);
+        }
       } else if (pc.connectionState === 'closed') {
         this.clearReconnectTimer();
         this.callbacks.onConnectionState?.('closed');
@@ -556,14 +632,20 @@ export class DirectCallController {
   }
 
   private async createAndSendOffer(iceRestart = false): Promise<void> {
-    if (!this.pc || !this.active || this.makingOffer) return;
+    if (!this.pc || !this.active) return;
+    if (this.makingOffer || this.pc.signalingState !== 'stable') {
+      this.pendingRenegotiate = true;
+      return;
+    }
     try {
       this.makingOffer = true;
+      this.pendingRenegotiate = false;
       const offer = await this.pc.createOffer({
         offerToReceiveAudio: true,
         offerToReceiveVideo: true,
         iceRestart,
       });
+      if (!this.pc || !this.active || this.pc.signalingState !== 'stable') return;
       this.localFingerprint = extractSdpDtlsFingerprint(offer.sdp) || this.localFingerprint;
       await this.pc.setLocalDescription(offer);
       await this.sendSignal('offer', JSON.stringify(offer));
@@ -595,7 +677,7 @@ export class DirectCallController {
     signalId: string,
     data: { fromUid: string; type: 'offer' | 'answer' | 'candidate'; payload: string },
   ): Promise<void> {
-    if (!this.pc || !this.active) return;
+    if (!this.pc || !this.active || this.pc.signalingState === 'closed') return;
     try {
       if (data.type === 'offer') {
         const offer = JSON.parse(data.payload) as RTCSessionDescriptionInit;
@@ -605,6 +687,13 @@ export class DirectCallController {
         if (offerCollision && !polite) {
           return;
         }
+        if (offerCollision && polite && this.pc.signalingState === 'have-local-offer') {
+          try {
+            await this.pc.setLocalDescription({ type: 'rollback' });
+          } catch {
+            // Fall through for browsers handling implicit rollback
+          }
+        }
         await this.pc.setRemoteDescription(new RTCSessionDescription(offer));
         await this.flushPendingCandidates();
         const answer = await this.pc.createAnswer();
@@ -612,6 +701,10 @@ export class DirectCallController {
         await this.pc.setLocalDescription(answer);
         await this.sendSignal('answer', JSON.stringify(answer));
         void this.updateSafetyCode();
+        if (this.pendingRenegotiate) {
+          this.pendingRenegotiate = false;
+          void this.createAndSendOffer(false);
+        }
       } else if (data.type === 'answer') {
         const answer = JSON.parse(data.payload) as RTCSessionDescriptionInit;
         this.remoteFingerprint = assertEncryptedSdp(answer.sdp);
@@ -619,9 +712,14 @@ export class DirectCallController {
           await this.pc.setRemoteDescription(new RTCSessionDescription(answer));
           await this.flushPendingCandidates();
           void this.updateSafetyCode();
+          if (this.pendingRenegotiate) {
+            this.pendingRenegotiate = false;
+            void this.createAndSendOffer(false);
+          }
         }
       } else if (data.type === 'candidate') {
         const candidate = JSON.parse(data.payload) as RTCIceCandidateInit;
+        if (!candidate || typeof candidate.candidate !== 'string') return;
         if (this.relayOnly && !isRelayIceCandidate(candidate)) {
           return;
         }
@@ -990,6 +1088,10 @@ export class DirectCallController {
       this.unsubSignals = null;
     }
     if (this.pc) {
+      this.pc.onicecandidate = null;
+      this.pc.ontrack = null;
+      this.pc.oniceconnectionstatechange = null;
+      this.pc.onconnectionstatechange = null;
       this.pc.getSenders().forEach((s) => s.track?.stop());
       this.pc.getReceivers().forEach((r) => r.track?.stop());
       this.pc.close();

@@ -98,9 +98,8 @@ service cloud.firestore {
     // Entity Validation Blueprints
     // -------------------------------------------------------------------------
     function isValidUserProfile(data, uid) {
-      return data.keys().hasAll(['uid', 'displayName', 'username', 'bio', 'photoUrl', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'username', 'bio', 'photoUrl', 'createdAt', 'updatedAt'])
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
+      return data.keys().size() == 7 && data.keys().hasOnly(['uid', 'displayName', 'username', 'bio', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.uid == uid && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && isValidUsername(data.username)
         && data.bio is string && data.bio.size() <= 200
@@ -110,8 +109,7 @@ service cloud.firestore {
     }
 
     function isValidUserPrivate(data) {
-      return data.keys().hasAll(['email', 'fcmToken', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['email', 'fcmToken', 'createdAt', 'updatedAt'])
+      return data.keys().size() == 4 && data.keys().hasOnly(['email', 'fcmToken', 'createdAt', 'updatedAt'])
         && data.email is string && data.email.size() <= 254
         && data.fcmToken is string && data.fcmToken.size() <= 512
         && data.createdAt is timestamp
@@ -119,8 +117,7 @@ service cloud.firestore {
     }
 
     function isValidPushSubscription(data, uid, deviceId) {
-      return data.keys().hasAll(['ownerUid', 'deviceId', 'endpoint', 'p256dh', 'auth', 'userAgent', 'updatedAt'])
-        && data.keys().hasOnly(['ownerUid', 'deviceId', 'endpoint', 'p256dh', 'auth', 'userAgent', 'updatedAt'])
+      return data.keys().size() == 7 && data.keys().hasOnly(['ownerUid', 'deviceId', 'endpoint', 'p256dh', 'auth', 'userAgent', 'updatedAt'])
         && data.ownerUid is string && data.ownerUid == uid && isValidId(data.ownerUid)
         && data.deviceId is string && data.deviceId == deviceId && data.deviceId.size() >= 4 && data.deviceId.size() <= 80 && data.deviceId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.endpoint is string && data.endpoint.size() >= 16 && data.endpoint.size() <= 2048 && data.endpoint.matches('^https://.+')
@@ -131,8 +128,7 @@ service cloud.firestore {
     }
 
     function isValidCallPrivacy(data) {
-      return data.keys().hasAll(['callPrivacy', 'silenceUnknownCallers', 'relayOnlyIce', 'updatedAt'])
-        && data.keys().hasOnly(['callPrivacy', 'silenceUnknownCallers', 'relayOnlyIce', 'updatedAt'])
+      return data.keys().size() == 4 && data.keys().hasOnly(['callPrivacy', 'silenceUnknownCallers', 'relayOnlyIce', 'updatedAt'])
         && data.callPrivacy in ['everyone', 'friends', 'nobody']
         && data.silenceUnknownCallers is bool
         && data.relayOnlyIce is bool
@@ -140,31 +136,25 @@ service cloud.firestore {
     }
 
     function isValidUserPresence(data) {
-      return data.keys().hasAll(['online', 'lastSeen'])
-        && data.keys().hasOnly(['online', 'lastSeen'])
+      return data.keys().size() == 2 && data.keys().hasOnly(['online', 'lastSeen'])
         && data.online is bool
         && data.lastSeen is timestamp;
     }
 
     function isValidBlockedUser(data, blockedUid) {
-      return data.keys().hasAll(['blockedUid', 'reason', 'createdAt'])
-        && data.keys().hasOnly(['blockedUid', 'reason', 'createdAt'])
+      return data.keys().size() == 3 && data.keys().hasOnly(['blockedUid', 'reason', 'createdAt'])
         && data.blockedUid is string && data.blockedUid == blockedUid && isValidId(data.blockedUid)
         && data.reason is string && data.reason.size() <= 200
         && data.createdAt is timestamp;
     }
 
     function isValidAbuseReport(data) {
-      return data.keys().hasAll([
+      return data.keys().size() == 9 && data.keys().hasOnly([
           'reporterUid', 'reportedUid', 'contextType', 'contextId',
           'reason', 'details', 'blockRequested', 'status', 'createdAt'
         ])
-        && data.keys().hasOnly([
-          'reporterUid', 'reportedUid', 'contextType', 'contextId',
-          'reason', 'details', 'blockRequested', 'status', 'createdAt'
-        ])
-        && data.reporterUid is string && isValidId(data.reporterUid)
-        && data.reportedUid is string && isValidId(data.reportedUid)
+        && isValidId(data.reporterUid)
+        && isValidId(data.reportedUid)
         && data.reporterUid != data.reportedUid
         && data.contextType in ['direct_call', 'group_call', 'chat', 'profile']
         && data.contextId is string && data.contextId.size() <= 128
@@ -176,34 +166,27 @@ service cloud.firestore {
     }
 
     function isValidAbuseReportAdminUpdate(data) {
-      return data.keys().hasAll([
-          'reporterUid', 'reportedUid', 'contextType', 'contextId',
-          'reason', 'details', 'blockRequested', 'status', 'createdAt',
-          'resolutionNote', 'reviewedByUid', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 12 && data.keys().hasOnly([
           'reporterUid', 'reportedUid', 'contextType', 'contextId',
           'reason', 'details', 'blockRequested', 'status', 'createdAt',
           'resolutionNote', 'reviewedByUid', 'updatedAt'
         ])
         && data.status in ['submitted', 'reviewing', 'resolved', 'dismissed']
         && data.resolutionNote is string && data.resolutionNote.size() <= 500
-        && data.reviewedByUid is string && isValidId(data.reviewedByUid)
+        && isValidId(data.reviewedByUid)
         && data.updatedAt is timestamp;
     }
 
     function isValidUsernameClaim(data) {
-      return data.keys().hasAll(['uid', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'createdAt'])
-        && data.uid is string && isValidId(data.uid)
+      return data.keys().size() == 2 && data.keys().hasOnly(['uid', 'createdAt'])
+        && isValidId(data.uid)
         && data.createdAt is timestamp;
     }
 
     function isValidFriendRequest(data) {
-      return data.keys().hasAll(['fromUid', 'toUid', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['fromUid', 'toUid', 'status', 'createdAt', 'updatedAt'])
-        && data.fromUid is string && isValidId(data.fromUid)
-        && data.toUid is string && isValidId(data.toUid)
+      return data.keys().size() == 5 && data.keys().hasOnly(['fromUid', 'toUid', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
         && data.fromUid != data.toUid
         && data.status in ['pending', 'accepted', 'declined']
         && data.createdAt is timestamp
@@ -211,15 +194,13 @@ service cloud.firestore {
     }
 
     function isValidFriendLink(data, friendUid) {
-      return data.keys().hasAll(['friendUid', 'since'])
-        && data.keys().hasOnly(['friendUid', 'since'])
+      return data.keys().size() == 2 && data.keys().hasOnly(['friendUid', 'since'])
         && data.friendUid is string && data.friendUid == friendUid && isValidId(data.friendUid)
         && data.since is timestamp;
     }
 
     function isValidChat(data) {
-      return data.keys().hasAll(['members', 'lastMessage', 'lastTime', 'createdAt'])
-        && data.keys().hasOnly(['members', 'lastMessage', 'lastTime', 'createdAt'])
+      return data.keys().size() == 4 && data.keys().hasOnly(['members', 'lastMessage', 'lastTime', 'createdAt'])
         && data.members is list
         && data.members.size() == 2
         && data.members[0] is string && isValidId(data.members[0])
@@ -232,20 +213,18 @@ service cloud.firestore {
 
     function isValidCallMeta(meta) {
       return meta is map
-        && meta.keys().hasAll(['callType', 'status', 'durationSec', 'callerUid', 'calleeUid'])
-        && meta.keys().hasOnly(['callType', 'status', 'durationSec', 'callerUid', 'calleeUid'])
+        && meta.keys().size() == 5 && meta.keys().hasOnly(['callType', 'status', 'durationSec', 'callerUid', 'calleeUid'])
         && meta.callType in ['voice', 'video']
         && meta.status in ['completed', 'missed', 'declined', 'busy', 'failed']
         && meta.durationSec is int && meta.durationSec >= 0 && meta.durationSec <= 86400
-        && meta.callerUid is string && isValidId(meta.callerUid)
-        && meta.calleeUid is string && isValidId(meta.calleeUid);
+        && isValidId(meta.callerUid)
+        && isValidId(meta.calleeUid);
     }
 
     function isValidVoiceMeta(meta) {
       return meta is map
-        && meta.keys().hasAll(['mediaId', 'mimeType', 'size', 'durationSec', 'waveform'])
-        && meta.keys().hasOnly(['mediaId', 'mimeType', 'size', 'durationSec', 'waveform'])
-        && meta.mediaId is string && isValidId(meta.mediaId) && meta.mediaId.size() <= 64
+        && meta.keys().size() == 5 && meta.keys().hasOnly(['mediaId', 'mimeType', 'size', 'durationSec', 'waveform'])
+        && isValidId(meta.mediaId) && meta.mediaId.size() <= 64
         && meta.mimeType is string && meta.mimeType.size() >= 3 && meta.mimeType.size() <= 80
         && meta.size is int && meta.size >= 1 && meta.size <= 26214400
         && (meta.durationSec is int || meta.durationSec is float) && meta.durationSec >= 0 && meta.durationSec <= 1800
@@ -256,8 +235,8 @@ service cloud.firestore {
       return meta is map
         && meta.keys().hasAll(['stickerId', 'packId', 'label'])
         && meta.keys().hasOnly(['stickerId', 'packId', 'label', 'isCustom', 'imageDataUrl'])
-        && meta.stickerId is string && isValidId(meta.stickerId) && meta.stickerId.size() <= 64
-        && meta.packId is string && isValidId(meta.packId) && meta.packId.size() <= 64
+        && isValidId(meta.stickerId) && meta.stickerId.size() <= 64
+        && isValidId(meta.packId) && meta.packId.size() <= 64
         && meta.label is string && meta.label.size() >= 1 && meta.label.size() <= 60
         && (!meta.keys().hasAny(['isCustom']) || meta.isCustom is bool)
         && (!meta.keys().hasAny(['imageDataUrl']) || (meta.imageDataUrl is string && meta.imageDataUrl.size() <= 150000));
@@ -267,7 +246,7 @@ service cloud.firestore {
       return att is map
         && att.keys().hasAll(['mediaId', 'kind', 'fileName', 'mimeType', 'size'])
         && att.keys().hasOnly(['mediaId', 'kind', 'fileName', 'mimeType', 'size', 'width', 'height', 'durationSec', 'thumbnailDataUrl'])
-        && att.mediaId is string && isValidId(att.mediaId) && att.mediaId.size() <= 64
+        && isValidId(att.mediaId) && att.mediaId.size() <= 64
         && att.kind in ['image', 'video', 'audio', 'file']
         && att.fileName is string && att.fileName.size() >= 1 && att.fileName.size() <= 160
         && att.mimeType is string && att.mimeType.size() >= 3 && att.mimeType.size() <= 100
@@ -291,8 +270,7 @@ service cloud.firestore {
     }
 
     function isValidCustomSticker(data, uid) {
-      return data.keys().hasAll(['ownerUid', 'label', 'imageDataUrl', 'createdAt'])
-        && data.keys().hasOnly(['ownerUid', 'label', 'imageDataUrl', 'createdAt'])
+      return data.keys().size() == 4 && data.keys().hasOnly(['ownerUid', 'label', 'imageDataUrl', 'createdAt'])
         && data.ownerUid is string && data.ownerUid == uid && isValidId(data.ownerUid)
         && data.label is string && data.label.size() >= 1 && data.label.size() <= 40
         && data.imageDataUrl is string && data.imageDataUrl.size() >= 20 && data.imageDataUrl.size() <= 150000
@@ -301,10 +279,9 @@ service cloud.firestore {
     }
 
     function isValidChatMediaBackup(data, mediaId) {
-      return data.keys().hasAll(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'dataUrl', 'createdAt'])
-        && data.keys().hasOnly(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'dataUrl', 'createdAt'])
+      return data.keys().size() == 7 && data.keys().hasOnly(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'dataUrl', 'createdAt'])
         && data.mediaId is string && data.mediaId == mediaId && isValidId(data.mediaId) && data.mediaId.size() <= 64
-        && data.ownerUid is string && isValidId(data.ownerUid)
+        && isValidId(data.ownerUid)
         && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
         && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 100
         && data.size is int && data.size >= 1 && data.size <= 600000
@@ -313,10 +290,9 @@ service cloud.firestore {
     }
 
     function isValidChatMediaStorageRef(data, scopeType, scopeId, mediaId) {
-      return data.keys().hasAll(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'storagePath', 'storageBackend', 'createdAt'])
-        && data.keys().hasOnly(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'storagePath', 'storageBackend', 'createdAt'])
+      return data.keys().size() == 8 && data.keys().hasOnly(['mediaId', 'ownerUid', 'fileName', 'mimeType', 'size', 'storagePath', 'storageBackend', 'createdAt'])
         && data.mediaId is string && data.mediaId == mediaId && isValidId(data.mediaId) && data.mediaId.size() <= 64
-        && data.ownerUid is string && isValidId(data.ownerUid)
+        && isValidId(data.ownerUid)
         && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160
         && data.mimeType is string && data.mimeType.size() >= 3 && data.mimeType.size() <= 100
         && data.size is int && data.size >= 1 && data.size <= 26214400
@@ -339,7 +315,7 @@ service cloud.firestore {
           'voiceMeta', 'stickerMeta', 'attachments'
         ])
         && data.text is string && data.text.size() <= 2000
-        && data.senderUid is string && isValidId(data.senderUid)
+        && isValidId(data.senderUid)
         && data.time is timestamp
         && data.seenBy is list && data.seenBy.size() <= maxSeen
         && (data.seenBy.size() == 0 || data.seenBy[0] is string)
@@ -355,19 +331,17 @@ service cloud.firestore {
     }
 
     function isValidTyping(data, uid) {
-      return data.keys().hasAll(['uid', 'isTyping', 'time'])
-        && data.keys().hasOnly(['uid', 'isTyping', 'time'])
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
+      return data.keys().size() == 3 && data.keys().hasOnly(['uid', 'isTyping', 'time'])
+        && data.uid == uid && isValidId(data.uid)
         && data.isTyping is bool
         && data.time is timestamp;
     }
 
     function isValidRoom(data) {
-      return data.keys().hasAll(['name', 'icon', 'adminUid', 'members', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'icon', 'adminUid', 'members', 'createdAt', 'updatedAt'])
+      return data.keys().size() == 6 && data.keys().hasOnly(['name', 'icon', 'adminUid', 'members', 'createdAt', 'updatedAt'])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
         && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 32
-        && data.adminUid is string && isValidId(data.adminUid)
+        && isValidId(data.adminUid)
         && data.members is list && data.members.size() >= 1 && data.members.size() <= 50
         && data.members[0] is string && isValidId(data.members[0])
         && data.adminUid in data.members
@@ -378,7 +352,7 @@ service cloud.firestore {
     function isValidCallParticipant(data, uid) {
       return data.keys().hasAll(['uid', 'joinedAt', 'muted', 'speaking'])
         && data.keys().hasOnly(['uid', 'joinedAt', 'muted', 'speaking', 'videoEnabled', 'callMode'])
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.uid == uid && isValidId(data.uid)
         && data.joinedAt is timestamp
         && data.muted is bool
         && data.speaking is bool
@@ -387,19 +361,14 @@ service cloud.firestore {
     }
 
     function isValidDirectCall(data) {
-      return data.keys().hasAll([
+      return data.keys().size() == 14 && data.keys().hasOnly([
           'chatId', 'callerUid', 'calleeUid', 'members', 'callType', 'status',
           'callerMuted', 'calleeMuted', 'callerVideo', 'calleeVideo',
           'durationSec', 'endedByUid', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'chatId', 'callerUid', 'calleeUid', 'members', 'callType', 'status',
-          'callerMuted', 'calleeMuted', 'callerVideo', 'calleeVideo',
-          'durationSec', 'endedByUid', 'createdAt', 'updatedAt'
-        ])
-        && data.chatId is string && isValidId(data.chatId)
-        && data.callerUid is string && isValidId(data.callerUid)
-        && data.calleeUid is string && isValidId(data.calleeUid)
+        && isValidId(data.chatId)
+        && isValidId(data.callerUid)
+        && isValidId(data.calleeUid)
         && data.callerUid != data.calleeUid
         && data.chatId == sortedPairId(data.callerUid, data.calleeUid)
         && data.members is list && data.members.size() == 2
@@ -420,23 +389,16 @@ service cloud.firestore {
     }
 
     function isValidSignal(data) {
-      return data.keys().hasAll(['fromUid', 'toUid', 'type', 'payload', 'createdAt'])
-        && data.keys().hasOnly(['fromUid', 'toUid', 'type', 'payload', 'createdAt'])
-        && data.fromUid is string && isValidId(data.fromUid)
-        && data.toUid is string && isValidId(data.toUid)
+      return data.keys().size() == 5 && data.keys().hasOnly(['fromUid', 'toUid', 'type', 'payload', 'createdAt'])
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
         && data.type in ['offer', 'answer', 'candidate']
         && data.payload is string && data.payload.size() >= 1 && data.payload.size() <= 16000
         && data.createdAt is timestamp;
     }
 
     function isValidGame(data) {
-      return data.keys().hasAll([
-          'type', 'status', 'hostUid', 'players', 'eliminated', 'currentTurnUid',
-          'turnEndsAt', 'currentPrompt', 'currentOptions', 'correctIndex', 'words',
-          'questionIndex', 'roundAnswers', 'scores', 'loserUid', 'loserTask',
-          'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 18 && data.keys().hasOnly([
           'type', 'status', 'hostUid', 'players', 'eliminated', 'currentTurnUid',
           'turnEndsAt', 'currentPrompt', 'currentOptions', 'correctIndex', 'words',
           'questionIndex', 'roundAnswers', 'scores', 'loserUid', 'loserTask',
@@ -444,7 +406,7 @@ service cloud.firestore {
         ])
         && data.type in ['antakshari', 'quiz', 'truthdare']
         && data.status in ['lobby', 'active', 'finished']
-        && data.hostUid is string && isValidId(data.hostUid)
+        && isValidId(data.hostUid)
         && data.players is list && data.players.size() >= 1 && data.players.size() <= 50
         && data.players[0] is string
         && data.eliminated is list && data.eliminated.size() <= 50
@@ -467,9 +429,8 @@ service cloud.firestore {
     }
 
     function isValidPlayerScore(data, uid) {
-      return data.keys().hasAll(['uid', 'points', 'laughReactionsReceived', 'messagesSent', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'points', 'laughReactionsReceived', 'messagesSent', 'updatedAt'])
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
+      return data.keys().size() == 5 && data.keys().hasOnly(['uid', 'points', 'laughReactionsReceived', 'messagesSent', 'updatedAt'])
+        && data.uid == uid && isValidId(data.uid)
         && data.points is int && data.points >= 0 && data.points <= 1000000
         && data.laughReactionsReceived is int && data.laughReactionsReceived >= 0 && data.laughReactionsReceived <= 1000000
         && data.messagesSent is int && data.messagesSent >= 0 && data.messagesSent <= 1000000
@@ -477,8 +438,7 @@ service cloud.firestore {
     }
 
     function isValidWeeklySummary(data, weekId) {
-      return data.keys().hasAll(['weekId', 'championUid', 'funniestUid', 'mostActiveUid', 'postedAt'])
-        && data.keys().hasOnly(['weekId', 'championUid', 'funniestUid', 'mostActiveUid', 'postedAt'])
+      return data.keys().size() == 5 && data.keys().hasOnly(['weekId', 'championUid', 'funniestUid', 'mostActiveUid', 'postedAt'])
         && data.weekId is string && data.weekId == weekId && weekId.matches('^[0-9]{4}-W[0-9]{2}$')
         && data.championUid is string && data.championUid.size() <= 128
         && data.funniestUid is string && data.funniestUid.size() <= 128
@@ -487,10 +447,9 @@ service cloud.firestore {
     }
 
     function isValidLoserTask(data) {
-      return data.keys().hasAll(['text', 'createdByUid', 'createdAt'])
-        && data.keys().hasOnly(['text', 'createdByUid', 'createdAt'])
+      return data.keys().size() == 3 && data.keys().hasOnly(['text', 'createdByUid', 'createdAt'])
         && data.text is string && data.text.size() >= 3 && data.text.size() <= 200
-        && data.createdByUid is string && isValidId(data.createdByUid)
+        && isValidId(data.createdByUid)
         && data.createdAt is timestamp;
     }
 
@@ -517,8 +476,7 @@ service cloud.firestore {
 
     function isValidBrainConfig(cfg) {
       return cfg is map
-        && cfg.keys().hasAll(['mode', 'difficulty', 'maxPlayers', 'roundCount', 'turnSeconds', 'privateOnly', 'seed'])
-        && cfg.keys().hasOnly(['mode', 'difficulty', 'maxPlayers', 'roundCount', 'turnSeconds', 'privateOnly', 'seed'])
+        && cfg.keys().size() == 7 && cfg.keys().hasOnly(['mode', 'difficulty', 'maxPlayers', 'roundCount', 'turnSeconds', 'privateOnly', 'seed'])
         && cfg.mode in ['1v1', '2v2', 'ffa']
         && cfg.difficulty in ['easy', 'medium', 'hard', 'expert']
         && cfg.maxPlayers is int && cfg.maxPlayers >= 2 && cfg.maxPlayers <= 4
@@ -531,8 +489,7 @@ service cloud.firestore {
     function isValidBrainFinalResultRef(res) {
       return res == null || (
         res is map
-        && res.keys().hasAll(['resultVersion', 'winnerUids', 'winnerTeam', 'isDraw', 'summaryCode', 'finalScores', 'teamScores'])
-        && res.keys().hasOnly(['resultVersion', 'winnerUids', 'winnerTeam', 'isDraw', 'summaryCode', 'finalScores', 'teamScores'])
+        && res.keys().size() == 7 && res.keys().hasOnly(['resultVersion', 'winnerUids', 'winnerTeam', 'isDraw', 'summaryCode', 'finalScores', 'teamScores'])
         && res.resultVersion is int && res.resultVersion >= 1 && res.resultVersion <= 10
         && res.winnerUids is list && res.winnerUids.size() <= 4
         && (res.winnerUids.size() == 0 || (res.winnerUids[0] is string && isValidId(res.winnerUids[0])))
@@ -541,30 +498,23 @@ service cloud.firestore {
         && res.summaryCode is string && res.summaryCode.size() >= 1 && res.summaryCode.size() <= 48
         && res.finalScores is map && res.finalScores.size() <= 4
         && res.teamScores is map
-        && res.teamScores.keys().hasAll(['alpha', 'beta'])
-        && res.teamScores.keys().hasOnly(['alpha', 'beta'])
+        && res.teamScores.keys().size() == 2 && res.teamScores.keys().hasOnly(['alpha', 'beta'])
         && res.teamScores.alpha is int && res.teamScores.alpha >= 0 && res.teamScores.alpha <= 400000
         && res.teamScores.beta is int && res.teamScores.beta >= 0 && res.teamScores.beta <= 400000
       );
     }
 
     function isValidBrainSession(data, roomId, sessionId) {
-      return data.keys().hasAll([
-          'sessionId', 'roomId', 'gameId', 'hostUid', 'playerUids', 'invitedUids',
-          'teamAssignments', 'status', 'currentTurnUid', 'turnOrder', 'turnIndex',
-          'turnEndsAtMs', 'roundIndex', 'revision', 'lastActionId', 'pointsAwarded',
-          'config', 'finalResultRef', 'createdAt', 'startedAt', 'completedAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 22 && data.keys().hasOnly([
           'sessionId', 'roomId', 'gameId', 'hostUid', 'playerUids', 'invitedUids',
           'teamAssignments', 'status', 'currentTurnUid', 'turnOrder', 'turnIndex',
           'turnEndsAtMs', 'roundIndex', 'revision', 'lastActionId', 'pointsAwarded',
           'config', 'finalResultRef', 'createdAt', 'startedAt', 'completedAt', 'updatedAt'
         ])
         && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
-        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
+        && data.roomId == roomId && isValidId(data.roomId)
         && isValidBrainGameId(data.gameId)
-        && data.hostUid is string && isValidId(data.hostUid)
+        && isValidId(data.hostUid)
         && data.playerUids is list && data.playerUids.size() <= 4
         && (data.playerUids.size() == 0 || (data.playerUids[0] is string && isValidId(data.playerUids[0])))
         && data.invitedUids is list && data.invitedUids.size() <= 16
@@ -590,19 +540,14 @@ service cloud.firestore {
     }
 
     function isValidBrainPlayerState(data, roomId, sessionId, playerId) {
-      return data.keys().hasAll([
-          'playerId', 'sessionId', 'roomId', 'role', 'team', 'ready', 'connected',
-          'connectionState', 'score', 'streak', 'progressPct', 'movesCount',
-          'lastActionId', 'lastActionSeq', 'lastHeartbeatAtMs', 'joinedAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 17 && data.keys().hasOnly([
           'playerId', 'sessionId', 'roomId', 'role', 'team', 'ready', 'connected',
           'connectionState', 'score', 'streak', 'progressPct', 'movesCount',
           'lastActionId', 'lastActionSeq', 'lastHeartbeatAtMs', 'joinedAt', 'updatedAt'
         ])
         && data.playerId is string && data.playerId == playerId && isValidId(data.playerId)
         && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
-        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
+        && data.roomId == roomId && isValidId(data.roomId)
         && data.role in ['host', 'player']
         && data.team in ['alpha', 'beta', 'solo']
         && data.ready is bool
@@ -620,19 +565,15 @@ service cloud.firestore {
     }
 
     function isValidBrainEvent(data, roomId, sessionId, eventId) {
-      return data.keys().hasAll([
-          'eventId', 'actionId', 'sessionId', 'roomId', 'actorUid', 'type',
-          'roundIndex', 'revision', 'summary', 'payloadJson', 'createdAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 11 && data.keys().hasOnly([
           'eventId', 'actionId', 'sessionId', 'roomId', 'actorUid', 'type',
           'roundIndex', 'revision', 'summary', 'payloadJson', 'createdAt'
         ])
         && data.eventId is string && data.eventId == eventId && isValidId(data.eventId) && eventId.size() <= 96
         && data.actionId is string && data.actionId == eventId && isValidId(data.actionId) && data.actionId.size() <= 96
         && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
-        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
-        && data.actorUid is string && isValidId(data.actorUid)
+        && data.roomId == roomId && isValidId(data.roomId)
+        && isValidId(data.actorUid)
         && data.type in [
           'session_created', 'player_joined', 'player_left', 'player_ready',
           'teams_updated', 'host_migrated', 'match_started', 'turn_advanced',
@@ -659,16 +600,7 @@ service cloud.firestore {
     }
 
     function isValidWoodenPuzzleBoard(data, roomId, sessionId) {
-      return data.keys().hasAll([
-          'boardId', 'sessionId', 'roomId', 'puzzleSize', 'cols', 'rows',
-          'categoryId', 'itemId', 'playStyle', 'status', 'seed', 'slots',
-          'lockedBySlot', 'placedCount', 'movesCount', 'lastMoveFromSlot',
-          'lastMoveToSlot', 'lastMoveByUid', 'lastActionId', 'activeTurnUid',
-          'turnOrder', 'turnIndex', 'previewEndsAtMs', 'matchEndsAtMs',
-          'startedAtMs', 'completedAtMs', 'winnerUid', 'winnerTeam',
-          'isDraw', 'revision', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 31 && data.keys().hasOnly([
           'boardId', 'sessionId', 'roomId', 'puzzleSize', 'cols', 'rows',
           'categoryId', 'itemId', 'playStyle', 'status', 'seed', 'slots',
           'lockedBySlot', 'placedCount', 'movesCount', 'lastMoveFromSlot',
@@ -679,11 +611,11 @@ service cloud.firestore {
         ])
         && data.boardId == 'main'
         && data.sessionId is string && data.sessionId == sessionId && isValidId(data.sessionId)
-        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
+        && data.roomId == roomId && isValidId(data.roomId)
         && data.puzzleSize in [16, 24, 30]
         && data.cols is int && data.rows is int && (data.cols * data.rows == data.puzzleSize)
         && data.categoryId in ['pictures', 'numbers', 'alphabet', 'shapes', 'diagrams']
-        && data.itemId is string && isValidId(data.itemId) && data.itemId.size() <= 64
+        && isValidId(data.itemId) && data.itemId.size() <= 64
         && data.playStyle in ['speed_battle', 'turn_based']
         && data.status in ['preview', 'active', 'solved', 'expired']
         && data.seed is int && data.seed >= 1 && data.seed <= 2147483647
@@ -713,31 +645,24 @@ service cloud.firestore {
 
     function isValidWorld3dCamera(cam) {
       return cam is map
-        && cam.keys().hasAll(['yaw', 'pitch', 'zoom'])
-        && cam.keys().hasOnly(['yaw', 'pitch', 'zoom'])
+        && cam.keys().size() == 3 && cam.keys().hasOnly(['yaw', 'pitch', 'zoom'])
         && (cam.yaw is int || cam.yaw is float) && cam.yaw >= -180 && cam.yaw <= 180
         && (cam.pitch is int || cam.pitch is float) && cam.pitch >= -14 && cam.pitch <= 38
         && (cam.zoom is int || cam.zoom is float) && cam.zoom >= 0.7 && cam.zoom <= 1.65;
     }
 
     function isValidSharedWorldSession(data) {
-      return data.keys().hasAll([
-          'status', 'hostUid', 'environmentKind', 'world3dId', 'presetId',
-          'world3dCamera', 'bgBrightness', 'naturalLighting',
-          'pendingInviteFromUid', 'pendingInviteTargetUids', 'participantStates',
-          'revision', 'updatedByUid', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 15 && data.keys().hasOnly([
           'status', 'hostUid', 'environmentKind', 'world3dId', 'presetId',
           'world3dCamera', 'bgBrightness', 'naturalLighting',
           'pendingInviteFromUid', 'pendingInviteTargetUids', 'participantStates',
           'revision', 'updatedByUid', 'createdAt', 'updatedAt'
         ])
         && data.status in ['active', 'ended']
-        && data.hostUid is string && isValidId(data.hostUid)
+        && isValidId(data.hostUid)
         && data.environmentKind in ['world3d', 'replace', 'animated']
-        && data.world3dId is string && isValidId(data.world3dId) && data.world3dId.size() <= 64
-        && data.presetId is string && isValidId(data.presetId) && data.presetId.size() <= 64
+        && isValidId(data.world3dId) && data.world3dId.size() <= 64
+        && isValidId(data.presetId) && data.presetId.size() <= 64
         && isValidWorld3dCamera(data.world3dCamera)
         && data.bgBrightness is int && data.bgBrightness >= 50 && data.bgBrightness <= 150
         && data.naturalLighting is int && data.naturalLighting >= 0 && data.naturalLighting <= 100
@@ -746,7 +671,7 @@ service cloud.firestore {
         && (data.pendingInviteTargetUids.size() == 0 || data.pendingInviteTargetUids[0] is string)
         && data.participantStates is map && data.participantStates.size() <= 20
         && data.revision is int && data.revision >= 1 && data.revision <= 1000000
-        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && isValidId(data.updatedByUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -790,12 +715,7 @@ service cloud.firestore {
     }
 
     function isValidGamingRoom(data) {
-      return data.keys().hasAll([
-          'code', 'name', 'categoryId', 'gameId', 'mode', 'status',
-          'hostUid', 'members', 'invitedUids', 'maxPlayers', 'expiresAtMs',
-          'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 13 && data.keys().hasOnly([
           'code', 'name', 'categoryId', 'gameId', 'mode', 'status',
           'hostUid', 'members', 'invitedUids', 'maxPlayers', 'expiresAtMs',
           'createdAt', 'updatedAt'
@@ -803,10 +723,10 @@ service cloud.firestore {
         && data.code is string && data.code.size() >= 4 && data.code.size() <= 16 && data.code.matches('^[A-Z0-9\\-]+$')
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
         && isValidGamingCategory(data.categoryId)
-        && data.gameId is string && isValidId(data.gameId) && data.gameId.size() <= 64
+        && isValidId(data.gameId) && data.gameId.size() <= 64
         && data.mode in ['private', 'quick_match']
         && data.status in ['lobby', 'playing', 'closed']
-        && data.hostUid is string && isValidId(data.hostUid)
+        && isValidId(data.hostUid)
         && data.members is list && data.members.size() <= 8
         && (data.members.size() == 0 || (data.members[0] is string && isValidId(data.members[0])))
         && (data.status == 'closed' || (data.members.size() >= 1 && data.hostUid in data.members))
@@ -820,15 +740,11 @@ service cloud.firestore {
     }
 
     function isValidGamingRoomPlayer(data, uid) {
-      return data.keys().hasAll([
+      return data.keys().size() == 10 && data.keys().hasOnly([
           'uid', 'displayName', 'photoUrl', 'ready', 'connectionStatus',
           'voiceActive', 'voiceMuted', 'voiceSpeaking', 'joinedAt', 'lastHeartbeatAt'
         ])
-        && data.keys().hasOnly([
-          'uid', 'displayName', 'photoUrl', 'ready', 'connectionStatus',
-          'voiceActive', 'voiceMuted', 'voiceSpeaking', 'joinedAt', 'lastHeartbeatAt'
-        ])
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.uid == uid && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && data.photoUrl is string && data.photoUrl.size() <= 150000
         && data.ready is bool
@@ -841,37 +757,30 @@ service cloud.firestore {
     }
 
     function isValidGamingRoomState(data, roomId) {
-      return data.keys().hasAll([
+      return data.keys().size() == 7 && data.keys().hasOnly([
           'roomId', 'gameId', 'phase', 'revision', 'payloadJson', 'updatedByUid', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'roomId', 'gameId', 'phase', 'revision', 'payloadJson', 'updatedByUid', 'updatedAt'
-        ])
-        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
-        && data.gameId is string && isValidId(data.gameId) && data.gameId.size() <= 64
+        && data.roomId == roomId && isValidId(data.roomId)
+        && isValidId(data.gameId) && data.gameId.size() <= 64
         && data.phase in ['waiting', 'ready', 'in_progress', 'completed']
         && data.revision is int && data.revision >= 1 && data.revision <= 1000000
         && data.payloadJson is string && data.payloadJson.size() <= 12000
-        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
     }
 
     function isValidGamingInvite(data) {
-      return data.keys().hasAll([
+      return data.keys().size() == 11 && data.keys().hasOnly([
           'roomId', 'roomName', 'roomCode', 'categoryId', 'gameId',
           'fromUid', 'toUid', 'status', 'expiresAtMs', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'roomId', 'roomName', 'roomCode', 'categoryId', 'gameId',
-          'fromUid', 'toUid', 'status', 'expiresAtMs', 'createdAt', 'updatedAt'
-        ])
-        && data.roomId is string && isValidId(data.roomId)
+        && isValidId(data.roomId)
         && data.roomName is string && data.roomName.size() >= 1 && data.roomName.size() <= 60
         && data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 16 && data.roomCode.matches('^[A-Z0-9\\-]+$')
         && isValidGamingCategory(data.categoryId)
-        && data.gameId is string && isValidId(data.gameId) && data.gameId.size() <= 64
-        && data.fromUid is string && isValidId(data.fromUid)
-        && data.toUid is string && isValidId(data.toUid)
+        && isValidId(data.gameId) && data.gameId.size() <= 64
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
         && data.fromUid != data.toUid
         && data.status in ['pending', 'accepted', 'declined', 'cancelled', 'expired']
         && data.expiresAtMs is int && data.expiresAtMs > 0
@@ -892,20 +801,14 @@ service cloud.firestore {
     }
 
     function isValidJigsawMatch(data, roomId) {
-      return data.keys().hasAll([
+      return data.keys().size() == 21 && data.keys().hasOnly([
           'matchId', 'roomId', 'mode', 'status', 'difficulty', 'cols', 'rows',
           'totalPieces', 'imageId', 'imageTitle', 'customImageDataUrl',
           'rotationEnabled', 'seed', 'hostUid', 'playerUids', 'startedAtMs',
           'endedAtMs', 'winnerUid', 'revision', 'updatedByUid', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'matchId', 'roomId', 'mode', 'status', 'difficulty', 'cols', 'rows',
-          'totalPieces', 'imageId', 'imageTitle', 'customImageDataUrl',
-          'rotationEnabled', 'seed', 'hostUid', 'playerUids', 'startedAtMs',
-          'endedAtMs', 'winnerUid', 'revision', 'updatedByUid', 'updatedAt'
-        ])
-        && data.matchId is string && isValidId(data.matchId) && data.matchId.size() <= 64
-        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
+        && isValidId(data.matchId) && data.matchId.size() <= 64
+        && data.roomId == roomId && isValidId(data.roomId)
         && data.mode in ['battle', 'coop']
         && data.status in ['configuring', 'playing', 'paused', 'completed']
         && data.difficulty in ['easy', 'normal', 'medium', 'hard', 'expert']
@@ -913,33 +816,29 @@ service cloud.firestore {
         && data.rows is int && data.rows >= 2 && data.rows <= 10
         && data.totalPieces is int && data.totalPieces == data.cols * data.rows
         && data.totalPieces in [12, 24, 48, 96, 150]
-        && data.imageId is string && isValidId(data.imageId) && data.imageId.size() <= 64
+        && isValidId(data.imageId) && data.imageId.size() <= 64
         && data.imageTitle is string && data.imageTitle.size() >= 1 && data.imageTitle.size() <= 80
         && data.customImageDataUrl is string && data.customImageDataUrl.size() <= 145000
         && data.rotationEnabled is bool
         && data.seed is int && data.seed >= 1 && data.seed <= 2147483647
-        && data.hostUid is string && isValidId(data.hostUid)
+        && isValidId(data.hostUid)
         && data.playerUids is list && data.playerUids.size() >= 1 && data.playerUids.size() <= 8
         && data.playerUids[0] is string && isValidId(data.playerUids[0])
         && data.startedAtMs is int && data.startedAtMs >= 0
         && data.endedAtMs is int && data.endedAtMs >= 0
         && data.winnerUid is string && data.winnerUid.size() <= 128
         && data.revision is int && data.revision >= 1 && data.revision <= 1000000
-        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
     }
 
     function isValidJigsawProgress(data, uid) {
-      return data.keys().hasAll([
+      return data.keys().size() == 10 && data.keys().hasOnly([
           'uid', 'matchId', 'placedPieceIds', 'placedCount', 'comboCount',
           'hintsUsed', 'score', 'completed', 'completedAtMs', 'lastActionAt'
         ])
-        && data.keys().hasOnly([
-          'uid', 'matchId', 'placedPieceIds', 'placedCount', 'comboCount',
-          'hintsUsed', 'score', 'completed', 'completedAtMs', 'lastActionAt'
-        ])
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
-        && data.matchId is string && isValidId(data.matchId) && data.matchId.size() <= 64
+        && data.uid == uid && isValidId(data.uid)
+        && isValidId(data.matchId) && data.matchId.size() <= 64
         && data.placedPieceIds is list && data.placedPieceIds.size() <= 150
         && data.placedCount is int && data.placedCount >= 0 && data.placedCount <= 150
         && data.placedCount == data.placedPieceIds.size()
@@ -952,18 +851,13 @@ service cloud.firestore {
     }
 
     function isValidJigsawCoopPiece(data) {
-      return data.keys().hasAll([
-          'pieceIndex', 'matchId', 'x', 'y', 'rotation', 'groupId',
-          'locked', 'placedByUid', 'heldByUid', 'heldExpiresAtMs',
-          'updatedByUid', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 12 && data.keys().hasOnly([
           'pieceIndex', 'matchId', 'x', 'y', 'rotation', 'groupId',
           'locked', 'placedByUid', 'heldByUid', 'heldExpiresAtMs',
           'updatedByUid', 'updatedAt'
         ])
         && data.pieceIndex is int && data.pieceIndex >= 0 && data.pieceIndex < 150
-        && data.matchId is string && isValidId(data.matchId) && data.matchId.size() <= 64
+        && isValidId(data.matchId) && data.matchId.size() <= 64
         && (data.x is int || data.x is float) && data.x >= -400 && data.x <= 1800
         && (data.y is int || data.y is float) && data.y >= -400 && data.y <= 1400
         && data.rotation in [0, 90, 180, 270]
@@ -972,12 +866,12 @@ service cloud.firestore {
         && data.placedByUid is string && data.placedByUid.size() <= 128
         && data.heldByUid is string && data.heldByUid.size() <= 128
         && data.heldExpiresAtMs is int && data.heldExpiresAtMs >= 0
-        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
     }
 
     function isValidPictureRevealMatch(data, roomId) {
-      return data.keys().hasAll([
+      return data.keys().size() == 38 && data.keys().hasOnly([
           'matchId', 'roomId', 'mode', 'status', 'difficulty', 'categoryFilter', 'multipleChoice',
           'gridCols', 'gridRows', 'totalTiles', 'roundCount', 'roundIndex', 'roundItemIds',
           'revealedTiles', 'turnOrder', 'turnIndex', 'turnUid', 'turnHasRevealed', 'turnStartedAtMs',
@@ -987,18 +881,8 @@ service cloud.firestore {
           'lastRoundOutcome', 'lastActionLabel', 'winnerUid', 'hostUid', 'revision',
           'updatedByUid', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'matchId', 'roomId', 'mode', 'status', 'difficulty', 'categoryFilter', 'multipleChoice',
-          'gridCols', 'gridRows', 'totalTiles', 'roundCount', 'roundIndex', 'roundItemIds',
-          'revealedTiles', 'turnOrder', 'turnIndex', 'turnUid', 'turnHasRevealed', 'turnStartedAtMs',
-          'roundStartedAtMs', 'attemptsRemaining', 'hintsUsed', 'hintCategoryShown',
-          'hintFirstLetterShown', 'eliminatedOptionIndexes', 'playerScores', 'playerTilesRevealed',
-          'playerCorrectCount', 'teamScore', 'lastRoundWinnerUid', 'lastRoundPoints',
-          'lastRoundOutcome', 'lastActionLabel', 'winnerUid', 'hostUid', 'revision',
-          'updatedByUid', 'updatedAt'
-        ])
-        && data.matchId is string && isValidId(data.matchId) && data.matchId.size() <= 64
-        && data.roomId is string && data.roomId == roomId && isValidId(data.roomId)
+        && isValidId(data.matchId) && data.matchId.size() <= 64
+        && data.roomId == roomId && isValidId(data.roomId)
         && data.mode in ['battle', 'coop']
         && data.status in ['configuring', 'playing', 'round_summary', 'completed']
         && data.difficulty in ['easy', 'normal', 'hard', 'expert']
@@ -1036,24 +920,20 @@ service cloud.firestore {
         && data.lastRoundOutcome in ['none', 'guessed', 'exhausted']
         && data.lastActionLabel is string && data.lastActionLabel.size() <= 140
         && data.winnerUid is string && data.winnerUid.size() <= 128
-        && data.hostUid is string && isValidId(data.hostUid)
+        && isValidId(data.hostUid)
         && data.revision is int && data.revision >= 1 && data.revision <= 1000000
-        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
     }
 
     function isValidPictureRevealGuess(data, uid) {
-      return data.keys().hasAll([
+      return data.keys().size() == 9 && data.keys().hasOnly([
           'matchId', 'roundIndex', 'uid', 'displayName', 'guessText',
           'isCorrect', 'revealedCount', 'pointsAwarded', 'createdAt'
         ])
-        && data.keys().hasOnly([
-          'matchId', 'roundIndex', 'uid', 'displayName', 'guessText',
-          'isCorrect', 'revealedCount', 'pointsAwarded', 'createdAt'
-        ])
-        && data.matchId is string && isValidId(data.matchId) && data.matchId.size() <= 64
+        && isValidId(data.matchId) && data.matchId.size() <= 64
         && data.roundIndex is int && data.roundIndex >= 0 && data.roundIndex <= 10
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.uid == uid && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
         && data.guessText is string && data.guessText.size() >= 1 && data.guessText.size() <= 80
         && data.isCorrect is bool
@@ -1064,26 +944,143 @@ service cloud.firestore {
     }
 
     function isValidUserNotification(data) {
-      return data.keys().hasAll([
+      return data.keys().size() == 10 && data.keys().hasOnly([
           'senderUid', 'senderName', 'kind', 'title', 'body',
           'tag', 'targetType', 'targetId', 'read', 'createdAt'
         ])
-        && data.keys().hasOnly([
-          'senderUid', 'senderName', 'kind', 'title', 'body',
-          'tag', 'targetType', 'targetId', 'read', 'createdAt'
-        ])
-        && data.senderUid is string && isValidId(data.senderUid)
+        && isValidId(data.senderUid)
         && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60
         && data.kind in [
           'message', 'room_message', 'call', 'missed_call', 'group_call',
-          'friend_request', 'friend_accepted', 'game_invite', 'shared_world'
+          'friend_request', 'friend_accepted', 'game_invite', 'shared_world',
+          'status_reply', 'status_reaction'
         ]
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
         && data.body is string && data.body.size() >= 1 && data.body.size() <= 180
         && data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 80 && data.tag.matches('^[a-zA-Z0-9_\\-:]+$')
-        && data.targetType in ['chat', 'room', 'call', 'friends', 'gaming']
+        && data.targetType in ['chat', 'room', 'call', 'friends', 'gaming', 'status']
         && data.targetId is string && data.targetId.size() <= 128
         && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStatusPrivacy(data) {
+      return data.keys().size() == 4 && data.keys().hasOnly(['mode', 'excludedUids', 'allowedUids', 'updatedAt'])
+        && data.mode in ['contacts', 'except', 'only']
+        && data.excludedUids is list && data.excludedUids.size() <= 100
+        && data.allowedUids is list && data.allowedUids.size() <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStatusStoragePath(pathValue, ownerUid) {
+      return pathValue is string
+        && (
+          pathValue == ''
+          || (
+            pathValue.size() <= 260
+            && pathValue.matches('^zapp-status/' + ownerUid + '/[a-zA-Z0-9_-]{1,64}$')
+          )
+        );
+    }
+
+    function isValidStatusDoc(data, statusId) {
+      return data.keys().size() == 26 && data.keys().hasOnly([
+          'id', 'ownerUid', 'type', 'caption', 'text', 'textStyle', 'background',
+          'emojiId', 'stickerId', 'stickerLabel', 'overlayEmojiIds', 'overlayStickerIds',
+          'mediaStoragePath', 'mediaMimeType', 'mediaFileName', 'mediaSizeBytes',
+          'mediaDurationSec', 'inlineDataUrl', 'storageBackend', 'cropX', 'cropY',
+          'cropScale', 'privacyMode', 'audienceUids', 'createdAt', 'expiresAt'
+        ])
+        && data.id is string && data.id == statusId && isValidId(data.id)
+        && isValidId(data.ownerUid)
+        && data.type in ['photo', 'video', 'text', 'gradient', 'emoji', 'sticker']
+        && data.caption is string && data.caption.size() <= 240
+        && data.text is string && data.text.size() <= 400
+        && data.textStyle in ['bold', 'italic', 'neon', 'serif', 'minimal']
+        && data.background is string && data.background.size() <= 180
+        && data.emojiId is string && data.emojiId.size() <= 80
+        && data.stickerId is string && data.stickerId.size() <= 80
+        && data.stickerLabel is string && data.stickerLabel.size() <= 80
+        && data.overlayEmojiIds is list && data.overlayEmojiIds.size() <= 8
+        && data.overlayStickerIds is list && data.overlayStickerIds.size() <= 4
+        && isValidStatusStoragePath(data.mediaStoragePath, data.ownerUid)
+        && data.mediaMimeType is string && data.mediaMimeType.size() <= 100
+        && data.mediaFileName is string && data.mediaFileName.size() <= 160
+        && data.mediaSizeBytes is int && data.mediaSizeBytes >= 0 && data.mediaSizeBytes <= 20971520
+        && data.mediaDurationSec is int && data.mediaDurationSec >= 0 && data.mediaDurationSec <= 180
+        && data.inlineDataUrl is string && data.inlineDataUrl.size() <= 300000
+        && (
+          data.inlineDataUrl == ''
+          || data.inlineDataUrl.matches('^data:image/(jpeg|jpg|png|webp|gif|avif);base64,.+')
+        )
+        && data.storageBackend in ['none', 'firebase_storage', 'firestore_inline']
+        && data.cropX is number && data.cropX >= 0 && data.cropX <= 100
+        && data.cropY is number && data.cropY >= 0 && data.cropY <= 100
+        && data.cropScale is number && data.cropScale >= 0.5 && data.cropScale <= 3
+        && data.privacyMode in ['contacts', 'except', 'only']
+        && data.audienceUids is list && data.audienceUids.size() <= 100
+        && data.createdAt is timestamp
+        && data.expiresAt is timestamp;
+    }
+
+    function canViewStatus(data) {
+      return isSignedIn()
+        && (
+          isOwner(data.ownerUid)
+          || (
+            request.time < data.expiresAt
+            && request.auth.uid in data.audienceUids
+            && !isBlockedEither(data.ownerUid, request.auth.uid)
+            && isAcceptedFriend(data.ownerUid, request.auth.uid)
+          )
+        );
+    }
+
+    function isStatusOwner(statusId) {
+      return isSignedIn()
+        && isValidId(statusId)
+        && exists(/databases/$(database)/documents/statuses/$(statusId))
+        && get(/databases/$(database)/documents/statuses/$(statusId)).data.ownerUid == request.auth.uid;
+    }
+
+    function isAuthorizedStatusViewer(statusId) {
+      return isSignedIn()
+        && isValidId(statusId)
+        && exists(/databases/$(database)/documents/statuses/$(statusId))
+        && (
+          get(/databases/$(database)/documents/statuses/$(statusId)).data.ownerUid != request.auth.uid
+          && request.time < get(/databases/$(database)/documents/statuses/$(statusId)).data.expiresAt
+          && request.auth.uid in get(/databases/$(database)/documents/statuses/$(statusId)).data.audienceUids
+          && !isBlockedEither(get(/databases/$(database)/documents/statuses/$(statusId)).data.ownerUid, request.auth.uid)
+          && isAcceptedFriend(get(/databases/$(database)/documents/statuses/$(statusId)).data.ownerUid, request.auth.uid)
+        );
+    }
+
+    function isValidStatusView(data, viewerUid) {
+      return data.keys().size() == 4 && data.keys().hasOnly(['viewerUid', 'viewerName', 'viewerPhotoUrl', 'viewedAt'])
+        && data.viewerUid is string && data.viewerUid == viewerUid && isValidId(data.viewerUid)
+        && data.viewerName is string && data.viewerName.size() >= 1 && data.viewerName.size() <= 60
+        && data.viewerPhotoUrl is string && data.viewerPhotoUrl.size() <= 150000
+        && data.viewedAt is timestamp;
+    }
+
+    function isValidStatusInteraction(data, interactionId, statusId) {
+      return data.keys().size() == 9 && data.keys().hasOnly([
+          'id', 'statusId', 'ownerUid', 'actorUid', 'actorName',
+          'kind', 'emoji', 'text', 'createdAt'
+        ])
+        && data.id is string && data.id == interactionId && isValidId(data.id)
+        && data.statusId is string && data.statusId == statusId && isValidId(data.statusId)
+        && isValidId(data.ownerUid)
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 60
+        && data.kind in ['reaction', 'reply']
+        && data.emoji is string && data.emoji.size() <= 64
+        && data.text is string && data.text.size() <= 300
+        && (
+          (data.kind == 'reaction' && data.emoji.size() >= 1)
+          || (data.kind == 'reply' && data.text.size() >= 1)
+        )
         && data.createdAt is timestamp;
     }
 
@@ -1124,10 +1121,13 @@ service cloud.firestore {
       }
 
       match /privacy/{docId} {
-        allow get: if isOwner(userId) && isValidId(userId) && docId == 'call';
-        allow create, update: if isOwner(userId) && isValidId(userId) && docId == 'call'
-          && isValidCallPrivacy(incoming())
-          && incoming().updatedAt == request.time;
+        allow get: if isOwner(userId) && isValidId(userId) && docId in ['call', 'status'];
+        allow create, update: if isOwner(userId) && isValidId(userId)
+          && incoming().updatedAt == request.time
+          && (
+            (docId == 'call' && isValidCallPrivacy(incoming()))
+            || (docId == 'status' && isValidStatusPrivacy(incoming()))
+          );
         allow list, delete: if false;
       }
 
@@ -2363,30 +2363,27 @@ service cloud.firestore {
     // Ecosystem Validation Blueprints (Admin, Analytics, Shop, Points, Referrals, VR)
     // -------------------------------------------------------------------------
     function isValidAdminRole(data, uid) {
-      return data.keys().hasAll(['uid', 'role', 'grantedByUid', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'role', 'grantedByUid', 'createdAt'])
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
+      return data.keys().size() == 4 && data.keys().hasOnly(['uid', 'role', 'grantedByUid', 'createdAt'])
+        && data.uid == uid && isValidId(data.uid)
         && data.role == 'super_admin'
-        && data.grantedByUid is string && isValidId(data.grantedByUid)
+        && isValidId(data.grantedByUid)
         && data.createdAt is timestamp;
     }
 
     function isValidAdminAuditLog(data) {
-      return data.keys().hasAll(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
-        && data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
-        && data.adminUid is string && isValidId(data.adminUid)
+      return data.keys().size() == 7 && data.keys().hasOnly(['adminUid', 'adminEmail', 'action', 'targetType', 'targetId', 'summary', 'createdAt'])
+        && isValidId(data.adminUid)
         && data.adminEmail is string && data.adminEmail.size() <= 254
         && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
-        && data.targetType in ['product', 'affiliate', 'points', 'reward', 'referral', 'vr_config', 'analytics', 'admin', 'report']
+        && data.targetType in ['product', 'affiliate', 'points', 'reward', 'referral', 'vr_config', 'game_connector', 'analytics', 'admin', 'report']
         && data.targetId is string && data.targetId.size() <= 128
         && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300
         && data.createdAt is timestamp;
     }
 
     function isValidAnalyticsEvent(data) {
-      return data.keys().hasAll(['actorUid', 'eventType', 'platform', 'countryCode', 'dayKey', 'metaLabel', 'createdAt'])
-        && data.keys().hasOnly(['actorUid', 'eventType', 'platform', 'countryCode', 'dayKey', 'metaLabel', 'createdAt'])
-        && data.actorUid is string && isValidId(data.actorUid)
+      return data.keys().size() == 7 && data.keys().hasOnly(['actorUid', 'eventType', 'platform', 'countryCode', 'dayKey', 'metaLabel', 'createdAt'])
+        && isValidId(data.actorUid)
         && data.eventType in [
           'session_start', 'message_sent', 'voice_call', 'video_call', 'game_session',
           'vr_session', 'invite_sent', 'reward_earned', 'shop_click', 'purchase_verified', 'client_error'
@@ -2399,13 +2396,7 @@ service cloud.firestore {
     }
 
     function isValidShopProduct(data) {
-      return data.keys().hasAll([
-          'name', 'description', 'category', 'price', 'currency', 'availability',
-          'deliveryInfo', 'imageUrl', 'retailerName', 'affiliateNetwork', 'affiliateUrl',
-          'subIdParam', 'rewardPoints', 'published', 'featured', 'createdByUid',
-          'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 18 && data.keys().hasOnly([
           'name', 'description', 'category', 'price', 'currency', 'availability',
           'deliveryInfo', 'imageUrl', 'retailerName', 'affiliateNetwork', 'affiliateUrl',
           'subIdParam', 'rewardPoints', 'published', 'featured', 'createdByUid',
@@ -2429,24 +2420,19 @@ service cloud.firestore {
         && data.rewardPoints is number && data.rewardPoints >= 0 && data.rewardPoints <= 100000
         && data.published is bool
         && data.featured is bool
-        && data.createdByUid is string && isValidId(data.createdByUid)
+        && isValidId(data.createdByUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidAffiliateClick(data) {
-      return data.keys().hasAll([
+      return data.keys().size() == 13 && data.keys().hasOnly([
           'userUid', 'productId', 'productName', 'retailerName', 'affiliateNetwork',
           'subId', 'expectedPoints', 'orderReference', 'purchaseAmount', 'status',
           'adminNote', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'userUid', 'productId', 'productName', 'retailerName', 'affiliateNetwork',
-          'subId', 'expectedPoints', 'orderReference', 'purchaseAmount', 'status',
-          'adminNote', 'createdAt', 'updatedAt'
-        ])
-        && data.userUid is string && isValidId(data.userUid)
-        && data.productId is string && isValidId(data.productId)
+        && isValidId(data.userUid)
+        && isValidId(data.productId)
         && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 120
         && data.retailerName is string && data.retailerName.size() >= 1 && data.retailerName.size() <= 80
         && data.affiliateNetwork is string && data.affiliateNetwork.size() <= 80
@@ -2461,13 +2447,7 @@ service cloud.firestore {
     }
 
     function isValidAffiliatePostback(data, postbackId) {
-      return data.keys().hasAll([
-          'postbackId', 'transactionId', 'network', 'subId', 'orderReference',
-          'amount', 'currency', 'rawStatus', 'purchaseState', 'settlementStatus',
-          'clickId', 'userUid', 'productId', 'awardedPoints', 'isTest',
-          'failureReason', 'source', 'receivedAt', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 20 && data.keys().hasOnly([
           'postbackId', 'transactionId', 'network', 'subId', 'orderReference',
           'amount', 'currency', 'rawStatus', 'purchaseState', 'settlementStatus',
           'clickId', 'userUid', 'productId', 'awardedPoints', 'isTest',
@@ -2496,31 +2476,23 @@ service cloud.firestore {
     }
 
     function isValidAffiliateTxLock(data, txLockId) {
-      return data.keys().hasAll([
-          'txLockId', 'postbackId', 'transactionId', 'network', 'clickId',
-          'userUid', 'outcome', 'awardedPoints', 'createdAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 9 && data.keys().hasOnly([
           'txLockId', 'postbackId', 'transactionId', 'network', 'clickId',
           'userUid', 'outcome', 'awardedPoints', 'createdAt'
         ])
         && data.txLockId is string && data.txLockId == txLockId && isValidId(data.txLockId)
-        && data.postbackId is string && isValidId(data.postbackId)
+        && isValidId(data.postbackId)
         && data.transactionId is string && data.transactionId.size() >= 4 && data.transactionId.size() <= 120
         && data.network is string && data.network.size() >= 1 && data.network.size() <= 60
-        && data.clickId is string && isValidId(data.clickId)
-        && data.userUid is string && isValidId(data.userUid)
+        && isValidId(data.clickId)
+        && isValidId(data.userUid)
         && data.outcome in ['settled', 'rejected_no_reward']
         && data.awardedPoints is number && data.awardedPoints >= 0 && data.awardedPoints <= 100000
         && data.createdAt is timestamp;
     }
 
     function isValidAffiliatePostbackLog(data) {
-      return data.keys().hasAll([
-          'postbackId', 'transactionId', 'network', 'subId',
-          'level', 'event', 'message', 'createdAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 8 && data.keys().hasOnly([
           'postbackId', 'transactionId', 'network', 'subId',
           'level', 'event', 'message', 'createdAt'
         ])
@@ -2544,27 +2516,23 @@ service cloud.firestore {
           'redeemedPoints', 'invitePoints', 'redeemedVrTrials', 'updatedAt',
           'lastPendingClickId'
         ])
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.uid == uid && isValidId(data.uid)
         && data.totalEarned is number && data.totalEarned >= 0 && data.totalEarned <= 10000000
         && data.pendingPoints is number && data.pendingPoints >= 0 && data.pendingPoints <= 10000000
         && data.approvedPoints is number && data.approvedPoints >= 0 && data.approvedPoints <= 10000000
         && data.redeemedPoints is number && data.redeemedPoints >= 0 && data.redeemedPoints <= 10000000
         && data.invitePoints is number && data.invitePoints >= 0 && data.invitePoints <= 100000
         && data.redeemedVrTrials is number && data.redeemedVrTrials >= 0 && data.redeemedVrTrials <= 10000
-        && (!('lastPendingClickId' in data) || (data.lastPendingClickId is string && isValidId(data.lastPendingClickId)))
+        && (!('lastPendingClickId' in data) || (isValidId(data.lastPendingClickId)))
         && data.updatedAt is timestamp;
     }
 
     function isValidPointTransaction(data) {
-      return data.keys().hasAll([
+      return data.keys().size() == 9 && data.keys().hasOnly([
           'userUid', 'sourceType', 'sourceId', 'points', 'invitePointsDelta',
           'status', 'title', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'userUid', 'sourceType', 'sourceId', 'points', 'invitePointsDelta',
-          'status', 'title', 'createdAt', 'updatedAt'
-        ])
-        && data.userUid is string && isValidId(data.userUid)
+        && isValidId(data.userUid)
         && data.sourceType in ['affiliate_purchase', 'referral_invite', 'promo', 'redemption', 'admin_adjustment']
         && data.sourceId is string && data.sourceId.size() <= 128
         && data.points is number && data.points >= -1000000 && data.points <= 1000000
@@ -2576,11 +2544,7 @@ service cloud.firestore {
     }
 
     function isValidRewardCatalogItem(data) {
-      return data.keys().hasAll([
-          'title', 'description', 'category', 'costPoints', 'costInvitePoints',
-          'requiresVrEnabled', 'active', 'terms', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 10 && data.keys().hasOnly([
           'title', 'description', 'category', 'costPoints', 'costInvitePoints',
           'requiresVrEnabled', 'active', 'terms', 'createdAt', 'updatedAt'
         ])
@@ -2597,16 +2561,12 @@ service cloud.firestore {
     }
 
     function isValidRewardRedemption(data) {
-      return data.keys().hasAll([
+      return data.keys().size() == 10 && data.keys().hasOnly([
           'userUid', 'rewardId', 'rewardTitle', 'category', 'costPoints',
           'costInvitePoints', 'status', 'adminNote', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'userUid', 'rewardId', 'rewardTitle', 'category', 'costPoints',
-          'costInvitePoints', 'status', 'adminNote', 'createdAt', 'updatedAt'
-        ])
-        && data.userUid is string && isValidId(data.userUid)
-        && data.rewardId is string && isValidId(data.rewardId)
+        && isValidId(data.userUid)
+        && isValidId(data.rewardId)
         && data.rewardTitle is string && data.rewardTitle.size() >= 1 && data.rewardTitle.size() <= 100
         && data.category in ['vr_trial', 'vr_access', 'premium_theme', 'digital_feature', 'gaming_reward', 'zapp_benefit']
         && data.costPoints is number && data.costPoints >= 0 && data.costPoints <= 1000000
@@ -2618,23 +2578,18 @@ service cloud.firestore {
     }
 
     function isValidReferralCodeClaim(data, code) {
-      return data.keys().hasAll(['code', 'uid', 'createdAt'])
-        && data.keys().hasOnly(['code', 'uid', 'createdAt'])
+      return data.keys().size() == 3 && data.keys().hasOnly(['code', 'uid', 'createdAt'])
         && isValidRefCode(data.code) && data.code == code
-        && data.uid is string && isValidId(data.uid)
+        && isValidId(data.uid)
         && data.createdAt is timestamp;
     }
 
     function isValidReferralRecord(data, inviteeUid) {
-      return data.keys().hasAll([
+      return data.keys().size() == 9 && data.keys().hasOnly([
           'inviterUid', 'inviteeUid', 'inviteeName', 'code',
           'status', 'invitePointAwarded', 'fraudFlags', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'inviterUid', 'inviteeUid', 'inviteeName', 'code',
-          'status', 'invitePointAwarded', 'fraudFlags', 'createdAt', 'updatedAt'
-        ])
-        && data.inviterUid is string && isValidId(data.inviterUid)
+        && isValidId(data.inviterUid)
         && data.inviteeUid is string && data.inviteeUid == inviteeUid && isValidId(data.inviteeUid)
         && data.inviterUid != data.inviteeUid
         && data.inviteeName is string && data.inviteeName.size() >= 1 && data.inviteeName.size() <= 60
@@ -2681,20 +2636,12 @@ service cloud.firestore {
         && (data.availableEnvironments.size() == 0 || data.availableEnvironments[0] is string)
         && data.packages is list && data.packages.size() <= 10
         && data.paymentProviderReady is bool
-        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
     }
 
     function isValidVrWorkspaceConfig(data) {
-      return data.keys().hasAll([
-          'enabled', 'showComingSoonPreview', 'freeAccessEnabled', 'trialEnabled',
-          'rewardAccessEnabled', 'eligibilityMode', 'allowedUids',
-          'trialDurationDays', 'invitePointsForWorkspace', 'zappPointsForWorkspace',
-          'screenSharingEnabled', 'spatialAudioEnabled', 'webXrRequired', 'maxParticipants',
-          'enabledTiers', 'availableEnvironments', 'packages', 'paymentProviderReady',
-          'updatedByUid', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().size() == 20 && data.keys().hasOnly([
           'enabled', 'showComingSoonPreview', 'freeAccessEnabled', 'trialEnabled',
           'rewardAccessEnabled', 'eligibilityMode', 'allowedUids',
           'trialDurationDays', 'invitePointsForWorkspace', 'zappPointsForWorkspace',
@@ -2723,20 +2670,16 @@ service cloud.firestore {
         && (data.availableEnvironments.size() == 0 || data.availableEnvironments[0] is string)
         && data.packages is list && data.packages.size() <= 10
         && data.paymentProviderReady is bool
-        && data.updatedByUid is string && isValidId(data.updatedByUid)
+        && isValidId(data.updatedByUid)
         && data.updatedAt is timestamp;
     }
 
     function isValidVrUserAccess(data, uid) {
-      return data.keys().hasAll([
+      return data.keys().size() == 9 && data.keys().hasOnly([
           'uid', 'trialStatus', 'activePackageId', 'activePackageName',
           'tier', 'expiresAtMs', 'renewalStatus', 'purchaseHistoryCount', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'uid', 'trialStatus', 'activePackageId', 'activePackageName',
-          'tier', 'expiresAtMs', 'renewalStatus', 'purchaseHistoryCount', 'updatedAt'
-        ])
-        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.uid == uid && isValidId(data.uid)
         && data.trialStatus in ['eligible', 'active', 'used']
         && data.activePackageId is string && data.activePackageId.size() <= 64
         && data.activePackageName is string && data.activePackageName.size() <= 80
@@ -2779,11 +2722,7 @@ service cloud.firestore {
         && data.category == catalog.category
         && (
           !(catalog.requiresVrEnabled == true || catalog.category in ['vr_trial', 'vr_access'])
-          || isVrRealityCallEnabled()
-        )
-        && (
-          !(catalog.requiresVrEnabled == true || catalog.category in ['vr_trial', 'vr_access'])
-          || isVrRewardAccessEnabled()
+          || (isVrRealityCallEnabled() && isVrRewardAccessEnabled())
         )
         && (
           catalog.category != 'vr_trial'
@@ -3175,6 +3114,119 @@ service cloud.firestore {
         && isValidVrUserAccess(incoming(), userId)
         && incoming().updatedAt == request.time;
       allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Zapp Status & Stories (24h Ephemeral, Friend- & Block-Enforced)
+    // -------------------------------------------------------------------------
+    match /statuses/{statusId} {
+      allow get, list: if isValidId(statusId) && canViewStatus(existing());
+      allow create: if isSignedIn() && isValidId(statusId)
+        && isValidStatusDoc(incoming(), statusId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().expiresAt > request.time
+        && incoming().expiresAt <= request.time + duration.value(25, 'h');
+      allow update: if isSignedIn() && isValidId(statusId)
+        && isOwner(existing().ownerUid)
+        && isValidStatusDoc(incoming(), statusId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().expiresAt == existing().expiresAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['privacyMode', 'audienceUids']);
+      allow delete: if isSignedIn() && isValidId(statusId) && isOwner(existing().ownerUid);
+
+      // Viewer list is strictly private to the status owner.
+      match /views/{viewerUid} {
+        allow get, list: if isStatusOwner(statusId);
+        allow create, update: if isSignedIn() && isValidId(viewerUid)
+          && viewerUid == request.auth.uid
+          && isAuthorizedStatusViewer(statusId)
+          && isValidStatusView(incoming(), viewerUid)
+          && incoming().viewedAt == request.time;
+        allow delete: if isStatusOwner(statusId);
+      }
+
+      // Reactions & replies are readable only by the status owner or the actor.
+      match /interactions/{interactionId} {
+        allow get: if isSignedIn() && isValidId(interactionId)
+          && (isStatusOwner(statusId) || existing().actorUid == request.auth.uid);
+        allow list: if isSignedIn()
+          && (isStatusOwner(statusId) || resource.data.actorUid == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(interactionId)
+          && isAuthorizedStatusViewer(statusId)
+          && isValidStatusInteraction(incoming(), interactionId, statusId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().ownerUid == get(/databases/$(database)/documents/statuses/$(statusId)).data.ownerUid
+          && incoming().createdAt == request.time;
+        allow update: if isSignedIn() && isValidId(interactionId)
+          && isAuthorizedStatusViewer(statusId)
+          && isValidStatusInteraction(incoming(), interactionId, statusId)
+          && existing().actorUid == request.auth.uid
+          && incoming().actorUid == existing().actorUid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().statusId == existing().statusId
+          && incoming().kind == 'reaction'
+          && existing().kind == 'reaction'
+          && incoming().createdAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['emoji', 'actorName', 'createdAt']);
+        allow delete: if isSignedIn() && isValidId(interactionId)
+          && (isStatusOwner(statusId) || existing().actorUid == request.auth.uid);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Zapp Universal Game Connector (Super Admin Isolated Collections)
+    // Full schema, URL/SSRF, and origin validation enforced in server.ts.
+    // -------------------------------------------------------------------------
+    match /connectedGames/{gameId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /gameConfigurations/{gameId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /gameSessions/{sessionId} {
+      allow read: if isSignedIn() && (isAdmin() || (resource != null && existing().uid == request.auth.uid));
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /gameProgress/{progressId} {
+      allow read: if isSignedIn() && (isAdmin() || (resource != null && existing().uid == request.auth.uid));
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /gameAchievements/{achievementId} {
+      allow read: if isSignedIn() && (isAdmin() || (resource != null && existing().uid == request.auth.uid));
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /gameConnectionLogs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /publishedGames/{gameId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /connectedGameSessions/{sessionId} {
+      allow read: if isSignedIn() && (isAdmin() || (resource != null && (existing().hostUid == request.auth.uid || request.auth.uid in existing().invitedUids || request.auth.uid in existing().participantUids)));
+      allow create: if isSignedIn() && incoming().hostUid == request.auth.uid && request.auth.uid in incoming().participantUids;
+      allow update: if isSignedIn() && (isAdmin() || (existing().hostUid == request.auth.uid || request.auth.uid in existing().invitedUids || request.auth.uid in existing().participantUids) && incoming().hostUid == existing().hostUid && incoming().gameId == existing().gameId);
+      allow delete: if isAdmin();
+    }
+
+    match /connectedGameInvites/{inviteId} {
+      allow read: if isSignedIn() && (isAdmin() || (resource != null && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid)));
+      allow create: if isSignedIn() && incoming().fromUid == request.auth.uid && incoming().status == 'pending' && incoming().toUid != request.auth.uid;
+      allow update: if isSignedIn() && (isAdmin() || (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid) && incoming().fromUid == existing().fromUid && incoming().toUid == existing().toUid && incoming().sessionId == existing().sessionId);
+      allow delete: if isAdmin();
     }
   }
 }

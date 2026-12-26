@@ -24,6 +24,12 @@ import {
 import { WallpaperCanvas } from '../../components/AmbientBackdrop';
 import { BlockReportModal, ReportTargetOption } from '../../components/BlockReportModal';
 import { UserAvatar } from '../../components/UserAvatar';
+import {
+  AvatarHalo,
+  GlassSurface,
+  NeonPillButton,
+  SegmentedPillTabs,
+} from '../../components/ui';
 import { REACTION_EMOJIS } from '../../core/constants';
 import { formatMessageTime, formatRelativeTime } from '../../core/utils';
 import {
@@ -64,6 +70,8 @@ import { loadCommSettings } from '../../services/commSettingsService';
 import { unblockUser } from '../../services/safetyService';
 import { subscribeUserPresence } from '../../services/userService';
 import { useZappTheme } from '../../theme/ThemeProvider';
+import { WoodenLeafCorner } from '../../components/WoodenNatureDecor';
+import { MaterialDecorCorner } from '../../components/MaterialDecor';
 import { ChatComposer } from './ChatComposer';
 import { ChatThemeQuickModal } from './ChatThemeQuickModal';
 import { ChatWallpaperModal } from './ChatWallpaperModal';
@@ -74,6 +82,7 @@ import { VoiceMessagePlayer } from './VoiceMessagePlayer';
 import { ZappMessageText } from './ZappEmojiRenderer';
 import { formatZappTextPreview } from './zappEmojis';
 import { ZappStickerArt } from './zappStickers';
+import { StoriesStrip } from '../status/StoriesStrip';
 
 export const MessageBubble: React.FC<{
   message: ChatMessage;
@@ -104,7 +113,7 @@ export const MessageBubble: React.FC<{
   const [showPicker, setShowPicker] = useState(false);
   const [showDeleteMenu, setShowDeleteMenu] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const { chatTheme } = useZappTheme();
+  const { chatTheme, isMaterialSkin } = useZappTheme();
 
   useEffect(() => {
     if (!showActions && !showPicker && !showDeleteMenu) return;
@@ -163,15 +172,15 @@ export const MessageBubble: React.FC<{
         <div className={`relative flex items-center gap-1.5 ${isOutgoing ? 'flex-row-reverse' : 'flex-row'}`}>
           <div
             onClick={() => setShowActions((v) => !v)}
-            className={`zapp-card max-w-xs px-3.5 py-2.5 rounded-2xl border flex items-center gap-3 shadow-sm cursor-pointer ${
-              isMissed && !isOutgoing ? 'border-rose-500/40' : ''
+            className={`zapp-glass max-w-xs px-3.5 py-2.5 rounded-2xl border flex items-center gap-3 cursor-pointer transition-all hover:border-cyan-400/40 ${
+              isMissed && !isOutgoing ? 'border-rose-400/45' : ''
             }`}
           >
             <div
-              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
                 isMissed
-                  ? 'bg-rose-500/15 text-rose-500'
-                  : 'bg-[var(--zapp-surface)] zapp-icon-accent'
+                  ? 'bg-rose-500/15 text-rose-400 border border-rose-400/30'
+                  : 'zapp-icon-circle zapp-icon-accent'
               }`}
             >
               {isMissed ? (
@@ -183,7 +192,7 @@ export const MessageBubble: React.FC<{
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className={`text-xs font-semibold truncate ${isMissed && !isOutgoing ? 'text-rose-500' : ''}`}>
+              <p className={`text-xs font-semibold truncate ${isMissed && !isOutgoing ? 'text-rose-400' : ''}`}>
                 {title}
               </p>
               <p className="text-[11px] text-[var(--zapp-muted)] truncate">
@@ -198,7 +207,7 @@ export const MessageBubble: React.FC<{
                   onCallBack(meta.callType);
                 }}
                 aria-label={`Call back (${meta.callType})`}
-                className="zapp-btn-secondary w-8 h-8 rounded-xl flex items-center justify-center shrink-0"
+                className="zapp-icon-circle w-9 h-9 rounded-full flex items-center justify-center shrink-0 hover:scale-105 transition-transform"
               >
                 {isVideo ? (
                   <Video className="w-3.5 h-3.5 zapp-icon-accent" />
@@ -221,7 +230,7 @@ export const MessageBubble: React.FC<{
                 type="button"
                 aria-label="Delete call log"
                 onClick={() => setShowDeleteMenu((v) => !v)}
-                className="zapp-btn-secondary w-7 h-7 rounded-lg hover:text-rose-500 flex items-center justify-center shadow-sm"
+                className="zapp-icon-circle w-8 h-8 rounded-full hover:text-rose-400 flex items-center justify-center"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -230,9 +239,9 @@ export const MessageBubble: React.FC<{
 
           {showDeleteMenu && onDeleteForMe && (
             <div
-              className={`zapp-card absolute z-30 bottom-full mb-1.5 ${
+              className={`zapp-glass-elevated absolute z-30 bottom-full mb-1.5 ${
                 isOutgoing ? 'right-0' : 'left-0'
-              } w-44 p-1.5 rounded-xl border shadow-xl backdrop-blur-md zapp-enter flex flex-col gap-1`}
+              } w-44 p-1.5 rounded-2xl border shadow-2xl zapp-enter flex flex-col gap-1`}
             >
               <button
                 type="button"
@@ -240,14 +249,14 @@ export const MessageBubble: React.FC<{
                   onDeleteForMe();
                   closeMenus();
                 }}
-                className="w-full px-3 py-2 rounded-lg text-left text-xs font-medium text-rose-500 hover:bg-rose-500/10 transition-colors"
+                className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-rose-400 hover:bg-rose-500/12 transition-colors"
               >
                 Delete for me
               </button>
               <button
                 type="button"
                 onClick={closeMenus}
-                className="w-full px-3 py-1.5 rounded-lg text-left text-xs text-[var(--zapp-muted)] hover:bg-[var(--zapp-surface)] transition-colors"
+                className="w-full px-3 py-1.5 rounded-xl text-left text-xs text-[var(--zapp-muted)] hover:bg-[var(--zapp-card-hover)] transition-colors"
               >
                 Cancel
               </button>
@@ -261,7 +270,7 @@ export const MessageBubble: React.FC<{
   if (message.isSystem) {
     return (
       <div className="my-2 flex justify-center">
-        <div className="zapp-card max-w-lg px-4 py-2.5 rounded-2xl text-xs text-center leading-relaxed">
+        <div className="zapp-glass max-w-lg px-4 py-1.5 rounded-full text-[11px] font-medium text-[var(--zapp-muted)] text-center leading-relaxed">
           {message.text}
         </div>
       </div>
@@ -282,7 +291,7 @@ export const MessageBubble: React.FC<{
     !message.deleted && Array.isArray(message.attachments) && message.attachments.length > 0;
 
   const bubbleStyle: React.CSSProperties | undefined =
-    message.deleted || isStickerMsg
+    message.deleted || isStickerMsg || isMaterialSkin
       ? undefined
       : isMine
         ? {
@@ -290,12 +299,13 @@ export const MessageBubble: React.FC<{
               ? `linear-gradient(135deg, ${chatTheme.outgoingStart}, ${chatTheme.outgoingEnd})`
               : chatTheme.outgoingStart,
             color: chatTheme.outgoingText,
-            boxShadow: '0 4px 14px -6px rgba(0, 0, 0, 0.35)',
+            boxShadow: '0 8px 24px -10px rgba(34, 211, 238, 0.42)',
           }
         : {
             backgroundColor: chatTheme.incomingBubble,
             color: chatTheme.incomingText,
             borderColor: chatTheme.border,
+            backdropFilter: 'blur(14px)',
           };
 
   const canDeleteForEveryone = isMine && !message.deleted;
@@ -402,7 +412,7 @@ export const MessageBubble: React.FC<{
                     setShowDeleteMenu(false);
                     setShowPicker((v) => !v);
                   }}
-                  className="zapp-btn-secondary w-7 h-7 rounded-lg flex items-center justify-center shadow-sm"
+                  className="zapp-icon-circle w-8 h-8 rounded-full flex items-center justify-center"
                 >
                   <Smile className="w-3.5 h-3.5 zapp-icon-accent" />
                 </button>
@@ -415,7 +425,7 @@ export const MessageBubble: React.FC<{
                     setShowPicker(false);
                     setShowDeleteMenu((v) => !v);
                   }}
-                  className="zapp-btn-secondary w-7 h-7 rounded-lg hover:text-rose-500 flex items-center justify-center shadow-sm"
+                  className="zapp-icon-circle w-8 h-8 rounded-full hover:text-rose-400 flex items-center justify-center"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -425,9 +435,9 @@ export const MessageBubble: React.FC<{
 
           {showPicker && !message.deleted && (
             <div
-              className={`zapp-card absolute z-30 bottom-full mb-1.5 ${
+              className={`zapp-glass-elevated absolute z-30 bottom-full mb-1.5 ${
                 isMine ? 'right-0' : 'left-0'
-              } flex items-center gap-1 p-1.5 rounded-xl shadow-xl zapp-enter`}
+              } flex items-center gap-1 p-1.5 rounded-full shadow-2xl zapp-enter`}
             >
               {REACTION_EMOJIS.map((emoji) => (
                 <button
@@ -437,8 +447,8 @@ export const MessageBubble: React.FC<{
                     onReact(emoji);
                     closeMenus();
                   }}
-                  className={`w-8 h-8 rounded-lg text-base hover:bg-[var(--zapp-surface)] flex items-center justify-center transition-transform active:scale-90 ${
-                    myReaction === emoji ? 'bg-[var(--zapp-surface)] ring-1 ring-[var(--zapp-primary)]' : ''
+                  className={`w-8 h-8 rounded-full text-base hover:bg-cyan-400/15 flex items-center justify-center transition-transform active:scale-90 ${
+                    myReaction === emoji ? 'bg-cyan-400/20 ring-1 ring-cyan-300/60' : ''
                   }`}
                 >
                   {emoji}
@@ -449,9 +459,9 @@ export const MessageBubble: React.FC<{
 
           {showDeleteMenu && canDeleteAny && (
             <div
-              className={`zapp-card absolute z-30 bottom-full mb-1.5 ${
+              className={`zapp-glass-elevated absolute z-30 bottom-full mb-1.5 ${
                 isMine ? 'right-0' : 'left-0'
-              } w-48 p-1.5 rounded-xl border shadow-xl zapp-enter flex flex-col gap-1`}
+              } w-48 p-1.5 rounded-2xl border shadow-2xl zapp-enter flex flex-col gap-1`}
             >
               {canDeleteForEveryone && (
                 <button
@@ -460,7 +470,7 @@ export const MessageBubble: React.FC<{
                     onDelete();
                     closeMenus();
                   }}
-                  className="w-full px-3 py-2 rounded-lg text-left text-xs font-semibold text-rose-500 hover:bg-rose-500/10 transition-colors"
+                  className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-rose-400 hover:bg-rose-500/12 transition-colors"
                 >
                   Delete for everyone
                 </button>
@@ -472,7 +482,7 @@ export const MessageBubble: React.FC<{
                     onDeleteForMe();
                     closeMenus();
                   }}
-                  className="w-full px-3 py-2 rounded-lg text-left text-xs font-medium hover:bg-[var(--zapp-surface)] transition-colors"
+                  className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium hover:bg-[var(--zapp-card-hover)] transition-colors"
                 >
                   Delete for me
                 </button>
@@ -480,7 +490,7 @@ export const MessageBubble: React.FC<{
               <button
                 type="button"
                 onClick={closeMenus}
-                className="w-full px-3 py-1.5 rounded-lg text-left text-xs text-[var(--zapp-muted)] hover:bg-[var(--zapp-surface)] transition-colors"
+                className="w-full px-3 py-1.5 rounded-xl text-left text-xs text-[var(--zapp-muted)] hover:bg-[var(--zapp-card-hover)] transition-colors"
               >
                 Cancel
               </button>
@@ -496,8 +506,10 @@ export const MessageBubble: React.FC<{
               key={emoji}
               type="button"
               onClick={() => onReact(emoji)}
-              className={`px-2 py-0.5 rounded-lg text-xs border transition-all active:scale-95 ${
-                myReaction === emoji ? 'zapp-btn-primary border-transparent' : 'zapp-btn-secondary'
+              className={`px-2.5 py-0.5 rounded-full text-xs border transition-all active:scale-95 ${
+                myReaction === emoji
+                  ? 'zapp-pill-primary text-white border-transparent'
+                  : 'zapp-pill-secondary'
               }`}
             >
               {emoji} {count}
@@ -536,6 +548,7 @@ export const ChatView: React.FC<{
   onStartDirectCall?: (chatId: string, friendUid: string, callType: CallKind) => void;
   onOpenThemeSettings?: () => void;
   onNotify?: (message: string) => void;
+  newChatRequestKey?: number;
 }> = ({
   currentUser,
   chats,
@@ -549,8 +562,9 @@ export const ChatView: React.FC<{
   onStartDirectCall,
   onOpenThemeSettings,
   onNotify,
+  newChatRequestKey = 0,
 }) => {
-  const { state } = useZappTheme();
+  const { state, isWoodenNature, isMaterialSkin, visualSkin, activeMaterial } = useZappTheme();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [otherTyping, setOtherTyping] = useState(false);
   const [otherOnline, setOtherOnline] = useState(false);
@@ -571,9 +585,11 @@ export const ChatView: React.FC<{
   const [mobileSearchExpanded, setMobileSearchExpanded] = useState(false);
   const [searchingMessages, setSearchingMessages] = useState(false);
   const [messageResults, setMessageResults] = useState<MessageSearchResult[]>([]);
+  const [listFilter, setListFilter] = useState<'all' | 'chats' | 'friends'>('all');
   const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const messageListRef = useRef<HTMLDivElement>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
@@ -594,6 +610,16 @@ export const ChatView: React.FC<{
     const t = setTimeout(() => setComposerNotice(''), 4000);
     return () => clearTimeout(t);
   }, [composerNotice]);
+
+  useEffect(() => {
+    if (!newChatRequestKey) return;
+    setMobileSearchExpanded(true);
+    setSearchOpen(true);
+    const t = window.setTimeout(() => {
+      searchInputRef.current?.focus();
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [newChatRequestKey]);
 
   // Close dropdown menu & search popover on outside click or Escape
   useEffect(() => {
@@ -654,10 +680,12 @@ export const ChatView: React.FC<{
     return subscribeUserPresence(otherUid, setOtherOnline);
   }, [otherUid]);
 
-  // Scroll to bottom on new messages unless user just jumped to a search match
+  // Scroll message list container directly so parent shell never jumps
   useEffect(() => {
     if (highlightedMessageId) return;
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    const container = messageListRef.current;
+    if (!container) return;
+    container.scrollTo({ top: container.scrollHeight, behavior: 'smooth' });
   }, [visibleMessages.length, otherTyping, highlightedMessageId]);
 
   // Scroll smoothly to a jumped message search result and highlight it briefly
@@ -891,35 +919,57 @@ export const ChatView: React.FC<{
   const showSearchDropdown = searchOpen && trimmedQuery.length > 0;
 
   return (
-    <div className="h-[calc(100vh-3.5rem)] sm:h-[calc(100vh-4rem)] flex flex-col zapp-enter">
-      {/* Unified Premium Chat Dashboard Header */}
-      <header className="zapp-nav h-14 sm:h-15 px-3 sm:px-5 border-b border-[var(--zapp-border)] flex items-center justify-between gap-2 sm:gap-4 relative z-30 shrink-0">
+    <div className="h-full min-h-0 overflow-hidden flex flex-col zapp-enter">
+      {/* Unified Neon Glass Chat Dashboard Header */}
+      <header className="zapp-nav h-14 sm:h-15 px-3 sm:px-5 border-b border-[var(--zapp-border)] flex items-center justify-between gap-2 sm:gap-4 relative z-30 shrink-0 overflow-hidden">
+        {isWoodenNature ? (
+          <WoodenLeafCorner position="tr" size="sm" />
+        ) : visualSkin !== 'original' ? (
+          <MaterialDecorCorner skin={visualSkin} position="tr" size="sm" />
+        ) : null}
         {/* Left Zone: Mobile Active Chat Identity OR Full Search Bar */}
         {activeChat && !mobileSearchExpanded && (
-          <div className="flex md:hidden items-center gap-2 min-w-0 flex-1">
+          <div className="relative z-20 flex md:hidden items-center gap-2 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => onSelectChat(null)}
               aria-label="Back to chats"
-              className="min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center rounded-xl hover:bg-[var(--zapp-surface)] transition-colors shrink-0"
+              className="zapp-icon-circle min-h-[40px] min-w-[40px] flex items-center justify-center rounded-full shrink-0"
             >
-              <ArrowLeft className="w-5 h-5" />
+              <ArrowLeft className="w-4 h-4" />
             </button>
-            <UserAvatar
+            <AvatarHalo
               photoUrl={otherUser?.photoUrl}
               name={otherUser?.displayName || 'Friend'}
               size="sm"
+              ring="cyan"
+              online={otherOnline}
             />
             <div className="min-w-0">
-              <p className="font-semibold text-sm truncate leading-tight">
+              <p
+                className="font-semibold text-sm truncate leading-tight"
+                style={activeMaterial ? { color: activeMaterial.preview.barText } : undefined}
+              >
                 {otherUser?.displayName || 'Friend'}
               </p>
               {otherTyping ? (
-                <p className="text-[11px] font-medium text-[var(--zapp-accent)] truncate">
+                <p
+                  className="text-[11px] font-medium truncate"
+                  style={{ color: activeMaterial ? activeMaterial.preview.highlightColor : 'var(--zapp-accent)' }}
+                >
                   Typing...
                 </p>
               ) : otherOnline ? (
-                <p className="text-[11px] font-medium text-emerald-500 dark:text-emerald-400 truncate">
+                <p
+                  className={`text-[11px] font-medium truncate ${
+                    isWoodenNature ? 'text-[#9be85c]' : isMaterialSkin ? '' : 'text-emerald-400'
+                  }`}
+                  style={
+                    isMaterialSkin && !isWoodenNature && activeMaterial
+                      ? { color: activeMaterial.preview.highlightColor }
+                      : undefined
+                  }
+                >
                   Online
                 </p>
               ) : null}
@@ -927,7 +977,7 @@ export const ChatView: React.FC<{
           </div>
         )}
 
-        {/* Premium Search Bar (always visible on md+, and on mobile chat list or when search icon tapped) */}
+        {/* Premium Pill Search Bar */}
         <div
           ref={searchContainerRef}
           className={`${
@@ -942,13 +992,13 @@ export const ChatView: React.FC<{
                 setSearchOpen(false);
               }}
               aria-label="Close search"
-              className="md:hidden min-h-[40px] min-w-[40px] rounded-xl hover:bg-[var(--zapp-surface)] flex items-center justify-center shrink-0"
+              className="md:hidden zapp-icon-circle min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
           )}
 
-          <span className="hidden lg:inline text-base font-bold tracking-tight whitespace-nowrap shrink-0">
+          <span className="hidden lg:inline text-base font-bold tracking-tight whitespace-nowrap shrink-0 zapp-title-glow">
             Chats
           </span>
 
@@ -965,7 +1015,7 @@ export const ChatView: React.FC<{
               }}
               placeholder="Search users, chats, or messages..."
               aria-label="Search users, conversations, and messages"
-              className="zapp-input w-full h-10 pl-10 pr-9 rounded-2xl text-sm transition-shadow focus:ring-2 focus:ring-[var(--zapp-primary)]/40"
+              className="zapp-input w-full h-10 pl-10 pr-9 rounded-full text-sm transition-all focus:ring-2 focus:ring-cyan-400/30"
             />
             {searchingMessages && trimmedQuery.length >= 2 && (
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--zapp-muted)] absolute right-9 pointer-events-none" />
@@ -975,7 +1025,7 @@ export const ChatView: React.FC<{
                 type="button"
                 onClick={clearSearch}
                 aria-label="Clear search"
-                className="absolute right-1.5 w-7 h-7 rounded-lg flex items-center justify-center text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-surface)] transition-colors"
+                className="absolute right-1.5 w-7 h-7 rounded-full flex items-center justify-center text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-card-hover)] transition-colors"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -987,7 +1037,7 @@ export const ChatView: React.FC<{
             <div
               role="region"
               aria-label="Search results"
-              className="zapp-card absolute top-full left-0 right-0 mt-2 max-h-[70vh] overflow-y-auto rounded-2xl border border-[var(--zapp-border)] shadow-2xl z-50 zapp-enter"
+              className="zapp-glass-elevated absolute top-full left-0 right-0 mt-2 max-h-[70vh] overflow-y-auto rounded-3xl border shadow-2xl z-50 zapp-enter"
             >
               {!hasAnySearchResults && !searchingMessages ? (
                 <div className="p-6 text-center space-y-2">
@@ -1155,7 +1205,7 @@ export const ChatView: React.FC<{
           )}
         </div>
 
-        {/* Right Zone: Search Trigger (mobile thread only) + Voice Call + Video Call + Three-Dot Menu */}
+        {/* Right Zone: Circular Neon Glass Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {activeChat && !mobileSearchExpanded && (
             <button
@@ -1166,7 +1216,7 @@ export const ChatView: React.FC<{
                 setTimeout(() => searchInputRef.current?.focus(), 40);
               }}
               aria-label="Search chats and messages"
-              className="md:hidden zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center shrink-0"
+              className="md:hidden zapp-icon-circle min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center shrink-0"
             >
               <Search className="w-4 h-4 zapp-icon-accent" />
             </button>
@@ -1180,7 +1230,7 @@ export const ChatView: React.FC<{
                 onClick={() => handleHeaderCallClick('voice')}
                 aria-label="Voice call"
                 title={activeChat ? `Voice call ${otherUser?.displayName || 'friend'}` : 'New voice call'}
-                className="zapp-btn-secondary min-h-[40px] min-w-[40px] lg:px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40 transition-transform active:scale-95"
+                className="zapp-icon-circle min-h-[40px] min-w-[40px] lg:px-3.5 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40 transition-all active:scale-95"
               >
                 <Phone className="w-4 h-4 zapp-icon-accent" />
                 <span className="hidden lg:inline">Voice Call</span>
@@ -1192,7 +1242,7 @@ export const ChatView: React.FC<{
                 onClick={() => handleHeaderCallClick('video')}
                 aria-label="Video call"
                 title={activeChat ? `Video call ${otherUser?.displayName || 'friend'}` : 'New video call'}
-                className="zapp-btn-primary min-h-[40px] min-w-[40px] lg:px-3.5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40 transition-transform active:scale-95"
+                className="zapp-pill-primary text-white min-h-[40px] min-w-[40px] lg:px-4 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-40 transition-all active:scale-95"
               >
                 <Video className="w-4 h-4" />
                 <span className="hidden lg:inline">Video Call</span>
@@ -1211,8 +1261,8 @@ export const ChatView: React.FC<{
               aria-label="Chat options menu"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className={`zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                menuOpen ? 'ring-2 ring-[var(--zapp-primary)]/40' : ''
+              className={`zapp-icon-circle min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                menuOpen ? 'ring-2 ring-[var(--zapp-primary)] text-[var(--zapp-accent)]' : ''
               }`}
             >
               <MoreVertical className="w-4 h-4" />
@@ -1222,7 +1272,7 @@ export const ChatView: React.FC<{
               <div
                 role="menu"
                 aria-label="Chat dashboard options"
-                className="zapp-card absolute right-0 top-full mt-2 w-60 p-1.5 rounded-2xl border border-[var(--zapp-border)] shadow-2xl z-50 zapp-enter"
+                className="zapp-glass-elevated absolute right-0 top-full mt-2 w-60 p-1.5 rounded-3xl border shadow-2xl z-50 zapp-enter"
               >
                 <button
                   type="button"
@@ -1297,96 +1347,140 @@ export const ChatView: React.FC<{
         <aside
           className={`${
             activeChatId ? 'hidden md:flex' : 'flex'
-          } zapp-surface w-full md:w-80 lg:w-96 flex-col border-r border-[var(--zapp-border)]`}
+          } ${isMaterialSkin ? 'wn-parchment border-[var(--mat-card-border,#8f5120)]' : 'bg-[var(--zapp-surface)] border-[var(--zapp-border)]'} w-full md:w-80 lg:w-96 flex-col border-r`}
         >
-          <div className="px-4 py-3 border-b border-[var(--zapp-border)] flex items-center justify-between gap-2">
-            <h1 className="text-sm font-bold tracking-tight">Conversations</h1>
-            <span className="text-xs text-[var(--zapp-muted)] tabular-nums">
-              {chats.length} {chats.length === 1 ? 'chat' : 'chats'}
-            </span>
+          <div className="px-4 pt-3 pb-2.5 border-b border-[var(--zapp-glass-border)] space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="text-sm font-bold tracking-tight">Conversations</h1>
+              <span className="text-[11px] font-medium text-[var(--zapp-muted)] tabular-nums">
+                {chats.length} {chats.length === 1 ? 'chat' : 'chats'}
+              </span>
+            </div>
+
+            <SegmentedPillTabs
+              size="sm"
+              fullWidth
+              value={listFilter}
+              onChange={setListFilter}
+              items={[
+                { id: 'all', label: 'All' },
+                { id: 'chats', label: 'Chats', count: chats.length },
+                { id: 'friends', label: 'Friends', count: friends.length },
+              ]}
+            />
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 space-y-0.5 pb-20 lg:pb-3">
+          <StoriesStrip
+            currentUser={currentUser}
+            friends={friends}
+            usersMap={usersMap}
+            blockedUids={blockedUids}
+            compact
+            onOpenChatById={(chatId) => onSelectChat(chatId)}
+            onNotify={onNotify}
+          />
+
+          <div className="flex-1 zapp-scroll-pane p-2.5 space-y-1.5 pb-6 lg:pb-3">
             {chats.length === 0 && friends.length === 0 ? (
-              <div className="p-8 text-center space-y-3">
-                <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
+              <GlassSurface variant="subtle" radius="3xl" padding="md" className="m-2 text-center space-y-3">
+                <div className="zapp-icon-circle w-12 h-12 rounded-full flex items-center justify-center mx-auto">
                   <MessageCircle className="w-5 h-5 zapp-icon-accent" />
                 </div>
                 <p className="text-sm font-semibold">No chats yet</p>
                 <p className="text-xs text-[var(--zapp-muted)]">
                   Add a friend from the Friends tab to start messaging.
                 </p>
-              </div>
+              </GlassSurface>
             ) : (
               <>
-                {chats.map((chat) => {
-                  const partnerUid = chat.members.find((m) => m !== currentUser.uid) || '';
-                  const partner = usersMap[partnerUid];
-                  const isSelected = chat.id === activeChatId;
-                  const previewCleared = isChatPreviewClearedForUser(chat, clearedMap);
-                  return (
-                    <button
-                      key={chat.id}
-                      type="button"
-                      onClick={() => onSelectChat(chat.id)}
-                      className={`w-full px-3 py-3 rounded-2xl flex items-center gap-3 text-left transition-all ${
-                        isSelected
-                          ? 'bg-[var(--zapp-card)] ring-1 ring-[var(--zapp-primary)]/40 shadow-xs'
-                          : 'hover:bg-[var(--zapp-card)]/60'
-                      }`}
-                    >
-                      <UserAvatar
-                        photoUrl={partner?.photoUrl}
-                        name={partner?.displayName || 'User'}
-                        size="md"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-sm truncate">
-                            {partner?.displayName || 'Friend'}
-                          </span>
-                          <span className="text-[11px] text-[var(--zapp-muted)] tabular-nums shrink-0">
-                            {formatRelativeTime(chat.lastTime)}
-                          </span>
+                {(listFilter === 'all' || listFilter === 'chats') &&
+                  chats.map((chat) => {
+                    const partnerUid = chat.members.find((m) => m !== currentUser.uid) || '';
+                    const partner = usersMap[partnerUid];
+                    const isSelected = chat.id === activeChatId;
+                    const previewCleared = isChatPreviewClearedForUser(chat, clearedMap);
+                    return (
+                      <button
+                        key={chat.id}
+                        type="button"
+                        onClick={() => onSelectChat(chat.id)}
+                        className={`w-full px-3 py-2.5 rounded-xl flex items-center gap-3 text-left transition-colors border ${
+                          isSelected
+                            ? isMaterialSkin
+                              ? 'wn-chat-row-selected'
+                              : 'bg-[var(--zapp-accent-soft)] border-[var(--zapp-primary)]/40'
+                            : isMaterialSkin
+                              ? 'wn-chat-list-row border-transparent'
+                              : 'border-transparent hover:bg-[var(--zapp-card-hover)]'
+                        }`}
+                      >
+                        <AvatarHalo
+                          photoUrl={partner?.photoUrl}
+                          name={partner?.displayName || 'User'}
+                          size="md"
+                          ring={isSelected ? 'cyan' : 'muted'}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-sm truncate">
+                              {partner?.displayName || 'Friend'}
+                            </span>
+                            <span className="text-[11px] text-[var(--zapp-muted)] tabular-nums shrink-0">
+                              {formatRelativeTime(chat.lastTime)}
+                            </span>
+                          </div>
+                          <p
+                            className={`text-xs truncate mt-0.5 ${
+                              previewCleared
+                                ? 'italic text-[var(--zapp-muted)]/75'
+                                : 'text-[var(--zapp-muted)]'
+                            }`}
+                          >
+                            {previewCleared
+                              ? 'Chat cleared'
+                              : chat.lastMessage || 'Start a conversation'}
+                          </p>
                         </div>
-                        <p
-                          className={`text-xs truncate mt-0.5 ${
-                            previewCleared
-                              ? 'italic text-[var(--zapp-muted)]/75'
-                              : 'text-[var(--zapp-muted)]'
-                          }`}
-                        >
-                          {previewCleared
-                            ? 'Chat cleared'
-                            : chat.lastMessage || 'Start a conversation'}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
 
-                {friends
-                  .filter((f) => !chats.some((c) => c.members.includes(f.uid)))
-                  .map((friend) => (
-                    <button
-                      key={friend.uid}
-                      type="button"
-                      onClick={() => onStartFriendChat(friend.uid)}
-                      className="w-full px-3 py-3 rounded-2xl flex items-center gap-3 text-left hover:bg-[var(--zapp-card)]/60 transition-colors"
-                    >
-                      <UserAvatar
-                        photoUrl={friend.photoUrl}
-                        name={friend.displayName}
-                        size="md"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-sm truncate">{friend.displayName}</p>
-                        <p className="text-xs text-[var(--zapp-accent)] truncate mt-0.5">
-                          Tap to start chatting
-                        </p>
-                      </div>
-                    </button>
-                  ))}
+                {(listFilter === 'all' || listFilter === 'friends') &&
+                  friends
+                    .filter((f) => listFilter === 'friends' || !chats.some((c) => c.members.includes(f.uid)))
+                    .map((friend) => (
+                      <button
+                        key={friend.uid}
+                        type="button"
+                        onClick={() => onStartFriendChat(friend.uid)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-transparent flex items-center gap-3 text-left hover:bg-[var(--zapp-card-hover)] transition-colors"
+                      >
+                        <AvatarHalo
+                          photoUrl={friend.photoUrl}
+                          name={friend.displayName}
+                          size="md"
+                          ring="muted"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="font-semibold text-sm truncate">{friend.displayName}</p>
+                          <p className="text-xs text-[var(--zapp-accent)] truncate mt-0.5">
+                            Tap to start chatting
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+
+                {listFilter === 'chats' && chats.length === 0 && (
+                  <p className="text-xs text-[var(--zapp-muted)] text-center py-8">
+                    No active conversations yet.
+                  </p>
+                )}
+
+                {listFilter === 'friends' && friends.length === 0 && (
+                  <p className="text-xs text-[var(--zapp-muted)] text-center py-8">
+                    No friends added yet.
+                  </p>
+                )}
               </>
             )}
           </div>
@@ -1394,43 +1488,62 @@ export const ChatView: React.FC<{
 
         {/* Active Chat Thread */}
         <section
-          className={`${activeChatId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0 relative`}
+          className={`${activeChatId ? 'flex' : 'hidden md:flex'} flex-1 flex-col min-w-0 min-h-0 overflow-hidden relative`}
         >
           {activeChat ? (
             <>
               {/* Desktop / Tablet Thread Identity Sub-Header */}
               <div
-                className="hidden md:flex h-14 px-5 border-b items-center justify-between gap-3 relative z-10 shrink-0"
-                style={{
-                  backgroundColor: 'var(--zapp-chat-header)',
-                  borderColor: 'var(--zapp-chat-border)',
-                  color: 'var(--zapp-chat-header-text)',
-                }}
+                className={`hidden md:flex h-15 px-5 border-b items-center justify-between gap-3 relative z-10 shrink-0 overflow-hidden ${
+                  isMaterialSkin ? 'wn-wood-plank wn-chat-header' : ''
+                }`}
+                style={
+                  isMaterialSkin
+                    ? undefined
+                    : {
+                        backgroundColor: 'var(--zapp-chat-header)',
+                        borderColor: 'var(--zapp-chat-border)',
+                        color: 'var(--zapp-chat-header-text)',
+                      }
+                }
               >
-                <div className="flex items-center gap-3 min-w-0">
-                  <UserAvatar
+                {isWoodenNature ? (
+                  <WoodenLeafCorner position="tr" size="sm" />
+                ) : visualSkin !== 'original' ? (
+                  <MaterialDecorCorner skin={visualSkin} position="tr" size="sm" />
+                ) : null}
+                <div className="relative z-20 flex items-center gap-3 min-w-0">
+                  <AvatarHalo
                     photoUrl={otherUser?.photoUrl}
                     name={otherUser?.displayName || 'Friend'}
                     size="sm"
+                    ring="cyan"
+                    online={otherOnline}
                   />
                   <div className="min-w-0">
                     <p
                       className="font-semibold text-sm truncate"
-                      style={{ color: 'var(--zapp-chat-header-text)' }}
+                      style={{ color: activeMaterial ? activeMaterial.preview.barText : 'var(--zapp-chat-header-text)' }}
                     >
                       {otherUser?.displayName || 'Friend'}
                     </p>
                     {otherTyping ? (
                       <p
                         className="text-xs font-medium truncate"
-                        style={{ color: 'var(--zapp-chat-accent)' }}
+                        style={{ color: activeMaterial ? activeMaterial.preview.highlightColor : 'var(--zapp-chat-accent)' }}
                       >
                         Typing...
                       </p>
                     ) : otherOnline ? (
                       <p
-                        className="text-xs font-medium truncate"
-                        style={{ color: 'var(--zapp-chat-header-muted)' }}
+                        className={`text-xs font-medium truncate ${
+                          isWoodenNature ? 'text-[#9be85c]' : isMaterialSkin ? '' : 'text-emerald-400'
+                        }`}
+                        style={
+                          isMaterialSkin && !isWoodenNature && activeMaterial
+                            ? { color: activeMaterial.preview.highlightColor }
+                            : undefined
+                        }
                       >
                         Online
                       </p>
@@ -1438,27 +1551,40 @@ export const ChatView: React.FC<{
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowWallpaperModal(true)}
-                  aria-label="Customize chat wallpaper"
-                  className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-                >
-                  <Palette className="w-3.5 h-3.5" style={{ color: 'var(--zapp-chat-accent)' }} />
-                  Wallpaper
-                </button>
+                <div className="relative z-20">
+                  <NeonPillButton
+                    variant="secondary"
+                    size="sm"
+                    leadingIcon={
+                      <Palette
+                        className="w-3.5 h-3.5"
+                        style={{
+                          color: isWoodenNature
+                            ? '#663515'
+                            : activeMaterial
+                              ? activeMaterial.palette.icon
+                              : 'var(--zapp-chat-accent)',
+                        }}
+                      />
+                    }
+                    onClick={() => setShowWallpaperModal(true)}
+                    aria-label="Customize chat wallpaper"
+                  >
+                    Wallpaper
+                  </NeonPillButton>
+                </div>
               </div>
 
               <div
-                className="relative flex-1 min-h-0 flex flex-col"
-                style={{ backgroundColor: 'var(--zapp-chat-bg)' }}
+                className={`relative flex-1 min-h-0 flex flex-col ${isMaterialSkin ? 'wn-parchment' : ''}`}
+                style={isMaterialSkin ? undefined : { backgroundColor: 'var(--zapp-chat-bg)' }}
               >
                 <WallpaperCanvas
                   config={activeWallpaper}
                   pattern={state.chatAppearance.pattern}
                   scope="absolute"
                 />
-                <div className="relative z-10 flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                <div ref={messageListRef} className="relative z-10 flex-1 zapp-scroll-pane p-4 sm:p-6 space-y-4">
                   {visibleMessages.length === 0 ? (
                     <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-center space-y-2 opacity-80">
                       <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-card)]/90 border border-[var(--zapp-border)] flex items-center justify-center">
@@ -1528,7 +1654,7 @@ export const ChatView: React.FC<{
               )}
 
               {isOtherBlocked ? (
-                <div className="zapp-nav relative z-10 p-3 sm:p-4 border-t flex items-center justify-between gap-3 pb-20 lg:pb-4">
+                <div className="zapp-nav relative z-10 p-3 sm:p-4 border-t border-[var(--zapp-border)] flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-xs text-rose-400 font-medium min-w-0">
                     <Ban className="w-4 h-4 shrink-0" />
                     <span className="truncate">
@@ -1536,16 +1662,16 @@ export const ChatView: React.FC<{
                       disabled.
                     </span>
                   </div>
-                  <button
-                    type="button"
+                  <NeonPillButton
+                    variant="secondary"
+                    size="sm"
                     onClick={() => void unblockUser(currentUser.uid, otherUid)}
-                    className="zapp-btn-secondary h-9 px-3.5 rounded-xl text-xs font-semibold shrink-0"
                   >
                     Unblock
-                  </button>
+                  </NeonPillButton>
                 </div>
               ) : (
-                <div className="relative z-10 pb-20 lg:pb-0">
+                <div className="relative z-10">
                   <ChatComposer
                     currentUid={currentUser.uid}
                     scopeType="chat"
@@ -1562,14 +1688,16 @@ export const ChatView: React.FC<{
               )}
             </>
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-              <div className="w-14 h-14 rounded-2xl bg-[var(--zapp-card)] border border-[var(--zapp-border)] flex items-center justify-center shadow-sm">
-                <MessageCircle className="w-7 h-7 zapp-icon-accent" />
-              </div>
-              <h2 className="text-lg font-bold">Select a conversation</h2>
-              <p className="text-sm text-[var(--zapp-muted)] max-w-xs">
-                Choose a friend from the list or use Search above to jump straight to any message.
-              </p>
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+              <GlassSurface variant="subtle" radius="2xl" padding="lg" className="space-y-3 max-w-sm">
+                <div className="zapp-icon-circle w-14 h-14 rounded-full flex items-center justify-center mx-auto">
+                  <MessageCircle className="w-7 h-7 zapp-icon-accent" />
+                </div>
+                <h2 className="text-lg font-bold">Select a conversation</h2>
+                <p className="text-sm text-[var(--zapp-muted)]">
+                  Choose a friend from the list or use Search above to jump straight to any message.
+                </p>
+              </GlassSurface>
             </div>
           )}
         </section>

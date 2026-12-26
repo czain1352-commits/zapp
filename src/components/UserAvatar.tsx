@@ -4,27 +4,27 @@ import { getInitials } from '../core/utils';
 
 const PRESET_STYLES: Record<string, { gradient: string; accent: string }> = {
   'avatar:violet-bolt': {
-    gradient: 'bg-gradient-to-br from-[#7138E8] to-[#A855F7]',
+    gradient: 'bg-gradient-to-br from-[#0E7490] to-[#22D3EE]',
     accent: 'text-white',
   },
   'avatar:indigo-wave': {
-    gradient: 'bg-gradient-to-br from-[#4F46E5] to-[#7138E8]',
+    gradient: 'bg-gradient-to-br from-[#0369A1] to-[#14B8A6]',
     accent: 'text-white',
   },
   'avatar:plum-star': {
-    gradient: 'bg-gradient-to-br from-[#5B21B6] to-[#9333EA]',
+    gradient: 'bg-gradient-to-br from-[#0F766E] to-[#38BDF8]',
     accent: 'text-white',
   },
   'avatar:orchid-moon': {
-    gradient: 'bg-gradient-to-br from-[#7E22CE] to-[#C084FC]',
+    gradient: 'bg-gradient-to-br from-[#164E63] to-[#2DD4BF]',
     accent: 'text-white',
   },
   'avatar:iris-orbit': {
-    gradient: 'bg-gradient-to-br from-[#3B0764] to-[#7138E8]',
-    accent: 'text-[#D8C4FF]',
+    gradient: 'bg-gradient-to-br from-[#0C4A6E] to-[#0891B2]',
+    accent: 'text-[#CFFAFE]',
   },
   'avatar:amethyst-leaf': {
-    gradient: 'bg-gradient-to-br from-[#6D28D9] to-[#A855F7]',
+    gradient: 'bg-gradient-to-br from-[#115E59] to-[#06B6D4]',
     accent: 'text-white',
   },
 };

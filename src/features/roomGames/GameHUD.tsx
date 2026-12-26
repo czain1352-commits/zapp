@@ -53,17 +53,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const teamScores = isTeamMode ? calculateTeamScores(playerStates) : [];
 
   return (
-    <div className="zapp-card rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 border border-[var(--zapp-border)] space-y-2">
+    <div className="zapp-glass rounded-2xl px-3.5 py-2.5 sm:px-4 sm:py-3 border border-[var(--zapp-border)] space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h4 className="text-sm font-bold truncate">{title}</h4>
-            <span className="font-mono text-[11px] font-semibold text-[var(--zapp-muted)] shrink-0">
+            <h4 className="text-sm font-bold truncate text-[var(--zapp-text)]">{title}</h4>
+            <span className="font-mono text-[11px] font-semibold text-[var(--zapp-text-muted)] shrink-0">
               R{Math.max(1, session.roundIndex)}/{session.config.roundCount}
             </span>
           </div>
           {turnUser && session.turnOrder.length > 0 && (
-            <p className="text-[11px] text-[var(--zapp-muted)] truncate">
+            <p className="text-[11px] text-[var(--zapp-text-muted)] truncate">
               Turn:{' '}
               <strong className="text-[var(--zapp-text)]">
                 {session.currentTurnUid === myUid ? 'You' : turnUser}
@@ -75,10 +75,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           {session.turnEndsAtMs > 0 && (
             <div
-              className={`min-h-[40px] px-3 rounded-xl font-mono text-xs font-bold tabular-nums inline-flex items-center gap-1.5 border ${
+              className={`h-9 px-3 rounded-full font-mono text-xs font-bold tabular-nums inline-flex items-center gap-1.5 border ${
                 isLowTime
-                  ? 'border-rose-400/50 bg-rose-500/12 text-rose-500 dark:text-rose-300'
-                  : 'border-[var(--zapp-border)] bg-[var(--zapp-surface)] text-[var(--zapp-text)]'
+                  ? 'border-rose-400/55 bg-rose-500/15 text-rose-400'
+                  : 'border-[var(--zapp-accent)]/35 bg-[var(--zapp-surface)]/75 text-[var(--zapp-text)]'
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
@@ -87,17 +87,17 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
 
           {isTeamMode ? (
-            <div className="hidden sm:inline-flex items-center gap-2 px-3 min-h-[40px] rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] font-mono text-xs font-bold tabular-nums">
-              <span className="text-indigo-400">
+            <div className="hidden sm:inline-flex items-center gap-2 px-3 h-9 rounded-full bg-[var(--zapp-surface)]/75 border border-[var(--zapp-border)] font-mono text-xs font-bold tabular-nums">
+              <span className="text-cyan-300">
                 A {teamScores[0]?.score ?? 0}
               </span>
-              <span className="text-[var(--zapp-muted)]">:</span>
-              <span className="text-fuchsia-400">
+              <span className="text-[var(--zapp-text-muted)]">:</span>
+              <span className="text-teal-300">
                 B {teamScores[1]?.score ?? 0}
               </span>
             </div>
           ) : (
-            <div className="px-3 min-h-[40px] rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] font-mono text-xs font-bold tabular-nums inline-flex items-center">
+            <div className="px-3 h-9 rounded-full bg-[var(--zapp-accent-soft)] border border-[var(--zapp-accent)]/35 font-mono text-xs font-bold tabular-nums inline-flex items-center zapp-icon-accent">
               {myState?.score ?? 0} pts
             </div>
           )}
@@ -107,10 +107,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               type="button"
               onClick={onToggleSound}
               aria-label={soundMuted ? 'Unmute game sounds' : 'Mute game sounds'}
-              className="zapp-btn-secondary min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center"
+              className="w-9 h-9 rounded-full zapp-icon-circle flex items-center justify-center transition"
             >
               {soundMuted ? (
-                <VolumeX className="w-4 h-4 text-[var(--zapp-muted)]" />
+                <VolumeX className="w-4 h-4 text-[var(--zapp-text-muted)]" />
               ) : (
                 <Volume2 className="w-4 h-4 zapp-icon-accent" />
               )}
@@ -122,7 +122,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               type="button"
               onClick={onPauseToggle}
               aria-label={session.status === 'paused' ? 'Resume match' : 'Pause match'}
-              className="zapp-btn-secondary min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center"
+              className="w-9 h-9 rounded-full zapp-icon-circle flex items-center justify-center transition"
             >
               {session.status === 'paused' ? (
                 <Play className="w-4 h-4" />
@@ -136,7 +136,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             type="button"
             onClick={onLeave}
             aria-label="Leave match"
-            className="min-h-[44px] min-w-[44px] rounded-xl border border-rose-400/40 text-rose-500 dark:text-rose-400 hover:bg-rose-500/10 flex items-center justify-center transition-colors"
+            className="w-9 h-9 rounded-full border border-rose-400/45 bg-rose-500/12 text-rose-400 hover:bg-rose-500/20 flex items-center justify-center transition"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -144,7 +144,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       </div>
 
       {hasDisconnectedPlayer && (
-        <div className="flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-300">
+        <div className="flex items-center gap-1.5 text-[11px] text-amber-400">
           <WifiOff className="w-3.5 h-3.5 shrink-0" />
           <span>A player is reconnecting — match state remains safely synced.</span>
         </div>

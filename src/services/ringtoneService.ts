@@ -686,6 +686,11 @@ class RingtoneService {
     this.loopTimer = setInterval(playRingback, 3200);
   }
 
+  stopOutgoingRingback(): void {
+    if (this.mode !== 'outgoing') return;
+    this.stopAll();
+  }
+
   playConnectedChime(): void {
     this.stopAll();
     const settings = loadCommSettings();

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, RotateCcw, ShieldCheck, X } from 'lucide-react';
-import { UserAvatar } from '../../components/UserAvatar';
+import { AvatarHalo, GlassSurface, NeonPillButton } from '../../components/ui';
 import type { AppUser } from '../../models/types';
 import { getBrainGameById } from './GameRegistry';
 import type {
@@ -38,23 +38,19 @@ export const GameResults: React.FC<GameResultsProps> = ({
         : 'Match Complete';
 
   return (
-    <div className="zapp-card rounded-2xl p-5 border border-[var(--zapp-border)] space-y-5">
+    <GlassSurface radius="2xl" padding="lg" className="space-y-5 border-[var(--zapp-accent)]/35">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div
-            className="w-12 h-12 rounded-2xl flex items-center justify-center text-white shrink-0"
-            style={{
-              background:
-                'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-            }}
-          >
+          <div className="w-12 h-12 rounded-full zapp-pill-primary flex items-center justify-center shrink-0">
             <Award className="w-6 h-6" />
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--zapp-muted)]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[var(--zapp-text-muted)]">
               {game?.title || 'Brain Game'} · Results
             </p>
-            <h3 className="text-lg font-bold tracking-tight">{winnerLabel}</h3>
+            <h3 className="text-lg font-extrabold tracking-tight text-[var(--zapp-text)]">
+              {winnerLabel}
+            </h3>
           </div>
         </div>
 
@@ -62,7 +58,7 @@ export const GameResults: React.FC<GameResultsProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close results"
-          className="zapp-btn-secondary min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center shrink-0"
+          className="w-9 h-9 rounded-full zapp-icon-circle flex items-center justify-center shrink-0 transition"
         >
           <X className="w-4 h-4" />
         </button>
@@ -73,16 +69,16 @@ export const GameResults: React.FC<GameResultsProps> = ({
           {teams.map((t) => (
             <div
               key={t.team}
-              className={`p-3.5 rounded-xl border ${
+              className={`p-3.5 rounded-2xl border ${
                 t.isWinner
-                  ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)]'
+                  ? 'border-[var(--zapp-accent)]/60 bg-[var(--zapp-accent-soft)] shadow-[0_0_16px_rgba(34,211,238,0.16)]'
                   : 'border-[var(--zapp-border)] bg-[var(--zapp-surface)]/50'
               }`}
             >
-              <p className="text-xs font-bold uppercase tracking-wider text-[var(--zapp-muted)]">
+              <p className="text-xs font-bold uppercase tracking-wider text-[var(--zapp-text-muted)]">
                 Team {t.team}
               </p>
-              <p className="font-mono text-2xl font-extrabold tabular-nums mt-1">
+              <p className="font-mono text-2xl font-extrabold tabular-nums mt-1 text-[var(--zapp-text)]">
                 {t.score}
               </p>
             </div>
@@ -90,7 +86,7 @@ export const GameResults: React.FC<GameResultsProps> = ({
         </div>
       )}
 
-      <div className="zapp-surface rounded-2xl border border-[var(--zapp-border)] divide-y divide-[var(--zapp-border)] overflow-hidden">
+      <div className="zapp-glass rounded-2xl border border-[var(--zapp-border)] divide-y divide-[var(--zapp-border)]/70 overflow-hidden">
         {standings.map((row) => {
           const user = usersMap[row.uid];
           return (
@@ -101,21 +97,23 @@ export const GameResults: React.FC<GameResultsProps> = ({
               <div className="flex items-center gap-3 min-w-0">
                 <span
                   className={`font-mono text-xs font-bold w-6 shrink-0 ${
-                    row.isWinner ? 'zapp-icon-accent' : 'text-[var(--zapp-muted)]'
+                    row.isWinner ? 'zapp-icon-accent' : 'text-[var(--zapp-text-muted)]'
                   }`}
                 >
                   #{row.rank}
                 </span>
-                <UserAvatar
-                  photoUrl={user?.photoUrl}
+                <AvatarHalo
+                  photoUrl={user?.photoUrl || undefined}
                   name={user?.displayName || 'Player'}
                   size="sm"
+                  ring={row.isWinner ? 'cyan' : 'muted'}
+                  glow={row.isWinner}
                 />
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold truncate">
+                  <p className="text-sm font-semibold truncate text-[var(--zapp-text)]">
                     {user?.displayName || 'Player'}
                   </p>
-                  <p className="text-[11px] text-[var(--zapp-muted)]">
+                  <p className="text-[11px] text-[var(--zapp-text-muted)]">
                     {isTeamMode ? `Team ${row.team.toUpperCase()} · ` : ''}
                     {row.progressPct}% complete
                   </p>
@@ -129,7 +127,7 @@ export const GameResults: React.FC<GameResultsProps> = ({
         })}
       </div>
 
-      <div className="flex items-center gap-2 text-[11px] text-[var(--zapp-muted)] bg-[var(--zapp-surface)] px-3.5 py-2.5 rounded-xl border border-[var(--zapp-border)]">
+      <div className="flex items-center gap-2 text-[11px] text-[var(--zapp-text-muted)] bg-[var(--zapp-surface)]/65 px-3.5 py-2.5 rounded-2xl border border-[var(--zapp-border)]">
         <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
         <span>
           Match locked at revision {session.revision}.{' '}
@@ -140,24 +138,20 @@ export const GameResults: React.FC<GameResultsProps> = ({
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button
-          type="button"
-          onClick={onClose}
-          className="zapp-btn-secondary min-h-[44px] px-4 rounded-xl text-xs font-semibold"
-        >
+        <NeonPillButton variant="secondary" size="sm" onClick={onClose}>
           Back to Hub
-        </button>
+        </NeonPillButton>
         {onRematch && (
-          <button
-            type="button"
+          <NeonPillButton
+            variant="primary"
+            size="sm"
+            leadingIcon={<RotateCcw className="w-4 h-4" />}
             onClick={onRematch}
-            className="zapp-btn-primary min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
           >
-            <RotateCcw className="w-4 h-4" />
             Rematch
-          </button>
+          </NeonPillButton>
         )}
       </div>
-    </div>
+    </GlassSurface>
   );
 };

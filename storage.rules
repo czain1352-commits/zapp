@@ -146,6 +146,76 @@ service firebase.storage {
         && isScopeMember(scopeType, scopeId);
     }
 
+    function isStatusMediaContentType(contentType) {
+      return contentType is string
+        && !contentType.matches('(?i)^(text/html|application/xhtml|image/svg|application/javascript|text/javascript|application/x-javascript|application/x-msdownload|application/x-msdos-program|application/x-sh|application/x-csh|application/x-executable|application/x-dosexec|application/java-archive|application/x-php|text/x-php).*')
+        && (
+          contentType.matches('(?i)^image/(jpeg|jpg|png|webp|gif|avif|heic|heif)$')
+          || contentType.matches('(?i)^video/(mp4|webm|quicktime|ogg|x-m4v)$')
+        );
+    }
+
+    function isValidStatusUploadMetadata(ownerUid, statusMediaId) {
+      return request.resource.metadata != null
+        && request.resource.metadata.ownerUid == ownerUid
+        && request.resource.metadata.mediaId == statusMediaId
+        && request.resource.metadata.statusId is string
+        && isValidId(request.resource.metadata.statusId)
+        && hasSafeFileName(request.resource.metadata);
+    }
+
+    function canReadStatusMedia(ownerUid, resourceMeta) {
+      return isSignedIn()
+        && (
+          request.auth.uid == ownerUid
+          || (
+            resourceMeta != null
+            && resourceMeta.statusId is string
+            && isValidId(resourceMeta.statusId)
+            && firestore.exists(/databases/ai-studio-e0ce7865-b108-4cd0-948a-14006ed3035b/documents/statuses/$(resourceMeta.statusId))
+            && request.time < firestore.get(/databases/ai-studio-e0ce7865-b108-4cd0-948a-14006ed3035b/documents/statuses/$(resourceMeta.statusId)).data.expiresAt
+            && firestore.get(/databases/ai-studio-e0ce7865-b108-4cd0-948a-14006ed3035b/documents/statuses/$(resourceMeta.statusId)).data.ownerUid == ownerUid
+            && request.auth.uid in firestore.get(/databases/ai-studio-e0ce7865-b108-4cd0-948a-14006ed3035b/documents/statuses/$(resourceMeta.statusId)).data.audienceUids
+            && firestore.exists(/databases/ai-studio-e0ce7865-b108-4cd0-948a-14006ed3035b/documents/users/$(ownerUid)/friends/$(request.auth.uid))
+            && !firestore.exists(/databases/ai-studio-e0ce7865-b108-4cd0-948a-14006ed3035b/documents/users/$(ownerUid)/blocked/$(request.auth.uid))
+            && !firestore.exists(/databases/ai-studio-e0ce7865-b108-4cd0-948a-14006ed3035b/documents/users/$(request.auth.uid)/blocked/$(ownerUid))
+          )
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Status & Stories Media Vault (Immutable, Owner-Scoped, Audience-Read)
+    // Path: zapp-status/{ownerUid}/{statusMediaId}
+    // -------------------------------------------------------------------------
+    match /zapp-status/{ownerUid}/{statusMediaId} {
+      // Only the owner or an unexpired, non-blocked accepted friend in audienceUids may read.
+      // Directory listing is implicitly denied (allow list omitted).
+      allow get: if isValidId(ownerUid)
+        && isValidMediaId(statusMediaId)
+        && canReadStatusMedia(ownerUid, resource.metadata);
+
+      // Only the signed-in owner may upload photos or videos (<= 20 MB).
+      // SVG/HTML/JS/executable content types and extensions are explicitly rejected.
+      allow create: if isSignedIn()
+        && isValidId(ownerUid)
+        && isValidMediaId(statusMediaId)
+        && request.auth.uid == ownerUid
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 20 * 1024 * 1024
+        && isStatusMediaContentType(request.resource.contentType)
+        && isValidStatusUploadMetadata(ownerUid, statusMediaId);
+
+      // Strictly immutable: prevents overwriting an existing status blob.
+      allow update: if false;
+
+      // Only the status owner may delete their status media.
+      allow delete: if isSignedIn()
+        && isValidId(ownerUid)
+        && isValidMediaId(statusMediaId)
+        && request.auth.uid == ownerUid;
+    }
+
     // -------------------------------------------------------------------------
     // Default Deny Everything Else
     // -------------------------------------------------------------------------

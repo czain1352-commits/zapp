@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { AmbientBackdrop } from '../../components/AmbientBackdrop';
-import { UserAvatar } from '../../components/UserAvatar';
+import { AvatarHalo } from '../../components/ui';
 import { AppUser, CallEncryptionInfo, DirectCall } from '../../models/types';
 import {
   attachMediaStreamToAudio,
@@ -176,45 +176,48 @@ export const ActiveDirectCallModal: React.FC<{
 
       {minimized ? (
         <div
-          style={{
-            background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-            color: 'var(--zapp-button-text)',
-            boxShadow: '0 16px 36px -10px rgba(var(--zapp-glow-rgb), 0.75)',
-          }}
-          className="fixed top-20 right-4 z-[85] rounded-2xl px-3.5 py-2.5 border border-white/25 backdrop-blur-xl flex items-center gap-3 max-w-[90vw] zapp-enter"
+          className="zapp-glass-elevated fixed top-20 right-4 z-[85] rounded-full pl-2 pr-2.5 py-1.5 flex items-center gap-2.5 max-w-[92vw] shadow-[0_14px_38px_-10px_rgba(34,211,238,0.45)] zapp-enter"
         >
-          <UserAvatar photoUrl={peer?.photoUrl} name={peer?.displayName || 'Friend'} size="xs" />
+          <AvatarHalo
+            photoUrl={peer?.photoUrl}
+            name={peer?.displayName || 'Friend'}
+            size="xs"
+            ring="cyan"
+            glow={connectionState === 'connected'}
+          />
           <div className="min-w-0">
-            <p className="text-xs font-bold truncate max-w-[130px]">{peer?.displayName || 'Friend'}</p>
-            <p className="text-[11px] opacity-90 font-mono flex items-center gap-1">
+            <p className="text-xs font-bold truncate max-w-[120px]">{peer?.displayName || 'Friend'}</p>
+            <p className="text-[11px] text-cyan-300/90 font-mono tabular-nums flex items-center gap-1">
               <Lock className="w-2.5 h-2.5" />
               {statusLabel}
             </p>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={onToggleMute}
               aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-              className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center"
+              className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                isMuted ? 'bg-amber-500 text-white' : 'zapp-icon-circle'
+              }`}
             >
-              {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"
               onClick={() => setMinimized(false)}
               aria-label="Expand call"
-              className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center"
+              className="zapp-icon-circle w-8 h-8 rounded-full flex items-center justify-center"
             >
-              <Maximize2 className="w-4 h-4" />
+              <Maximize2 className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={onEndCall}
               aria-label="End call"
-              className="w-8 h-8 rounded-xl bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center"
+              className="w-8 h-8 rounded-full bg-rose-600 hover:bg-rose-500 text-white border border-rose-300/35 flex items-center justify-center shadow-[0_0_16px_rgba(244,63,94,0.4)]"
             >
-              <PhoneOff className="w-4 h-4" />
+              <PhoneOff className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -243,24 +246,28 @@ export const ActiveDirectCallModal: React.FC<{
                 {!(swapPreview ? hasLocalVideoTrack : peerVideoFlag && hasRemoteVideoTrack) && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
                     <AmbientBackdrop variant="hero" />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute w-72 h-72 rounded-full blur-3xl opacity-45"
+                      style={{
+                        background:
+                          'radial-gradient(circle, rgba(34,211,238,0.35) 0%, rgba(20,184,166,0.1) 55%, transparent 75%)',
+                      }}
+                    />
                     <div className="relative z-10 flex flex-col items-center text-center px-6">
-                      <div
-                        className="rounded-full p-1.5 border-2 mb-5"
-                        style={{
-                          borderColor: 'var(--zapp-primary)',
-                          boxShadow: '0 18px 46px -10px rgba(var(--zapp-glow-rgb), 0.65)',
-                        }}
-                      >
-                        <UserAvatar
+                      <div className="mb-5">
+                        <AvatarHalo
                           photoUrl={peer?.photoUrl}
                           name={peer?.displayName || 'Friend'}
                           size="xl"
+                          ring="cyan"
+                          glow
                         />
                       </div>
-                      <h2 className="font-display text-2xl font-extrabold">
+                      <h2 className="font-display text-2xl font-extrabold zapp-title-glow">
                         {peer?.displayName || 'Friend'}
                       </h2>
-                      <p className="mt-1 text-sm text-[var(--zapp-muted)]">
+                      <p className="mt-1.5 text-sm text-cyan-200/80">
                         {call.status === 'connected' || connectionState === 'connected'
                           ? peerVideoFlag
                             ? 'Connecting video...'
@@ -273,11 +280,11 @@ export const ActiveDirectCallModal: React.FC<{
 
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/70 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#04101c]/85 to-transparent"
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-black/80 via-black/40 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#04101c]/90 via-[#04101c]/45 to-transparent"
                 />
               </div>
 
@@ -285,7 +292,7 @@ export const ActiveDirectCallModal: React.FC<{
                 type="button"
                 onClick={() => setSwapPreview((v) => !v)}
                 aria-label="Swap video view"
-                className="absolute bottom-24 right-3 sm:bottom-32 sm:right-6 landscape:bottom-20 landscape:right-4 landscape:w-32 landscape:h-24 z-20 w-24 h-36 sm:w-36 sm:h-52 rounded-2xl overflow-hidden border border-white/25 bg-[#120e22] shadow-2xl transition-transform active:scale-95"
+                className="absolute bottom-24 right-3 sm:bottom-32 sm:right-6 landscape:bottom-20 landscape:right-4 landscape:w-32 landscape:h-24 z-20 w-24 h-36 sm:w-36 sm:h-52 rounded-2xl overflow-hidden border border-cyan-400/35 bg-[#061522] shadow-[0_14px_34px_-8px_rgba(0,0,0,0.65)] transition-transform active:scale-95"
               >
                 <video
                   ref={localVideoRef}
@@ -311,24 +318,27 @@ export const ActiveDirectCallModal: React.FC<{
           )}
 
           {/* Top Bar */}
-          <header className="relative z-20 px-4 sm:px-6 pt-5 pb-3 flex items-center justify-between gap-2">
+          <header
+            className="relative z-20 px-4 sm:px-6 pt-5 pb-3 flex items-center justify-between gap-2"
+            style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
+          >
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <div
-                className={`px-3 py-1.5 rounded-xl backdrop-blur-md border flex items-center gap-2 ${
+                className={`px-3.5 py-1.5 rounded-full backdrop-blur-xl border flex items-center gap-2 ${
                   showVideoLayout
-                    ? 'bg-black/45 border-white/15 text-white'
-                    : 'zapp-card'
+                    ? 'bg-[#051524]/70 border-cyan-400/25 text-white'
+                    : 'zapp-glass-elevated'
                 }`}
               >
                 {connectionState === 'reconnecting' || connectionState === 'failed' ? (
                   <WifiOff className="w-3.5 h-3.5 text-amber-400" />
                 ) : (
-                  <Wifi className={`w-3.5 h-3.5 ${showVideoLayout ? qualityBadge.tone : 'text-emerald-500'}`} />
+                  <Wifi className={`w-3.5 h-3.5 ${showVideoLayout ? qualityBadge.tone : 'text-emerald-400'}`} />
                 )}
                 <span className="text-xs font-semibold truncate max-w-[120px]">
                   {peer?.displayName || 'Friend'}
                 </span>
-                <span className="text-xs font-mono opacity-85">{statusLabel}</span>
+                <span className="text-xs font-mono tabular-nums text-cyan-200/90">{statusLabel}</span>
                 {showVideoLayout && connectionState === 'connected' && (
                   <span className={`text-[10px] font-bold uppercase ${qualityBadge.tone}`}>
                     · {qualityBadge.label}
@@ -340,12 +350,12 @@ export const ActiveDirectCallModal: React.FC<{
               <button
                 type="button"
                 onClick={() => setShowSecuritySheet((v) => !v)}
-                className={`px-2.5 py-1.5 rounded-xl backdrop-blur-md border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all ${
+                className={`px-3 py-1.5 rounded-full backdrop-blur-xl border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-all ${
                   encryptionInfo?.dtlsVerified
-                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.2)]'
                     : showVideoLayout
-                      ? 'bg-black/45 border-white/15 text-white/85'
-                      : 'zapp-card text-[var(--zapp-muted)]'
+                      ? 'bg-[#051524]/70 border-white/15 text-white/85'
+                      : 'zapp-glass text-[var(--zapp-muted)]'
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -354,13 +364,13 @@ export const ActiveDirectCallModal: React.FC<{
 
               {/* Hardware Mic & Cam Live Indicators */}
               <div
-                className={`px-2.5 py-1.5 rounded-xl backdrop-blur-md border text-[11px] font-semibold inline-flex items-center gap-2 ${
+                className={`px-3 py-1.5 rounded-full backdrop-blur-xl border text-[11px] font-semibold inline-flex items-center gap-2 ${
                   showVideoLayout
-                    ? 'bg-black/45 border-white/15 text-white'
-                    : 'zapp-card'
+                    ? 'bg-[#051524]/70 border-white/15 text-white'
+                    : 'zapp-glass'
                 }`}
               >
-                <span className="inline-flex items-center gap-1">
+                <span className="inline-flex items-center gap-1.5">
                   <span
                     className={`w-2 h-2 rounded-full ${
                       hasLiveMicTrack ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
@@ -369,7 +379,7 @@ export const ActiveDirectCallModal: React.FC<{
                   {hasLiveMicTrack ? 'Mic LIVE' : 'Mic Off'}
                 </span>
                 {hasLocalVideoTrack && (
-                  <span className="inline-flex items-center gap-1">
+                  <span className="inline-flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-rose-400 animate-pulse" />
                     Cam LIVE
                   </span>
@@ -377,7 +387,7 @@ export const ActiveDirectCallModal: React.FC<{
               </div>
 
               {peerMuted && (
-                <span className="px-2.5 py-1 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-semibold inline-flex items-center gap-1 backdrop-blur-md">
+                <span className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-semibold inline-flex items-center gap-1 backdrop-blur-md">
                   <MicOff className="w-3 h-3" /> Peer Muted
                 </span>
               )}
@@ -389,10 +399,10 @@ export const ActiveDirectCallModal: React.FC<{
                   type="button"
                   onClick={onBlockAndReport}
                   aria-label="Block or report caller"
-                  className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center backdrop-blur-md border transition-transform active:scale-95 ${
+                  className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center backdrop-blur-xl border transition-transform active:scale-95 ${
                     showVideoLayout
-                      ? 'bg-black/45 border-white/15 text-rose-300 hover:bg-black/60'
-                      : 'zapp-btn-secondary text-rose-400'
+                      ? 'bg-[#051524]/70 border-rose-400/30 text-rose-300 hover:bg-rose-500/20'
+                      : 'zapp-icon-circle text-rose-400'
                   }`}
                 >
                   <ShieldAlert className="w-4 h-4" />
@@ -402,10 +412,10 @@ export const ActiveDirectCallModal: React.FC<{
                 type="button"
                 onClick={() => setMinimized(true)}
                 aria-label="Minimize call"
-                className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center backdrop-blur-md border transition-transform active:scale-95 ${
+                className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center backdrop-blur-xl border transition-transform active:scale-95 ${
                   showVideoLayout
-                    ? 'bg-black/45 border-white/15 text-white hover:bg-black/60'
-                    : 'zapp-btn-secondary'
+                    ? 'bg-[#051524]/70 border-cyan-400/25 text-white hover:bg-cyan-500/20'
+                    : 'zapp-icon-circle'
                 }`}
               >
                 <Minimize2 className="w-4 h-4" />
@@ -415,16 +425,17 @@ export const ActiveDirectCallModal: React.FC<{
 
           {/* Expandable DTLS-SRTP Verification & Privacy Sheet */}
           {showSecuritySheet && (
-            <div className="relative z-30 mx-auto w-[92%] max-w-md zapp-card rounded-2xl p-4 space-y-2.5 shadow-2xl border backdrop-blur-xl zapp-enter">
+            <div className="relative z-30 mx-auto w-[92%] max-w-md zapp-glass-elevated rounded-3xl p-4 space-y-2.5 shadow-2xl zapp-enter">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Lock className="w-4 h-4 text-emerald-400" />
-                  <span className="text-xs font-bold">Call Security</span>
+                  <span className="text-xs font-bold font-display">Call Security</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowSecuritySheet(false)}
-                  className="w-7 h-7 rounded-lg zapp-btn-secondary flex items-center justify-center"
+                  aria-label="Close call security sheet"
+                  className="w-7 h-7 rounded-full zapp-icon-circle flex items-center justify-center"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -497,39 +508,39 @@ export const ActiveDirectCallModal: React.FC<{
                 {(call.status === 'ringing' || connectionState === 'connecting') && (
                   <span
                     aria-hidden="true"
-                    className="zapp-splash-ring absolute w-36 h-36 rounded-full border"
-                    style={{ borderColor: 'rgba(var(--zapp-glow-rgb), 0.45)' }}
+                    className="zapp-splash-ring absolute w-40 h-40 rounded-full border border-cyan-400/45"
                   />
                 )}
                 <div
                   aria-hidden="true"
-                  className="absolute w-44 h-44 rounded-full blur-2xl"
+                  className="absolute w-48 h-48 rounded-full blur-3xl opacity-70"
                   style={{
                     background:
-                      'radial-gradient(circle, rgba(var(--zapp-glow-rgb), 0.36) 0%, transparent 70%)',
+                      'radial-gradient(circle, rgba(34,211,238,0.34) 0%, rgba(20,184,166,0.12) 50%, transparent 72%)',
                   }}
                 />
                 <div
-                  className={`relative rounded-full p-1.5 border-2 transition-shadow ${
+                  className={`relative rounded-full transition-shadow ${
                     connectionState === 'connected' && !peerMuted ? 'zapp-speaking-ring' : ''
                   }`}
-                  style={{ borderColor: 'var(--zapp-primary)' }}
                 >
-                  <UserAvatar
+                  <AvatarHalo
                     photoUrl={peer?.photoUrl}
                     name={peer?.displayName || 'Friend'}
                     size="xl"
+                    ring="cyan"
+                    glow={connectionState === 'connected' || call.status === 'ringing'}
                   />
                 </div>
               </div>
 
-              <h2 className="font-display text-3xl font-extrabold tracking-tight">
+              <h2 className="font-display text-3xl font-extrabold tracking-tight zapp-title-glow">
                 {peer?.displayName || 'Zapp Friend'}
               </h2>
-              <p className="mt-1.5 text-sm font-medium text-[var(--zapp-muted)] font-mono">
+              <p className="mt-2 text-sm font-medium text-cyan-200/85 font-mono tabular-nums">
                 {statusLabel}
               </p>
-              <p className="mt-2 text-xs text-[var(--zapp-muted)]">
+              <p className="mt-1.5 text-xs text-[var(--zapp-muted)]">
                 {call.callType === 'voice' ? 'Voice Call' : 'Video Call · Camera Off'}
               </p>
             </div>
@@ -538,24 +549,27 @@ export const ActiveDirectCallModal: React.FC<{
           {showVideoLayout && <div className="flex-1" />}
 
           {/* Bottom Glassmorphic Control Dock */}
-          <footer className="relative z-20 px-4 pb-6 pt-3 landscape:pb-3 landscape:pt-2 sm:pb-8 sm:pt-4 flex justify-center">
+          <footer
+            className="relative z-20 px-4 pb-6 pt-3 landscape:pb-3 landscape:pt-2 sm:pb-8 sm:pt-4 flex justify-center"
+            style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
+          >
             <div
-              className={`px-4 py-3.5 rounded-3xl backdrop-blur-xl border flex items-center gap-3 sm:gap-4 shadow-2xl ${
+              className={`px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full backdrop-blur-2xl border flex items-center gap-2.5 sm:gap-3.5 shadow-[0_18px_46px_-12px_rgba(0,0,0,0.65)] ${
                 showVideoLayout
-                  ? 'bg-black/55 border-white/15 text-white'
-                  : 'zapp-card'
+                  ? 'bg-[#041422]/75 border-cyan-400/25 text-white'
+                  : 'zapp-glass-elevated'
               }`}
             >
               <button
                 type="button"
                 onClick={onToggleMute}
                 aria-label={isMuted ? 'Unmute microphone' : 'Mute microphone'}
-                className={`w-12 h-12 sm:w-13 sm:h-13 rounded-2xl flex items-center justify-center transition-all active:scale-95 ${
+                className={`w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center transition-all active:scale-95 ${
                   isMuted
-                    ? 'bg-amber-500 text-white shadow-lg shadow-amber-500/30'
+                    ? 'bg-amber-500 text-white shadow-[0_0_20px_rgba(245,158,11,0.45)]'
                     : showVideoLayout
-                      ? 'bg-white/15 hover:bg-white/25 text-white'
-                      : 'zapp-btn-secondary'
+                      ? 'bg-white/12 hover:bg-cyan-400/20 border border-white/15 text-white'
+                      : 'zapp-icon-circle'
                 }`}
               >
                 {isMuted ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
@@ -565,12 +579,12 @@ export const ActiveDirectCallModal: React.FC<{
                 type="button"
                 onClick={onToggleVideo}
                 aria-label={isVideoOn ? 'Turn camera off' : 'Turn camera on'}
-                className={`w-12 h-12 sm:w-13 sm:h-13 rounded-2xl flex items-center justify-center transition-all active:scale-95 ${
+                className={`w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center transition-all active:scale-95 ${
                   isVideoOn
-                    ? 'zapp-btn-primary'
+                    ? 'zapp-pill-primary'
                     : showVideoLayout
-                      ? 'bg-white/15 hover:bg-white/25 text-white'
-                      : 'zapp-btn-secondary'
+                      ? 'bg-white/12 hover:bg-cyan-400/20 border border-white/15 text-white'
+                      : 'zapp-icon-circle'
                 }`}
               >
                 {isVideoOn ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
@@ -581,10 +595,10 @@ export const ActiveDirectCallModal: React.FC<{
                   type="button"
                   onClick={onSwitchCamera}
                   aria-label="Switch front and back camera"
-                  className={`w-12 h-12 sm:w-13 sm:h-13 rounded-2xl flex items-center justify-center transition-all active:scale-95 ${
+                  className={`w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center transition-all active:scale-95 ${
                     showVideoLayout
-                      ? 'bg-white/15 hover:bg-white/25 text-white'
-                      : 'zapp-btn-secondary'
+                      ? 'bg-white/12 hover:bg-cyan-400/20 border border-white/15 text-white'
+                      : 'zapp-icon-circle'
                   }`}
                 >
                   <SwitchCamera className="w-5 h-5" />
@@ -596,12 +610,12 @@ export const ActiveDirectCallModal: React.FC<{
                   type="button"
                   onClick={() => setShowRealitySheet(true)}
                   aria-label="Open Reality backgrounds"
-                  className={`h-12 sm:h-13 px-3.5 rounded-2xl flex items-center justify-center gap-1.5 text-xs font-semibold transition-all active:scale-95 ${
+                  className={`h-12 sm:h-13 px-3.5 rounded-full flex items-center justify-center gap-1.5 text-xs font-semibold transition-all active:scale-95 ${
                     reality.appliedSettings.mode !== 'normal'
-                      ? 'zapp-btn-primary'
+                      ? 'zapp-pill-primary'
                       : showVideoLayout
-                        ? 'bg-white/15 hover:bg-white/25 text-white'
-                        : 'zapp-btn-secondary'
+                        ? 'bg-white/12 hover:bg-cyan-400/20 border border-white/15 text-white'
+                        : 'zapp-pill-secondary'
                   }`}
                 >
                   <Sparkles className="w-4 h-4 shrink-0" />
@@ -613,14 +627,14 @@ export const ActiveDirectCallModal: React.FC<{
                 type="button"
                 onClick={onToggleSpeaker}
                 aria-label={isSpeakerOn ? 'Turn speaker off' : 'Turn speaker on'}
-                className={`w-12 h-12 sm:w-13 sm:h-13 rounded-2xl flex items-center justify-center transition-all active:scale-95 ${
+                className={`w-12 h-12 sm:w-13 sm:h-13 rounded-full flex items-center justify-center transition-all active:scale-95 ${
                   isSpeakerOn
                     ? showVideoLayout
-                      ? 'bg-white/25 text-white'
-                      : 'zapp-btn-primary'
+                      ? 'bg-cyan-400/25 border border-cyan-300/40 text-cyan-100'
+                      : 'zapp-pill-primary'
                     : showVideoLayout
-                      ? 'bg-white/10 hover:bg-white/20 text-white/75'
-                      : 'zapp-btn-secondary'
+                      ? 'bg-white/10 hover:bg-white/20 border border-white/10 text-white/75'
+                      : 'zapp-icon-circle opacity-80'
                 }`}
               >
                 {isSpeakerOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
@@ -630,7 +644,7 @@ export const ActiveDirectCallModal: React.FC<{
                 type="button"
                 onClick={onEndCall}
                 aria-label="End call"
-                className="w-14 h-12 sm:w-16 sm:h-13 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white flex items-center justify-center shadow-lg shadow-rose-600/40 transition-all active:scale-95"
+                className="w-14 h-12 sm:w-16 sm:h-13 rounded-full bg-rose-600/95 hover:bg-rose-500 border border-rose-300/40 text-white flex items-center justify-center shadow-[0_0_24px_rgba(244,63,94,0.5)] transition-all active:scale-95"
               >
                 <PhoneOff className="w-5 h-5" />
               </button>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, RefreshCw, ShieldAlert } from 'lucide-react';
 import { AbuseReport, AbuseReportStatus } from '../../models/types';
 import { updateAbuseReportAdmin } from '../../services/safetyService';
+import { GlassSurface, NeonPillButton, SegmentedPillTabs } from '../../components/ui';
 
 const STATUS_OPTIONS: Array<{ value: AbuseReportStatus; label: string }> = [
   { value: 'submitted', label: 'Submitted' },
@@ -100,7 +101,7 @@ export const AdminAbuseReportsPanel: React.FC<{
   };
 
   return (
-    <section className="zapp-card rounded-2xl overflow-hidden lg:col-span-2">
+    <GlassSurface as="section" variant="base" radius="3xl" padding="none" className="overflow-hidden lg:col-span-2">
       <div className="px-5 py-4 border-b border-[var(--zapp-border)] flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold inline-flex items-center gap-2">
@@ -113,32 +114,26 @@ export const AdminAbuseReportsPanel: React.FC<{
           </p>
         </div>
 
-        <button
-          type="button"
+        <NeonPillButton
+          size="sm"
+          variant="secondary"
+          leadingIcon={<RefreshCw className="w-3.5 h-3.5" />}
           onClick={onRefresh}
-          className="zapp-btn-secondary h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>Refresh</span>
-        </button>
+          Refresh
+        </NeonPillButton>
       </div>
 
       {/* Filter Tabs */}
-      <div className="px-5 py-3 border-b border-[var(--zapp-border)] flex flex-wrap items-center gap-1.5 bg-[var(--zapp-surface)]/50">
-        {FILTER_TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => setFilter(t.id)}
-            className={`px-3 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-              filter === t.id
-                ? 'zapp-btn-primary'
-                : 'bg-[var(--zapp-surface)] text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-            }`}
-          >
-            {t.label} ({counts[t.id]})
-          </button>
-        ))}
+      <div className="px-5 py-3 border-b border-[var(--zapp-border)] overflow-x-auto zapp-no-scrollbar bg-[var(--zapp-surface)]/40">
+        <SegmentedPillTabs
+          ariaLabel="Filter abuse reports"
+          size="sm"
+          variant="chips"
+          items={FILTER_TABS.map((t) => ({ id: t.id, label: t.label, count: counts[t.id] }))}
+          value={filter}
+          onChange={(next) => setFilter(next)}
+        />
       </div>
 
       <div className="divide-y divide-[var(--zapp-border)] max-h-[34rem] overflow-y-auto">
@@ -236,14 +231,15 @@ export const AdminAbuseReportsPanel: React.FC<{
                     }
                     className="zapp-input flex-1 h-9 px-3 rounded-lg text-xs"
                   />
-                  <button
-                    type="button"
+                  <NeonPillButton
+                    size="sm"
+                    variant="primary"
                     disabled={isSaving || !hasChanges}
+                    loading={isSaving}
                     onClick={() => void handleSave(report)}
-                    className="zapp-btn-primary h-9 px-4 rounded-lg text-xs font-semibold whitespace-nowrap disabled:opacity-50"
                   >
                     {isSaving ? 'Saving...' : 'Save Review'}
-                  </button>
+                  </NeonPillButton>
                 </div>
 
                 {report.reviewedByUid && (
@@ -259,6 +255,6 @@ export const AdminAbuseReportsPanel: React.FC<{
           })
         )}
       </div>
-    </section>
+    </GlassSurface>
   );
 };

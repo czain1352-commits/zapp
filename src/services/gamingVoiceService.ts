@@ -22,6 +22,7 @@ import {
   classifyMediaError,
 } from './mediaPermissions';
 import {
+  assertEncryptedSdp,
   findRtcSenderByKind,
   getRtcConfiguration,
   hasTurnConfigured,
@@ -109,6 +110,7 @@ export class GamingVoiceManager {
   private audioElements = new Map<string, HTMLAudioElement>();
   private pendingCandidates = new Map<string, RTCIceCandidateInit[]>();
   private processedSignals = new Set<string>();
+  private makingOfferPeers = new Set<string>();
 
   private unsubRoom: Unsubscribe | null = null;
   private unsubPlayers: Unsubscribe | null = null;
@@ -532,7 +534,7 @@ export class GamingVoiceManager {
         try {
           pc.restartIce();
           if (this.myUid < peerUid) {
-            void this.renegotiatePeer(peerUid, pc);
+            void this.renegotiatePeer(peerUid, pc, true);
           }
         } catch {
           // Ignore transient ICE restart error
@@ -553,22 +555,34 @@ export class GamingVoiceManager {
     };
 
     if (shouldOffer) {
-      await this.renegotiatePeer(peerUid, pc);
+      await this.renegotiatePeer(peerUid, pc, false);
     }
 
     return pc;
   }
 
-  private async renegotiatePeer(peerUid: string, pc: RTCPeerConnection): Promise<void> {
+  private async renegotiatePeer(
+    peerUid: string,
+    pc: RTCPeerConnection,
+    iceRestart = false,
+  ): Promise<void> {
+    if (!this.active || pc.signalingState !== 'stable' || this.makingOfferPeers.has(peerUid)) {
+      return;
+    }
+    this.makingOfferPeers.add(peerUid);
     try {
       const offer = await pc.createOffer({
         offerToReceiveAudio: true,
         offerToReceiveVideo: false,
+        iceRestart,
       });
+      if (!this.active || pc.signalingState !== 'stable') return;
       await pc.setLocalDescription(offer);
       await this.sendSignal(peerUid, 'offer', JSON.stringify(offer));
     } catch {
       // Ignore peer disconnect race during offer
+    } finally {
+      this.makingOfferPeers.delete(peerUid);
     }
   }
 
@@ -596,26 +610,45 @@ export class GamingVoiceManager {
     signalId: string,
     data: { fromUid: string; type: 'offer' | 'answer' | 'candidate'; payload: string },
   ): Promise<void> {
+    if (!this.active) return;
     let pc = this.peers.get(data.fromUid);
     try {
       if (data.type === 'offer') {
         if (!pc) {
           pc = await this.createPeerConnection(data.fromUid, false);
         }
+        if (pc.signalingState === 'closed') return;
         const offer = JSON.parse(data.payload) as RTCSessionDescriptionInit;
+        assertEncryptedSdp(offer.sdp);
+        const polite = this.myUid > data.fromUid;
+        const offerCollision =
+          this.makingOfferPeers.has(data.fromUid) || pc.signalingState !== 'stable';
+        if (offerCollision && !polite) {
+          return;
+        }
+        if (offerCollision && polite && pc.signalingState === 'have-local-offer') {
+          try {
+            await pc.setLocalDescription({ type: 'rollback' });
+          } catch {
+            // Fall through for browsers handling implicit rollback
+          }
+        }
         await pc.setRemoteDescription(new RTCSessionDescription(offer));
         await this.flushCandidates(data.fromUid, pc);
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         await this.sendSignal(data.fromUid, 'answer', JSON.stringify(answer));
       } else if (data.type === 'answer' && pc) {
+        if (pc.signalingState === 'closed') return;
         const answer = JSON.parse(data.payload) as RTCSessionDescriptionInit;
+        assertEncryptedSdp(answer.sdp);
         if (pc.signalingState === 'have-local-offer') {
           await pc.setRemoteDescription(new RTCSessionDescription(answer));
           await this.flushCandidates(data.fromUid, pc);
         }
       } else if (data.type === 'candidate') {
         const candidate = JSON.parse(data.payload) as RTCIceCandidateInit;
+        if (!candidate || typeof candidate.candidate !== 'string') return;
         if (this.relayOnly && !isRelayIceCandidate(candidate)) return;
         if (pc && pc.remoteDescription?.type) {
           await pc.addIceCandidate(new RTCIceCandidate(candidate));
@@ -648,8 +681,12 @@ export class GamingVoiceManager {
   }
 
   private closePeer(peerUid: string): void {
+    this.makingOfferPeers.delete(peerUid);
     const pc = this.peers.get(peerUid);
     if (pc) {
+      pc.onicecandidate = null;
+      pc.ontrack = null;
+      pc.oniceconnectionstatechange = null;
       pc.getReceivers().forEach((r) => r.track?.stop());
       pc.close();
       this.peers.delete(peerUid);
@@ -657,6 +694,11 @@ export class GamingVoiceManager {
     this.peerStates.delete(peerUid);
     const audio = this.audioElements.get(peerUid);
     if (audio) {
+      try {
+        audio.pause();
+      } catch {
+        // Ignore pause error
+      }
       audio.srcObject = null;
       this.audioElements.delete(peerUid);
     }

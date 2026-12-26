@@ -56,6 +56,19 @@ export const COLLECTIONS = {
   REFERRALS: 'referrals',
   APP_CONFIG: 'appConfig',
   VR_ACCESS: 'vrAccess',
+  STATUSES: 'statuses',
+  STATUS_VIEWS: 'views',
+  STATUS_INTERACTIONS: 'interactions',
+  STATUS: 'status',
+  CONNECTED_GAMES: 'connectedGames',
+  GAME_CONFIGURATIONS: 'gameConfigurations',
+  GAME_SESSIONS: 'gameSessions',
+  GAME_PROGRESS: 'gameProgress',
+  GAME_ACHIEVEMENTS: 'gameAchievements',
+  GAME_CONNECTION_LOGS: 'gameConnectionLogs',
+  PUBLISHED_GAMES: 'publishedGames',
+  CONNECTED_GAME_SESSIONS: 'connectedGameSessions',
+  CONNECTED_GAME_INVITES: 'connectedGameInvites',
 } as const;
 
 export const SUPER_ADMIN_EMAIL = 'czain1352@gmail.com';
@@ -69,12 +82,12 @@ export const REACTION_EMOJIS = ['😂', '❤️', '🔥', '👏', '😮', '👍'
 export const LAUGH_EMOJI = '😂';
 
 export const ROOM_ICONS = [
-  { id: 'sparkles', label: 'Lounge', bg: 'bg-violet-600' },
-  { id: 'gamepad', label: 'Arcade', bg: 'bg-purple-600' },
-  { id: 'music', label: 'Jukebox', bg: 'bg-fuchsia-600' },
-  { id: 'coffee', label: 'Cafe', bg: 'bg-indigo-600' },
-  { id: 'flame', label: 'Squad', bg: 'bg-violet-700' },
-  { id: 'trophy', label: 'Arena', bg: 'bg-purple-700' },
+  { id: 'sparkles', label: 'Lounge', bg: 'bg-cyan-600' },
+  { id: 'gamepad', label: 'Arcade', bg: 'bg-sky-600' },
+  { id: 'music', label: 'Jukebox', bg: 'bg-teal-600' },
+  { id: 'coffee', label: 'Cafe', bg: 'bg-blue-600' },
+  { id: 'flame', label: 'Squad', bg: 'bg-cyan-700' },
+  { id: 'trophy', label: 'Arena', bg: 'bg-emerald-600' },
 ] as const;
 
 export const AVATAR_PRESETS = [

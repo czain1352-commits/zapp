@@ -76,8 +76,29 @@ export default defineConfig(() => {
           navigateFallback: isSubpathBuild ? `${appBase}index.html` : 'index.html',
           navigateFallbackDenylist: [/^\/api\//, /\/api\//],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+          globIgnores: [
+            '**/exceljs*.js',
+            '**/jspdf*.js',
+            '**/html2canvas*.js',
+            '**/vendor-three*.js',
+            '**/vendor-mediapipe*.js',
+          ],
+          maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           runtimeCaching: [
+            {
+              urlPattern: /\/assets\/(exceljs|jspdf|html2canvas|vendor-three|vendor-mediapipe).*\.(js)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'zapp-ondemand-chunks-v1',
+                expiration: {
+                  maxEntries: 12,
+                  maxAgeSeconds: 60 * 60 * 24 * 60,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
             {
               urlPattern: /\/api\/.*/i,
               handler: 'NetworkOnly',

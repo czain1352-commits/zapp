@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
-import { Check, Image as ImageIcon, Palette, RotateCcw, SlidersHorizontal, X } from 'lucide-react';
-import { CHAT_PATTERNS } from '../../theme/backgroundPresets';
-import { CHAT_THEME_PRESETS, getChatThemePresetById } from '../../theme/chatThemePresets';
+import React from 'react';
+import { Check, Layers, Monitor, Moon, Palette, SlidersHorizontal, Sun, TreePine } from 'lucide-react';
+import { NeonPillButton, SheetModalFrame } from '../../components/ui';
 import { useZappTheme } from '../../theme/ThemeProvider';
-import { ChatInterfacePreview } from '../personalization/ThemeStudioPanels';
+import { MATERIAL_THEMES } from '../../theme/materialThemes';
+import { SIMPLE_THEMES } from '../../theme/themePresets';
+import { AppearanceMode } from '../../theme/themeTypes';
 
 interface ChatThemeQuickModalProps {
   hasActiveChat: boolean;
@@ -13,305 +14,204 @@ interface ChatThemeQuickModalProps {
 }
 
 export const ChatThemeQuickModal: React.FC<ChatThemeQuickModalProps> = ({
-  hasActiveChat,
-  onOpenChatWallpaper,
   onOpenFullThemeSettings,
   onClose,
 }) => {
   const {
-    state,
-    chatTheme,
-    applyChatThemePreset,
-    resetChatThemeToApp,
-    updateChatAppearance,
+    activeTheme,
+    appearanceMode,
+    isWoodenNature,
+    isMaterialSkin,
+    visualSkin,
+    isDark,
+    setVisualSkin,
+    applySimpleTheme,
+    setThemeMode,
   } = useZappTheme();
 
-  const [modeFilter, setModeFilter] = useState<'all' | 'dark' | 'light'>('all');
-  const [previewId, setPreviewId] = useState<string | null>(null);
+  const isAnyMaterial = isWoodenNature || isMaterialSkin;
+  const extraMaterials = MATERIAL_THEMES.filter((t) => t.id !== 'wooden-nature');
 
-  const filteredPresets = useMemo(() => {
-    return CHAT_THEME_PRESETS.filter((preset) => {
-      if (modeFilter === 'dark') return preset.isDark;
-      if (modeFilter === 'light') return !preset.isDark;
-      return true;
-    });
-  }, [modeFilter]);
-
-  const previewPreset = previewId ? getChatThemePresetById(previewId) : undefined;
-  const livePreviewTheme = previewPreset || chatTheme;
+  const modes: Array<{ id: AppearanceMode; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+    { id: 'light', label: 'Light', icon: Sun },
+    { id: 'dark', label: 'Dark', icon: Moon },
+    { id: 'system', label: 'System', icon: Monitor },
+  ];
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Change chat theme"
-      className="fixed inset-0 z-[95] bg-black/65 flex items-center justify-center p-4 zapp-enter"
-      onClick={onClose}
-    >
-      <div
-        className="zapp-card w-full max-w-xl max-h-[90vh] rounded-3xl overflow-hidden shadow-2xl flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-[var(--zapp-border)] flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
-              <Palette className="w-4 h-4 zapp-icon-accent" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-base font-bold truncate">Chat Theme</h2>
-              <p className="text-xs text-[var(--zapp-muted)] truncate">
-                Chats only · Main app theme stays unchanged
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close chat theme selector"
-            className="zapp-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <SheetModalFrame
+      open
+      onClose={onClose}
+      title="Themes"
+      subtitle="Switch material skins or pick a clean color theme"
+      ariaLabel="Choose theme"
+      maxWidthClass="max-w-md"
+      zIndexClass="z-[95]"
+      leading={
+        <div className="w-9 h-9 rounded-full bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+          <Palette className="w-4 h-4" style={{ color: 'var(--zapp-accent)' }} />
         </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          {/* Live Chat Preview */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold truncate">
-                {previewPreset ? `Previewing: ${previewPreset.name}` : `Active: ${chatTheme.name}`}
-              </p>
-              {previewPreset && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    applyChatThemePreset(previewPreset.id);
-                    setPreviewId(null);
-                  }}
-                  className="zapp-btn-primary h-7 px-3 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-                >
-                  <Check className="w-3 h-3" />
-                  Apply
-                </button>
-              )}
-            </div>
-            <ChatInterfacePreview
-              theme={livePreviewTheme}
-              useGradient={state.chatAppearance.useBubbleGradient}
-              wallpaper={previewPreset ? undefined : state.chatAppearance.defaultWallpaper}
-              compact
-            />
-          </div>
-
-          {/* Filter & Match App Theme */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
-              {(
-                [
-                  { id: 'all', label: 'All' },
-                  { id: 'dark', label: 'Dark' },
-                  { id: 'light', label: 'Light' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setModeFilter(tab.id)}
-                  className={`h-8 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    modeFilter === tab.id
-                      ? 'zapp-btn-primary'
-                      : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
+      }
+      footer={
+        <div className="flex items-center justify-between gap-2">
+          {onOpenFullThemeSettings ? (
+            <NeonPillButton
+              variant="secondary"
+              size="sm"
+              leadingIcon={<SlidersHorizontal className="w-3.5 h-3.5" />}
               onClick={() => {
-                resetChatThemeToApp();
-                setPreviewId(null);
+                onClose();
+                onOpenFullThemeSettings();
               }}
-              className={`h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
-                chatTheme.isUsingAppTheme
-                  ? 'border border-[var(--zapp-primary)] text-[var(--zapp-primary)] bg-[var(--zapp-surface)]'
-                  : 'zapp-btn-secondary'
-              }`}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Match App
-            </button>
+              All Themes
+            </NeonPillButton>
+          ) : (
+            <span />
+          )}
+
+          <NeonPillButton variant="primary" size="sm" onClick={onClose}>
+            Done
+          </NeonPillButton>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => setVisualSkin(isWoodenNature ? 'original' : 'wooden-nature')}
+          className={`w-full min-h-[48px] px-3.5 py-2.5 rounded-xl border-2 flex items-center justify-between gap-2 text-left transition-colors ${
+            isWoodenNature
+              ? 'wn-gold-btn'
+              : 'wn-wood-plank border-[#382013] text-[#fff7e6]'
+          }`}
+        >
+          <span className="flex items-center gap-2.5 min-w-0">
+            <TreePine className={`w-4 h-4 shrink-0 ${isWoodenNature ? 'text-[#382013]' : 'text-[#ffca45]'}`} />
+            <span className="min-w-0">
+              <span className="block text-xs font-bold truncate">Wooden Nature</span>
+              <span className={`block text-[11px] truncate ${isWoodenNature ? 'text-[#382013]/85' : 'text-[#ffe8ad]'}`}>
+                {isWoodenNature ? 'Active · Tap to use Original Zapp' : 'Carved wood, parchment & gold'}
+              </span>
+            </span>
+          </span>
+          {isWoodenNature && <Check className="w-4 h-4 shrink-0" />}
+        </button>
+
+        {/* Material Universe Quick Switcher */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--zapp-text-muted)]">
+              <Layers className="w-3.5 h-3.5" />
+              Material Themes
+            </span>
+            {isMaterialSkin && !isWoodenNature && (
+              <button
+                type="button"
+                onClick={() => setVisualSkin('original')}
+                className="text-[11px] font-semibold text-[var(--zapp-accent)] hover:underline"
+              >
+                Use Original
+              </button>
+            )}
           </div>
 
-          {/* 8 Scoped Chat Theme Presets */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {filteredPresets.map((preset) => {
-              const isActive =
-                state.chatAppearance.activeChatThemeId === preset.id &&
-                !state.chatAppearance.useCustomBubbleColors;
-              const isPreviewing = previewId === preset.id;
+          <div className="grid grid-cols-2 gap-2">
+            {extraMaterials.map((mat) => {
+              const selected = visualSkin === mat.id;
               return (
-                <div
-                  key={preset.id}
-                  className={`p-2 rounded-2xl border text-left transition-colors space-y-1.5 ${
-                    isActive
-                      ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)]'
-                      : isPreviewing
-                        ? 'border-[var(--zapp-accent)] bg-[var(--zapp-surface)]'
-                        : 'border-[var(--zapp-border)] bg-[var(--zapp-card)]'
-                  }`}
+                <button
+                  key={mat.id}
+                  type="button"
+                  onClick={() => setVisualSkin(selected ? 'original' : mat.id)}
+                  className="px-2.5 py-2 border text-left flex items-center justify-between gap-2 transition-all hover:opacity-95"
+                  style={{
+                    borderRadius: mat.preview.radiusButton,
+                    background: mat.preview.barBg,
+                    borderColor: selected ? mat.preview.highlightColor : mat.preview.barBorder,
+                    color: mat.preview.barText,
+                    boxShadow: selected ? `0 0 0 2px ${mat.preview.highlightColor}` : undefined,
+                  }}
                 >
-                  <button
-                    type="button"
-                    onClick={() => setPreviewId(preset.id)}
-                    className="w-full h-11 rounded-xl p-1.5 flex items-end justify-between relative overflow-hidden border border-black/15"
-                    style={{ backgroundColor: preset.background }}
-                  >
+                  <span className="flex items-center gap-2 min-w-0">
                     <span
-                      className="h-3 w-8 rounded-md"
-                      style={{ backgroundColor: preset.incomingBubble }}
-                    />
-                    <span
-                      className="h-3 w-10 rounded-md"
+                      className="w-4 h-4 shrink-0 border"
                       style={{
-                        background: `linear-gradient(135deg, ${preset.outgoingStart}, ${preset.outgoingEnd})`,
+                        background: mat.preview.ctaBg,
+                        borderColor: mat.preview.ctaBorder,
+                        borderRadius: mat.preview.radiusButton,
                       }}
                     />
-                    {isActive && (
-                      <span
-                        className="absolute top-1 right-1 w-4 h-4 rounded-full flex items-center justify-center text-white"
-                        style={{ backgroundColor: preset.outgoingStart }}
-                      >
-                        <Check className="w-2.5 h-2.5" />
-                      </span>
-                    )}
-                  </button>
-                  <p className="text-[11px] font-semibold truncate">{preset.name}</p>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewId(preset.id)}
-                      className="zapp-btn-secondary flex-1 h-7 rounded-lg text-[10px] font-semibold whitespace-nowrap"
-                    >
-                      Preview
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isActive}
-                      onClick={() => {
-                        applyChatThemePreset(preset.id);
-                        setPreviewId(null);
-                      }}
-                      className={`flex-1 h-7 rounded-lg text-[10px] font-semibold whitespace-nowrap ${
-                        isActive
-                          ? 'border border-[var(--zapp-primary)] text-[var(--zapp-primary)] cursor-default'
-                          : 'zapp-btn-primary'
-                      }`}
-                    >
-                      {isActive ? 'Active' : 'Apply'}
-                    </button>
-                  </div>
-                </div>
+                    <span className="text-[11px] font-bold truncate">
+                      {mat.name.replace(' Material', '')}
+                    </span>
+                  </span>
+                  {selected && (
+                    <Check
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: mat.preview.highlightColor }}
+                    />
+                  )}
+                </button>
               );
             })}
           </div>
+        </div>
 
-          {/* Chat Bubble & Pattern Quick Controls */}
-          <div className="pt-3 border-t border-[var(--zapp-border)] space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold">Gradient Message Bubbles</p>
-                <p className="text-[11px] text-[var(--zapp-muted)]">
-                  Subtle gradient blend on sent messages
-                </p>
-              </div>
+        <div className="grid grid-cols-3 gap-2">
+          {modes.map((m) => {
+            const Icon = m.icon;
+            const active = !isAnyMaterial && appearanceMode === m.id;
+            return (
               <button
+                key={m.id}
                 type="button"
-                role="switch"
-                aria-checked={state.chatAppearance.useBubbleGradient}
-                onClick={() =>
-                  updateChatAppearance({
-                    useBubbleGradient: !state.chatAppearance.useBubbleGradient,
-                  })
-                }
-                className={`h-8 px-3 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  state.chatAppearance.useBubbleGradient
-                    ? 'zapp-btn-primary'
-                    : 'zapp-btn-secondary'
+                onClick={() => setThemeMode(m.id)}
+                className={`min-h-[40px] px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                  active
+                    ? 'border-[var(--zapp-primary)] bg-[var(--zapp-primary)] text-[var(--zapp-button-text)]'
+                    : 'border-[var(--zapp-border)] bg-[var(--zapp-surface)] text-[var(--zapp-text)] hover:bg-[var(--zapp-card-hover)]'
                 }`}
               >
-                {state.chatAppearance.useBubbleGradient ? 'On' : 'Off'}
+                <Icon className="w-3.5 h-3.5" />
+                {m.label}
               </button>
-            </div>
-
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold">Chat Background Pattern</p>
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {CHAT_PATTERNS.map((pat) => {
-                  const active = state.chatAppearance.pattern === pat.id;
-                  return (
-                    <button
-                      key={pat.id}
-                      type="button"
-                      onClick={() => updateChatAppearance({ pattern: pat.id })}
-                      className={`h-8 px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                        active ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                      }`}
-                    >
-                      {pat.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+            );
+          })}
         </div>
 
-        {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t border-[var(--zapp-border)] flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {hasActiveChat && onOpenChatWallpaper && (
+        <div className="grid grid-cols-2 gap-2.5">
+          {SIMPLE_THEMES.map((theme) => {
+            const p = isDark ? theme.dark : theme.light;
+            const isSelected = !isAnyMaterial && activeTheme.id === theme.id;
+            return (
               <button
+                key={theme.id}
                 type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenChatWallpaper();
+                onClick={() => applySimpleTheme(theme.id, appearanceMode)}
+                className="p-3 rounded-xl border text-left transition-colors bg-[var(--zapp-card)] hover:bg-[var(--zapp-card-hover)] flex items-center justify-between gap-2"
+                style={{
+                  borderColor: isSelected ? p.primary : 'var(--zapp-border)',
+                  boxShadow: isSelected ? `0 0 0 1px ${p.primary}` : undefined,
                 }}
-                className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <ImageIcon className="w-3.5 h-3.5 zapp-icon-accent" />
-                Wallpaper
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="w-5 h-5 rounded-full shrink-0 border border-black/10"
+                    style={{ backgroundColor: theme.swatch }}
+                  />
+                  <span className="text-xs font-semibold text-[var(--zapp-text)] truncate">
+                    {theme.name}
+                  </span>
+                </span>
+                {isSelected && (
+                  <Check className="w-4 h-4 shrink-0" style={{ color: p.primary }} />
+                )}
               </button>
-            )}
-            {onOpenFullThemeSettings && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenFullThemeSettings();
-                }}
-                className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <SlidersHorizontal className="w-3.5 h-3.5 zapp-icon-accent" />
-                Chat Studio
-              </button>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="zapp-btn-primary h-9 px-4 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
-          >
-            Done
-          </button>
+            );
+          })}
         </div>
       </div>
-    </div>
+    </SheetModalFrame>
   );
 };

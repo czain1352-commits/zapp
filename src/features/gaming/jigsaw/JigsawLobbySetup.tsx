@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Check, Play, RotateCw, Swords, Upload, Users, X } from 'lucide-react';
+import { NeonPillButton } from '../../../components/ui';
 import { JigsawDifficultyId, JigsawMultiplayerMode } from '../../../models/types';
 import { jigsawAudio } from './jigsawAudio';
 import { JIGSAW_DIFFICULTIES } from './jigsawEngine';
@@ -105,37 +106,33 @@ export const JigsawLobbySetup: React.FC<{
       {/* Battle / Co-op Switch (Multiplayer Host only) */}
       {showModePicker && (
         <div className="grid grid-cols-2 gap-3">
-          <button
+          <NeonPillButton
             type="button"
+            variant={mode === 'battle' ? 'primary' : 'secondary'}
+            size="md"
+            fullWidth
             onClick={() => {
               jigsawAudio.play('ui_click');
               setMode('battle');
             }}
-            className={`h-12 px-4 rounded-xl border text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
-              mode === 'battle'
-                ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                : 'bg-white/8 text-white border-white/15 hover:bg-white/12'
-            }`}
+            leadingIcon={<Swords className="w-4 h-4" />}
           >
-            <Swords className="w-4 h-4" />
-            <span>Battle</span>
-          </button>
+            Battle
+          </NeonPillButton>
 
-          <button
+          <NeonPillButton
             type="button"
+            variant={mode === 'coop' ? 'primary' : 'secondary'}
+            size="md"
+            fullWidth
             onClick={() => {
               jigsawAudio.play('ui_click');
               setMode('coop');
             }}
-            className={`h-12 px-4 rounded-xl border text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors ${
-              mode === 'coop'
-                ? 'bg-emerald-500 text-slate-950 border-emerald-400'
-                : 'bg-white/8 text-white border-white/15 hover:bg-white/12'
-            }`}
+            leadingIcon={<Users className="w-4 h-4" />}
           >
-            <Users className="w-4 h-4" />
-            <span>Co-op</span>
-          </button>
+            Co-op
+          </NeonPillButton>
         </div>
       )}
 
@@ -151,15 +148,16 @@ export const JigsawLobbySetup: React.FC<{
               onChange={(e) => void handleFileSelected(e)}
               className="hidden"
             />
-            <button
+            <NeonPillButton
               type="button"
-              disabled={uploading}
+              variant="secondary"
+              size="sm"
+              loading={uploading}
               onClick={() => fileInputRef.current?.click()}
-              className="h-9 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
+              leadingIcon={<Upload className="w-3.5 h-3.5 text-cyan-300" />}
             >
-              <Upload className="w-3.5 h-3.5 text-emerald-400" />
-              <span>{uploading ? 'Loading...' : 'My Photo'}</span>
-            </button>
+              {uploading ? 'Loading...' : 'My Photo'}
+            </NeonPillButton>
           </div>
         </div>
 
@@ -167,9 +165,9 @@ export const JigsawLobbySetup: React.FC<{
 
         {customUpload && (
           <div
-            className={`p-2.5 rounded-xl border flex items-center justify-between gap-3 ${
+            className={`p-2.5 rounded-2xl border flex items-center justify-between gap-3 transition-colors ${
               selectedImageId === 'custom_upload'
-                ? 'border-emerald-400 bg-emerald-500/15'
+                ? 'border-cyan-300/70 bg-cyan-400/12 shadow-[0_0_20px_rgba(34,211,238,0.18)]'
                 : 'border-white/15 bg-white/5'
             }`}
           >
@@ -213,10 +211,10 @@ export const JigsawLobbySetup: React.FC<{
                 key={img.id}
                 type="button"
                 onClick={() => handleSelectPhoto(img.id)}
-                className={`group relative aspect-[4/3] rounded-xl overflow-hidden border text-left transition-all duration-200 ${
+                className={`group relative aspect-[4/3] rounded-2xl overflow-hidden border text-left transition-all duration-200 ${
                   active
-                    ? 'border-emerald-400 ring-2 ring-emerald-400/60 shadow-xl'
-                    : 'border-white/15 hover:border-white/40'
+                    ? 'border-cyan-300 ring-2 ring-cyan-300/60 shadow-[0_0_24px_rgba(34,211,238,0.28)]'
+                    : 'border-white/15 hover:border-cyan-300/50'
                 }`}
               >
                 {thumb ? (
@@ -234,9 +232,9 @@ export const JigsawLobbySetup: React.FC<{
                     }}
                   />
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/82 via-black/15 to-transparent" />
                 {active && (
-                  <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-emerald-400 text-slate-950 flex items-center justify-center shadow-md">
+                  <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-gradient-to-br from-cyan-300 to-teal-400 text-[#04101d] flex items-center justify-center shadow-[0_0_12px_rgba(34,211,238,0.6)]">
                     <Check className="w-3.5 h-3.5 stroke-[3]" />
                   </span>
                 )}
@@ -266,10 +264,10 @@ export const JigsawLobbySetup: React.FC<{
                   jigsawAudio.play('ui_click');
                   setDifficulty(tier.id);
                 }}
-                className={`h-16 px-3 rounded-xl border text-left flex flex-col justify-center transition-colors ${
+                className={`h-16 px-3.5 rounded-2xl border text-left flex flex-col justify-center transition-all ${
                   active
-                    ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-lg'
-                    : 'bg-white/8 text-white border-white/15 hover:bg-white/12'
+                    ? 'bg-gradient-to-br from-cyan-400 to-teal-500 text-[#04101d] border-cyan-200 shadow-[0_0_22px_rgba(34,211,238,0.32)]'
+                    : 'bg-white/6 text-white border-white/15 hover:border-cyan-300/45 hover:bg-white/10'
                 }`}
               >
                 <span className="text-xs font-bold">{tier.label}</span>
@@ -284,31 +282,31 @@ export const JigsawLobbySetup: React.FC<{
 
       {/* 3. Play CTA + Optional Rotation Toggle */}
       <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <button
+        <NeonPillButton
           type="button"
+          variant={rotationEnabled ? 'primary' : 'secondary'}
+          size="md"
           onClick={() => {
             jigsawAudio.play('ui_click');
             setRotationEnabled((v) => !v);
           }}
-          className={`h-11 px-4 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
-            rotationEnabled
-              ? 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300'
-              : 'border-white/15 bg-white/8 text-slate-200 hover:bg-white/12'
-          }`}
+          leadingIcon={<RotateCw className="w-3.5 h-3.5" />}
         >
-          <RotateCw className="w-3.5 h-3.5" />
-          <span>Rotate Pieces: {rotationEnabled ? 'On' : 'Off'}</span>
-        </button>
+          Rotate Pieces: {rotationEnabled ? 'On' : 'Off'}
+        </NeonPillButton>
 
-        <button
+        <NeonPillButton
           type="button"
-          disabled={busy || uploading}
+          variant="primary"
+          size="lg"
+          loading={busy}
+          disabled={uploading}
           onClick={handleSubmit}
-          className="h-14 px-10 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-base font-extrabold inline-flex items-center justify-center gap-2.5 shadow-xl transition-colors disabled:opacity-50"
+          leadingIcon={<Play className="w-5 h-5 fill-current" />}
+          className="px-10 h-14 text-base"
         >
-          <Play className="w-5 h-5 fill-current" />
-          <span>{busy ? 'Starting...' : startLabel}</span>
-        </button>
+          {busy ? 'Starting...' : startLabel}
+        </NeonPillButton>
       </div>
     </div>
   );

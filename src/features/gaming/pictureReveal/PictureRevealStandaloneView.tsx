@@ -20,6 +20,11 @@ import {
   VolumeX,
   XCircle,
 } from 'lucide-react';
+import {
+  AuroraHeroBanner,
+  GlassSurface,
+  NeonPillButton,
+} from '../../../components/ui';
 import { AppUser, PictureRevealMultiplayerMode } from '../../../models/types';
 import {
   getPictureRevealCategory,
@@ -375,16 +380,17 @@ export const PictureRevealStandaloneView: React.FC<{
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-6 zapp-enter">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
+          <NeonPillButton
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]"
+            leadingIcon={<ArrowLeft className="w-4 h-4" />}
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to Challenge Games</span>
-          </button>
+            Back to Challenge Games
+          </NeonPillButton>
           {bestScore > 0 && (
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--zapp-accent)] tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/12 border border-amber-300/30 px-3 py-1.5 text-xs font-bold text-amber-200 tabular-nums">
               <Trophy className="w-3.5 h-3.5 text-amber-400" />
               Solo Best: {bestScore.toLocaleString()} pts
             </span>
@@ -392,12 +398,12 @@ export const PictureRevealStandaloneView: React.FC<{
         </div>
 
         {/* Hero & Multiplayer Quick Launchers */}
-        <section className="zapp-card rounded-2xl border p-6 space-y-5">
+        <AuroraHeroBanner ribbons bordered radius="3xl" padding="lg" className="space-y-5">
           <div className="space-y-1.5">
-            <p className="text-xs font-semibold text-[var(--zapp-muted)]">
+            <p className="text-xs font-semibold text-cyan-300/90">
               Challenge Games · Real-Time Multiplayer &amp; Voice Ready
             </p>
-            <h1 className="text-2xl sm:text-3xl font-extrabold font-display tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-extrabold font-display tracking-tight zapp-title-glow">
               Picture Reveal Challenge
             </h1>
             <p className="text-sm text-[var(--zapp-muted)] max-w-2xl leading-relaxed">
@@ -416,11 +422,13 @@ export const PictureRevealStandaloneView: React.FC<{
                   roomName: `${currentUser.displayName}'s Picture Battle`,
                 })
               }
-              className="rounded-2xl border border-[var(--zapp-border)] p-4 text-left hover:border-amber-400/60 hover:-translate-y-0.5 transition-all disabled:opacity-50"
+              className="rounded-2xl zapp-glass border border-white/15 p-4 text-left hover:border-amber-300/60 hover:shadow-[0_0_22px_rgba(251,191,36,0.18)] hover:-translate-y-0.5 transition-all disabled:opacity-50"
             >
               <div className="flex items-center justify-between gap-2">
-                <Swords className="w-5 h-5 text-amber-400" />
-                <span className="text-[11px] font-semibold text-[var(--zapp-accent)]">
+                <span className="w-9 h-9 rounded-xl bg-amber-400/15 border border-amber-300/30 flex items-center justify-center">
+                  <Swords className="w-4 h-4 text-amber-300" />
+                </span>
+                <span className="text-[11px] font-semibold text-cyan-300">
                   Private Room
                 </span>
               </div>
@@ -440,11 +448,13 @@ export const PictureRevealStandaloneView: React.FC<{
                   roomName: `${currentUser.displayName}'s Co-op Reveal`,
                 })
               }
-              className="rounded-2xl border border-[var(--zapp-border)] p-4 text-left hover:border-emerald-400/60 hover:-translate-y-0.5 transition-all disabled:opacity-50"
+              className="rounded-2xl zapp-glass border border-white/15 p-4 text-left hover:border-cyan-300/60 hover:shadow-[0_0_22px_rgba(34,211,238,0.18)] hover:-translate-y-0.5 transition-all disabled:opacity-50"
             >
               <div className="flex items-center justify-between gap-2">
-                <Users className="w-5 h-5 text-emerald-400" />
-                <span className="text-[11px] font-semibold text-[var(--zapp-accent)]">
+                <span className="w-9 h-9 rounded-xl bg-cyan-400/15 border border-cyan-300/30 flex items-center justify-center">
+                  <Users className="w-4 h-4 text-cyan-300" />
+                </span>
+                <span className="text-[11px] font-semibold text-cyan-300">
                   Shared Board
                 </span>
               </div>
@@ -464,11 +474,13 @@ export const PictureRevealStandaloneView: React.FC<{
                   roomName: 'Picture Reveal Quick Match',
                 })
               }
-              className="rounded-2xl border border-[var(--zapp-border)] p-4 text-left hover:border-sky-400/60 hover:-translate-y-0.5 transition-all disabled:opacity-50"
+              className="rounded-2xl zapp-glass border border-white/15 p-4 text-left hover:border-sky-300/60 hover:shadow-[0_0_22px_rgba(56,189,248,0.18)] hover:-translate-y-0.5 transition-all disabled:opacity-50"
             >
               <div className="flex items-center justify-between gap-2">
-                <Shuffle className="w-5 h-5 text-sky-400" />
-                <span className="text-[11px] font-semibold text-[var(--zapp-accent)]">
+                <span className="w-9 h-9 rounded-xl bg-sky-400/15 border border-sky-300/30 flex items-center justify-center">
+                  <Shuffle className="w-4 h-4 text-sky-300" />
+                </span>
+                <span className="text-[11px] font-semibold text-cyan-300">
                   Online Match
                 </span>
               </div>
@@ -478,10 +490,10 @@ export const PictureRevealStandaloneView: React.FC<{
               </p>
             </button>
           </div>
-        </section>
+        </AuroraHeroBanner>
 
         {/* Single Player Setup Card */}
-        <section className="zapp-card rounded-2xl border p-6 space-y-5">
+        <GlassSurface as="section" variant="elevated" radius="3xl" padding="lg" className="space-y-5">
           <div>
             <h2 className="text-lg font-extrabold font-display tracking-tight">
               Single Player Challenge
@@ -498,7 +510,7 @@ export const PictureRevealStandaloneView: React.FC<{
             showMultiplayerMode={false}
             startLabel="Start Single Player"
           />
-        </section>
+        </GlassSurface>
       </div>
     );
   }
@@ -510,55 +522,64 @@ export const PictureRevealStandaloneView: React.FC<{
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-5 zapp-enter">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
+      <GlassSurface variant="elevated" radius="2xl" padding="sm" className="flex flex-wrap items-center justify-between gap-3">
+        <NeonPillButton
           type="button"
+          variant="secondary"
+          size="sm"
           onClick={() => setSoloRun(null)}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]"
+          leadingIcon={<ArrowLeft className="w-4 h-4" />}
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Mode Hub</span>
-        </button>
+          Mode Hub
+        </NeonPillButton>
 
-        <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums">
-          <span>
+        <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums">
+          <span className="rounded-full bg-white/8 border border-white/12 px-2.5 py-1">
             Round <strong>{soloRun.roundIndex + 1}</strong> / {soloRun.roundItemIds.length}
           </span>
-          <span>
+          <span className="rounded-full bg-cyan-400/12 border border-cyan-300/30 px-2.5 py-1">
             Score:{' '}
-            <strong className="text-[var(--zapp-accent)]">
+            <strong className="text-cyan-200">
               {soloRun.score.toLocaleString()} pts
             </strong>
           </span>
-          <span>
+          <span className="rounded-full bg-white/8 border border-white/12 px-2.5 py-1">
             Attempts: <strong>{soloRun.attemptsRemaining}</strong>
           </span>
-          <span className="inline-flex items-center gap-1 text-[var(--zapp-muted)]">
-            <Clock className="w-3.5 h-3.5" />
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/8 border border-white/12 px-2.5 py-1 text-[var(--zapp-muted)]">
+            <Clock className="w-3.5 h-3.5 text-cyan-300" />
             {elapsedRoundSec}s
           </span>
-          <button
+          <NeonPillButton
             type="button"
+            variant="icon"
+            size="sm"
             onClick={() => setMuted((m) => !m)}
             aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
-            className="zapp-btn-secondary h-8 w-8 rounded-xl inline-flex items-center justify-center"
+            className="h-8 w-8 p-0"
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-          <button
+          </NeonPillButton>
+          <NeonPillButton
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={() => startSoloGame(soloRun.setup)}
-            className="zapp-btn-secondary h-8 px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1"
+            leadingIcon={<RotateCcw className="w-3.5 h-3.5" />}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Restart</span>
-          </button>
+            Restart
+          </NeonPillButton>
         </div>
-      </div>
+      </GlassSurface>
 
       {/* Round Summary Banner */}
       {soloRun.status === 'round_summary' && currentItem && (
-        <div className="zapp-card rounded-2xl border border-amber-400/40 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <GlassSurface
+          variant="elevated"
+          radius="2xl"
+          padding="md"
+          className="border-amber-300/40 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        >
           <div className="space-y-1">
             <p className="text-xs font-semibold text-amber-300">
               {soloRun.lastOutcome === 'guessed'
@@ -572,20 +593,22 @@ export const PictureRevealStandaloneView: React.FC<{
               {currentCategory?.label} · {currentItem.clue}
             </p>
           </div>
-          <button
+          <NeonPillButton
             type="button"
+            variant="primary"
+            size="sm"
             onClick={handleSoloNextRound}
-            className="zapp-btn-primary h-10 px-5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+            trailingIcon={<ArrowRight className="w-4 h-4" />}
+            className="shrink-0"
           >
-            <span>Next Picture</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
+            Next Picture
+          </NeonPillButton>
+        </GlassSurface>
       )}
 
       {/* Main Split Solo Board */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(290px,1fr)] gap-5 items-start">
-        <div className="zapp-card rounded-2xl border p-4 sm:p-5 space-y-4">
+        <GlassSurface variant="elevated" radius="3xl" padding="md" className="space-y-4">
           {currentItem && (
             <PictureRevealBoard
               itemId={currentItem.id}
@@ -700,12 +723,12 @@ export const PictureRevealStandaloneView: React.FC<{
               </div>
             </div>
           )}
-        </div>
+        </GlassSurface>
 
         {/* Right Guessing & History Card */}
         <div className="space-y-4">
           {soloRun.status === 'playing' && (
-            <div className="zapp-card rounded-2xl border p-4 space-y-3">
+            <GlassSurface variant="elevated" radius="2xl" padding="md" className="space-y-3">
               <h3 className="text-sm font-bold">What is in the picture?</h3>
 
               {soloRun.setup.multipleChoice && choiceOptions.length > 0 && (
@@ -718,10 +741,10 @@ export const PictureRevealStandaloneView: React.FC<{
                         type="button"
                         disabled={eliminated}
                         onClick={() => handleSoloGuess(opt)}
-                        className={`px-3 py-2.5 rounded-xl border text-xs font-semibold text-left transition-all ${
+                        className={`px-3 py-2.5 rounded-full border text-xs font-semibold text-left transition-all ${
                           eliminated
                             ? 'border-[var(--zapp-border)] opacity-30 line-through cursor-not-allowed'
-                            : 'border-[var(--zapp-border)] hover:border-[var(--zapp-primary)] hover:bg-[var(--zapp-primary)]/10'
+                            : 'border-[var(--zapp-border)] hover:border-cyan-300/60 hover:bg-cyan-400/12'
                         }`}
                       >
                         {opt}
@@ -744,16 +767,18 @@ export const PictureRevealStandaloneView: React.FC<{
                   onChange={(e) => setGuessInput(e.target.value)}
                   placeholder="Type your guess..."
                   maxLength={80}
-                  className="zapp-input flex-1 h-10 px-3.5 rounded-xl text-xs sm:text-sm"
+                  className="zapp-input flex-1 h-10 px-4 rounded-full text-xs sm:text-sm"
                 />
-                <button
+                <NeonPillButton
                   type="submit"
+                  variant="primary"
+                  size="sm"
                   disabled={!guessInput.trim()}
-                  className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 disabled:opacity-45 shrink-0"
+                  leadingIcon={<Send className="w-3.5 h-3.5" />}
+                  className="shrink-0"
                 >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>Guess</span>
-                </button>
+                  Guess
+                </NeonPillButton>
               </form>
 
               {feedback && (
@@ -769,29 +794,30 @@ export const PictureRevealStandaloneView: React.FC<{
                   {feedback.text}
                 </p>
               )}
-            </div>
+            </GlassSurface>
           )}
 
           {soloRun.status === 'completed' && !showResults && (
-            <div className="zapp-card rounded-2xl border p-4 flex items-center justify-between gap-3">
+            <GlassSurface variant="elevated" featured radius="2xl" padding="md" className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-bold">Challenge Complete!</p>
                 <p className="text-xs text-[var(--zapp-muted)] tabular-nums">
                   Final Score: {soloRun.score.toLocaleString()} pts
                 </p>
               </div>
-              <button
+              <NeonPillButton
                 type="button"
+                variant="primary"
+                size="sm"
                 onClick={() => setShowResults(true)}
-                className="zapp-btn-primary h-9 px-4 rounded-xl text-xs font-bold"
               >
                 View Summary
-              </button>
-            </div>
+              </NeonPillButton>
+            </GlassSurface>
           )}
 
           {/* Round Guesses Log */}
-          <div className="zapp-card rounded-2xl border p-4 space-y-2">
+          <GlassSurface variant="base" radius="2xl" padding="md" className="space-y-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--zapp-muted)]">
               Your Guesses This Round
             </h3>
@@ -815,7 +841,7 @@ export const PictureRevealStandaloneView: React.FC<{
                       <span className="truncate">{g.text}</span>
                     </span>
                     {g.correct && (
-                      <span className="font-bold text-emerald-400 tabular-nums shrink-0">
+                      <span className="font-bold text-cyan-300 tabular-nums shrink-0">
                         +{g.points}
                       </span>
                     )}
@@ -823,7 +849,7 @@ export const PictureRevealStandaloneView: React.FC<{
                 ))}
               </div>
             )}
-          </div>
+          </GlassSurface>
         </div>
       </div>
 

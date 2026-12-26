@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { formatRelativeTime } from '../core/utils';
 import { AppUser, UserNotification, UserNotificationKind } from '../models/types';
-import { UserAvatar } from './UserAvatar';
+import { AvatarHalo, GlassSurface, NeonPillButton } from './ui';
 
 function getKindVisual(kind: UserNotificationKind | string) {
   switch (kind) {
@@ -25,17 +25,17 @@ function getKindVisual(kind: UserNotificationKind | string) {
     case 'missed_call':
       return { icon: PhoneMissed, tint: 'from-rose-500 to-red-600' };
     case 'room_message':
-      return { icon: UsersRound, tint: 'from-indigo-500 to-violet-600' };
+      return { icon: UsersRound, tint: 'from-cyan-500 to-sky-600' };
     case 'friend_request':
     case 'friend_accepted':
-      return { icon: UserPlus, tint: 'from-sky-500 to-blue-600' };
+      return { icon: UserPlus, tint: 'from-sky-400 to-cyan-600' };
     case 'game_invite':
-      return { icon: Gamepad2, tint: 'from-amber-500 to-orange-600' };
+      return { icon: Gamepad2, tint: 'from-amber-400 to-orange-500' };
     case 'shared_world':
-      return { icon: Sparkles, tint: 'from-fuchsia-500 to-purple-600' };
+      return { icon: Sparkles, tint: 'from-teal-400 to-cyan-600' };
     case 'message':
     default:
-      return { icon: MessageSquare, tint: 'from-violet-500 to-purple-600' };
+      return { icon: MessageSquare, tint: 'from-cyan-400 to-teal-600' };
   }
 }
 
@@ -60,14 +60,14 @@ export const NotificationBanner: React.FC<{
             onOpen(notification);
           }
         }}
-        className="zapp-card rounded-2xl p-3 shadow-2xl border border-[var(--zapp-primary)]/40 flex items-center gap-3 cursor-pointer hover:border-[var(--zapp-primary)] transition-colors"
+        className="zapp-glass-elevated rounded-2xl p-3 shadow-2xl border border-[var(--zapp-primary)]/40 flex items-center gap-3 cursor-pointer hover:border-[var(--zapp-primary)] transition-colors"
       >
         <div className="relative shrink-0">
           {sender ? (
-            <UserAvatar photoUrl={sender.photoUrl} name={sender.displayName} size="sm" />
+            <AvatarHalo photoUrl={sender.photoUrl} name={sender.displayName} size="sm" ring="cyan" />
           ) : (
             <div
-              className={`w-10 h-10 rounded-xl bg-gradient-to-br ${tint} text-white flex items-center justify-center shadow-sm`}
+              className={`w-10 h-10 rounded-full bg-gradient-to-br ${tint} text-white flex items-center justify-center shadow-sm`}
             >
               <Icon className="w-4 h-4" />
             </div>
@@ -86,17 +86,17 @@ export const NotificationBanner: React.FC<{
           </p>
         </div>
 
-        <button
-          type="button"
+        <NeonPillButton
+          variant="icon"
+          size="sm"
           aria-label="Dismiss notification"
           onClick={(e) => {
             e.stopPropagation();
             onDismiss();
           }}
-          className="w-8 h-8 rounded-xl flex items-center justify-center text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-surface)] shrink-0"
         >
           <X className="w-4 h-4" />
-        </button>
+        </NeonPillButton>
       </div>
     </div>
   );
@@ -135,11 +135,12 @@ export const NotificationBellButton: React.FC<{
 
   return (
     <div className="relative" ref={panelRef}>
-      <button
-        type="button"
+      <NeonPillButton
+        variant="icon"
+        size="md"
         onClick={() => setOpen((v) => !v)}
         aria-label="Notifications"
-        className="zapp-btn-secondary relative min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
+        className="relative"
       >
         {unreadCount > 0 ? (
           <BellRing className="w-4 h-4 zapp-icon-accent" />
@@ -151,10 +152,15 @@ export const NotificationBellButton: React.FC<{
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
-      </button>
+      </NeonPillButton>
 
       {open && (
-        <div className="absolute right-0 mt-2 w-[min(92vw,360px)] zapp-card rounded-2xl border shadow-2xl overflow-hidden z-50 zapp-enter">
+        <GlassSurface
+          variant="elevated"
+          radius="3xl"
+          padding="none"
+          className="absolute right-0 mt-2 w-[min(92vw,360px)] shadow-2xl overflow-hidden z-50 zapp-enter"
+        >
           <div className="px-4 py-3 border-b border-[var(--zapp-border)] flex items-center justify-between gap-2">
             <div>
               <p className="text-sm font-bold">Notifications</p>
@@ -164,25 +170,25 @@ export const NotificationBellButton: React.FC<{
             </div>
             <div className="flex items-center gap-1.5">
               {unreadCount > 0 && (
-                <button
-                  type="button"
+                <NeonPillButton
+                  size="sm"
+                  variant="secondary"
+                  leadingIcon={<CheckCheck className="w-3.5 h-3.5" />}
                   onClick={onMarkAllRead}
-                  className="zapp-btn-secondary h-8 px-2.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1"
                 >
-                  <CheckCheck className="w-3.5 h-3.5" />
                   Read all
-                </button>
+                </NeonPillButton>
               )}
-              <button
-                type="button"
+              <NeonPillButton
+                size="sm"
+                variant="secondary"
                 onClick={() => {
                   setOpen(false);
                   onOpenSettings();
                 }}
-                className="zapp-btn-secondary h-8 px-2.5 rounded-lg text-[11px] font-semibold"
               >
                 Settings
-              </button>
+              </NeonPillButton>
             </div>
           </div>
 
@@ -216,10 +222,10 @@ export const NotificationBellButton: React.FC<{
                     >
                       <div className="relative shrink-0 mt-0.5">
                         {sender ? (
-                          <UserAvatar photoUrl={sender.photoUrl} name={sender.displayName} size="xs" />
+                          <AvatarHalo photoUrl={sender.photoUrl} name={sender.displayName} size="xs" ring="none" />
                         ) : (
                           <span
-                            className={`w-8 h-8 rounded-lg bg-gradient-to-br ${tint} text-white flex items-center justify-center`}
+                            className={`w-8 h-8 rounded-full bg-gradient-to-br ${tint} text-white flex items-center justify-center`}
                           >
                             <Icon className="w-3.5 h-3.5" />
                           </span>
@@ -246,7 +252,7 @@ export const NotificationBellButton: React.FC<{
                       type="button"
                       aria-label="Remove notification"
                       onClick={() => onDeleteNotification(item.id)}
-                      className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--zapp-muted)] hover:text-rose-400 hover:bg-rose-500/10 shrink-0"
+                      className="w-7 h-7 rounded-full flex items-center justify-center text-[var(--zapp-muted)] hover:text-rose-400 hover:bg-rose-500/10 shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -255,7 +261,7 @@ export const NotificationBellButton: React.FC<{
               })
             )}
           </div>
-        </div>
+        </GlassSurface>
       )}
     </div>
   );
@@ -267,36 +273,38 @@ export const NotificationPermissionPrompt: React.FC<{
 }> = ({ onEnable, onDismiss }) => {
   return (
     <div className="px-4 sm:px-6 pt-3">
-      <div className="max-w-5xl mx-auto zapp-card rounded-2xl px-4 py-3 border border-[var(--zapp-primary)]/35 flex flex-wrap items-center justify-between gap-3">
+      <GlassSurface
+        variant="elevated"
+        featured
+        radius="2xl"
+        padding="sm"
+        className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3"
+      >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-cyan-400 to-teal-500 text-[#031521] flex items-center justify-center shrink-0 shadow-sm">
             <BellRing className="w-4 h-4" />
           </div>
           <div className="min-w-0">
             <p className="text-xs font-bold">Turn on mobile notifications with sound</p>
             <p className="text-[11px] text-[var(--zapp-muted)]">
-              Get calls, messages, friend requests & game invites even outside Zapp.
+              Get calls, messages, friend requests &amp; game invites even outside Zapp.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onEnable}
-            className="zapp-btn-primary h-9 px-3.5 rounded-xl text-xs font-semibold"
-          >
+          <NeonPillButton size="sm" variant="primary" onClick={onEnable}>
             Enable Alerts
-          </button>
-          <button
-            type="button"
+          </NeonPillButton>
+          <NeonPillButton
+            size="sm"
+            variant="icon"
             aria-label="Later"
             onClick={onDismiss}
-            className="zapp-btn-secondary h-9 w-9 rounded-xl flex items-center justify-center"
           >
             <X className="w-4 h-4" />
-          </button>
+          </NeonPillButton>
         </div>
-      </div>
+      </GlassSurface>
     </div>
   );
 };

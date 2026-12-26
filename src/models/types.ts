@@ -251,9 +251,11 @@ export type UserNotificationKind =
   | 'friend_request'
   | 'friend_accepted'
   | 'game_invite'
-  | 'shared_world';
+  | 'shared_world'
+  | 'status_reply'
+  | 'status_reaction';
 
-export type UserNotificationTargetType = 'chat' | 'room' | 'call' | 'friends' | 'gaming';
+export type UserNotificationTargetType = 'chat' | 'room' | 'call' | 'friends' | 'gaming' | 'status';
 
 export type NotificationSoundProfile = 'zapp_classic' | 'crystal' | 'soft_bell' | 'arcade';
 
@@ -303,6 +305,89 @@ export interface CallPrivacySettings {
   silenceUnknownCallers: boolean;
   relayOnlyIce: boolean;
   updatedAt?: Timestamp;
+}
+
+export type StatusType = 'photo' | 'video' | 'text' | 'gradient' | 'emoji' | 'sticker';
+
+export type StatusPrivacyMode = 'contacts' | 'except' | 'only';
+
+export type StatusTextStyle = 'bold' | 'italic' | 'neon' | 'serif' | 'minimal';
+
+export type StatusStorageBackend = 'none' | 'firebase_storage' | 'firestore_inline';
+
+export interface StatusCropConfig {
+  x: number; // 0..100 focal point X percent
+  y: number; // 0..100 focal point Y percent
+  scale: number; // 0.5..3
+}
+
+export interface StatusPrivacySettings {
+  mode: StatusPrivacyMode;
+  excludedUids: string[];
+  allowedUids: string[];
+  updatedAt?: Timestamp;
+}
+
+export interface StatusItem {
+  id: string;
+  ownerUid: string;
+  type: StatusType;
+  caption: string;
+  text: string;
+  textStyle: StatusTextStyle;
+  background: string;
+  emojiId: string;
+  stickerId: string;
+  stickerLabel: string;
+  overlayEmojiIds: string[];
+  overlayStickerIds: string[];
+  mediaStoragePath: string;
+  mediaMimeType: string;
+  mediaFileName: string;
+  mediaSizeBytes: number;
+  mediaDurationSec: number;
+  inlineDataUrl: string;
+  storageBackend: StatusStorageBackend;
+  cropX: number;
+  cropY: number;
+  cropScale: number;
+  privacyMode: StatusPrivacyMode;
+  audienceUids: string[];
+  createdAt?: Timestamp;
+  expiresAt?: Timestamp;
+  createdAtMs?: number;
+  expiresAtMs?: number;
+}
+
+export interface StatusViewRecord {
+  viewerUid: string;
+  viewerName: string;
+  viewerPhotoUrl: string;
+  viewedAt?: Timestamp;
+  viewedAtMs?: number;
+}
+
+export interface StatusInteraction {
+  id: string;
+  statusId: string;
+  ownerUid: string;
+  actorUid: string;
+  actorName: string;
+  kind: 'reaction' | 'reply';
+  emoji: string;
+  text: string;
+  createdAt?: Timestamp;
+  createdAtMs?: number;
+}
+
+export interface StatusAuthorGroup {
+  ownerUid: string;
+  author: AppUser;
+  items: StatusItem[];
+  isOwn: boolean;
+  hasUnseen: boolean;
+  unseenCount: number;
+  latestCreatedAtMs: number;
 }
 
 export interface BlockedUserLink {
@@ -586,7 +671,7 @@ export interface AdminAuditLog {
   adminUid: string;
   adminEmail: string;
   action: string;
-  targetType: 'product' | 'affiliate' | 'points' | 'reward' | 'referral' | 'vr_config' | 'analytics' | 'admin' | 'report';
+  targetType: 'product' | 'affiliate' | 'points' | 'reward' | 'referral' | 'vr_config' | 'game_connector' | 'analytics' | 'admin' | 'report';
   targetId: string;
   summary: string;
   createdAt?: Timestamp;

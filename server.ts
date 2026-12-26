@@ -34,6 +34,42 @@ import type {
   VrUserAccessSnapshot,
   VrWorkspacePolicy,
 } from './src/core/vrFeaturePolicy.ts';
+import {
+  buildSharedLaunchUrl,
+  computeConnectorDashboardStats,
+  DEFAULT_API_CONFIG,
+  DEFAULT_DEEP_LINK_CONFIG,
+  DEFAULT_SDK_CONFIG,
+  GAME_CONNECTION_STATUSES,
+  getGamePublishMeta,
+  isOriginAllowed,
+  isPublishedGamePlayable,
+  isValidConnectorId,
+  toFutureHubListing,
+  toPublishedGameRecord,
+  validateBridgeEnvelope,
+  validateGameFormInput,
+  validatePublishPatch,
+  type ConnectedGameInviteRecord,
+  type ConnectedGameRecord,
+  type ConnectedGameSessionRecord,
+  type GameAchievementRecord,
+  type GameConfigurationRecord,
+  type GameConnectionLogRecord,
+  type GameConnectionStatus,
+  type GameProgressRecord,
+  type GameSessionRecord,
+  type PublishedGameRecord,
+} from './src/core/gameConnectorPolicy.ts';
+import {
+  decryptSecretEnvelope,
+  encryptSecretEnvelope,
+  generateConnectorApiSecret,
+  issueGameSessionToken,
+  runServerConnectionProbe,
+  verifyConnectorApiSignature,
+  verifyGameSessionToken,
+} from './src/core/gameConnectorServer.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -68,6 +104,48 @@ const FIRESTORE_DATABASE_ID = FIREBASE_CFG.databaseId;
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
+const PUSH_DATA_DIR = path.resolve(__dirname, '.data');
+const VAPID_CACHE_FILE = path.join(PUSH_DATA_DIR, 'vapid-keys.json');
+const PUSH_DEVICES_CACHE_FILE = path.join(PUSH_DATA_DIR, 'push-devices.json');
+
+function ensurePushDataDir(): void {
+  try {
+    fs.mkdirSync(PUSH_DATA_DIR, { recursive: true, mode: 0o700 });
+  } catch {
+    // Non-fatal in read-only filesystems
+  }
+}
+
+function loadOrCreatePersistentVapidKeys(): { publicKey: string; privateKey: string } {
+  try {
+    if (fs.existsSync(VAPID_CACHE_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(VAPID_CACHE_FILE, 'utf8')) as {
+        publicKey?: unknown;
+        privateKey?: unknown;
+      };
+      if (
+        typeof parsed.publicKey === 'string' &&
+        typeof parsed.privateKey === 'string' &&
+        parsed.publicKey.length >= 60 &&
+        parsed.privateKey.length >= 30
+      ) {
+        return { publicKey: parsed.publicKey, privateKey: parsed.privateKey };
+      }
+    }
+  } catch {
+    // Regenerate cleanly below
+  }
+
+  const generated = webpush.generateVAPIDKeys();
+  try {
+    ensurePushDataDir();
+    fs.writeFileSync(VAPID_CACHE_FILE, JSON.stringify(generated), { encoding: 'utf8', mode: 0o600 });
+  } catch {
+    // Continue with in-memory keys if filesystem is read-only
+  }
+  return generated;
+}
+
 const envVapidPublic = (process.env.VAPID_PUBLIC_KEY || '').trim();
 const envVapidPrivate = (process.env.VAPID_PRIVATE_KEY || '').trim();
 const envVapidSubject = (process.env.VAPID_SUBJECT || '').trim();
@@ -75,7 +153,7 @@ const envVapidSubject = (process.env.VAPID_SUBJECT || '').trim();
 const hasEnvVapid = Boolean(envVapidPublic && envVapidPrivate);
 const activeVapidKeys = hasEnvVapid
   ? { publicKey: envVapidPublic, privateKey: envVapidPrivate }
-  : webpush.generateVAPIDKeys();
+  : loadOrCreatePersistentVapidKeys();
 
 const vapidSubject =
   envVapidSubject && (envVapidSubject.startsWith('mailto:') || envVapidSubject.startsWith('https://'))
@@ -533,6 +611,82 @@ interface StoredPushDevice {
 
 const MAX_DEVICES_PER_USER = 8;
 const userPushDevices = new Map<string, Map<string, StoredPushDevice>>();
+let persistPushDevicesTimer: ReturnType<typeof setTimeout> | null = null;
+
+function flushPushDevicesToDisk(): void {
+  try {
+    ensurePushDataDir();
+    const serialized: Record<string, StoredPushDevice[]> = {};
+    for (const [uid, devices] of userPushDevices.entries()) {
+      if (devices.size > 0) {
+        serialized[uid] = Array.from(devices.values());
+      }
+    }
+    fs.writeFileSync(PUSH_DEVICES_CACHE_FILE, JSON.stringify(serialized), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+  } catch {
+    // Non-fatal in read-only filesystems
+  }
+}
+
+function schedulePersistPushDevices(): void {
+  if (persistPushDevicesTimer) return;
+  persistPushDevicesTimer = setTimeout(() => {
+    persistPushDevicesTimer = null;
+    flushPushDevicesToDisk();
+  }, 250);
+}
+
+function loadPushDevicesFromDisk(): void {
+  try {
+    if (!fs.existsSync(PUSH_DEVICES_CACHE_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(PUSH_DEVICES_CACHE_FILE, 'utf8')) as Record<
+      string,
+      Array<{
+        deviceId?: unknown;
+        subscription?: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } };
+        userAgent?: unknown;
+        updatedAtMs?: unknown;
+      }>
+    >;
+    if (!raw || typeof raw !== 'object') return;
+    for (const [uid, list] of Object.entries(raw)) {
+      if (!VALID_ID_RE.test(uid) || !Array.isArray(list)) continue;
+      for (const item of list.slice(0, MAX_DEVICES_PER_USER)) {
+        const devId = typeof item.deviceId === 'string' ? item.deviceId : '';
+        const endpoint = item.subscription?.endpoint;
+        const p256dh = item.subscription?.keys?.p256dh;
+        const authKey = item.subscription?.keys?.auth;
+        if (
+          VALID_DEVICE_ID_RE.test(devId) &&
+          isAllowedPushEndpoint(endpoint) &&
+          typeof p256dh === 'string' &&
+          VALID_B64URL_RE.test(p256dh) &&
+          typeof authKey === 'string' &&
+          VALID_B64URL_RE.test(authKey)
+        ) {
+          let devices = userPushDevices.get(uid);
+          if (!devices) {
+            devices = new Map<string, StoredPushDevice>();
+            userPushDevices.set(uid, devices);
+          }
+          devices.set(devId, {
+            deviceId: devId,
+            subscription: { endpoint, keys: { p256dh, auth: authKey } },
+            userAgent: typeof item.userAgent === 'string' ? item.userAgent.slice(0, 120) : '',
+            updatedAtMs: typeof item.updatedAtMs === 'number' ? item.updatedAtMs : Date.now(),
+          });
+        }
+      }
+    }
+  } catch {
+    // Ignore malformed disk cache
+  }
+}
+
+loadPushDevicesFromDisk();
 
 const senderRateBuckets = new Map<string, number[]>();
 const RATE_WINDOW_MS = 60_000;
@@ -589,6 +743,7 @@ function registerDeviceSubscription(
       devices.delete(oldest.deviceId);
     }
   }
+  schedulePersistPushDevices();
   return devices.size;
 }
 
@@ -756,6 +911,9 @@ async function dispatchWebPushToUids(
 
   if (jobs.length > 0) {
     await Promise.all(jobs);
+  }
+  if (pruned > 0) {
+    schedulePersistPushDevices();
   }
   return { sent, failed, pruned };
 }
@@ -1112,6 +1270,7 @@ async function createServer() {
     }
     const devices = userPushDevices.get(uid);
     devices?.delete(body.deviceId);
+    schedulePersistPushDevices();
     const deleted = await deletePushSubscriptionFromFirestore(uid, body.deviceId, idToken);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, registeredDevices: devices ? devices.size : 0, persistedDelete: deleted });
@@ -1895,6 +2054,1693 @@ async function createServer() {
       recordServerError(`/api/admin/vr/config/${featureParam}`, 503, 'Firestore REST unreachable');
       res.status(503).json({ error: 'Unable to reach Firestore to save VR configuration.' });
     }
+  }));
+
+  // -------------------------------------------------------------------------
+  // Zapp Universal Game Connector (Strictly Super Admin Isolated)
+  // Does NOT expose games to regular users or modify GamingWorldView.
+  // -------------------------------------------------------------------------
+  const gameBridgeReplayGuard = createReplayGuard({ ttlMs: 6 * 60 * 1000, maxEntries: 10000 });
+  const gameApiReplayGuard = createReplayGuard({ ttlMs: 6 * 60 * 1000, maxEntries: 10000 });
+  const revokedGameSessionIds = new Set<string>();
+  const activeApiSecretEnvelopes = new Map<string, { envelope: string; maxScorePerEvent: number }>();
+
+  const makeConnectorId = (prefix: string): string =>
+    `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+
+  const listFirestoreCollectionAsCaller = async (
+    collectionPath: string,
+    idToken: string,
+    pageSize = 100,
+  ): Promise<{ ok: true; docs: Array<{ id: string; data: Record<string, unknown> }> } | { ok: false; status: number }> => {
+    if (!FIREBASE_PROJECT_ID || !idToken) return { ok: false, status: 503 };
+    const url = `${firestoreDocBase()}/${collectionPath.split('/').map(encodeURIComponent).join('/')}?pageSize=${Math.min(200, Math.max(1, pageSize))}`;
+    try {
+      const resp = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Cache-Control': 'no-cache',
+        },
+        cache: 'no-store',
+      });
+      if (resp.status === 404) return { ok: true, docs: [] };
+      if (!resp.ok) return { ok: false, status: resp.status };
+      const json = (await resp.json()) as {
+        documents?: Array<{ name?: string; fields?: Record<string, FirestoreRestValue> }>;
+      };
+      const docs = (json.documents || []).map((doc) => {
+        const segs = (doc.name || '').split('/');
+        const id = segs[segs.length - 1] || '';
+        const data: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(doc.fields || {})) {
+          data[k] = decodeFirestoreValue(v);
+        }
+        return { id, data };
+      });
+      return { ok: true, docs };
+    } catch {
+      return { ok: false, status: 503 };
+    }
+  };
+
+  const commitFirestoreWritesAsCaller = async (
+    writes: Array<Record<string, unknown>>,
+    idToken: string,
+  ): Promise<{ ok: true } | { ok: false; status: number; message: string }> => {
+    if (!FIREBASE_PROJECT_ID || !idToken) {
+      return { ok: false, status: 503, message: 'Firebase configuration missing.' };
+    }
+    try {
+      const resp = await fetch(`${firestoreDocBase()}:commit`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ writes }),
+      });
+      if (!resp.ok) {
+        const txt = await resp.text().catch(() => '');
+        return {
+          ok: false,
+          status: resp.status === 403 ? 403 : resp.status === 400 ? 400 : 503,
+          message: txt.slice(0, 180) || 'Firestore commit rejected.',
+        };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, status: 503, message: 'Unable to reach Firestore.' };
+    }
+  };
+
+  const stripConfigSecrets = (raw: Record<string, unknown> | null, gameId: string): GameConfigurationRecord => {
+    const apiRaw = (raw?.apiConfig && typeof raw.apiConfig === 'object' ? raw.apiConfig : {}) as Record<string, unknown>;
+    const sdkRaw = (raw?.sdkConfig && typeof raw.sdkConfig === 'object' ? raw.sdkConfig : {}) as Record<string, unknown>;
+    const dlRaw = (raw?.deepLinkConfig && typeof raw.deepLinkConfig === 'object' ? raw.deepLinkConfig : {}) as Record<string, unknown>;
+    const hasSecret = Boolean(raw?.apiSecretHash) || apiRaw.hasApiSecret === true;
+    return {
+      gameId,
+      allowedOrigins: Array.isArray(raw?.allowedOrigins)
+        ? raw.allowedOrigins.filter((o): o is string => typeof o === 'string').slice(0, 10)
+        : [],
+      sdkConfig: {
+        ...DEFAULT_SDK_CONFIG,
+        ...sdkRaw,
+        sandboxPermissions: Array.isArray(sdkRaw.sandboxPermissions)
+          ? sdkRaw.sandboxPermissions.filter((s): s is string => typeof s === 'string')
+          : DEFAULT_SDK_CONFIG.sandboxPermissions,
+      },
+      apiConfig: {
+        ...DEFAULT_API_CONFIG,
+        ...apiRaw,
+        hasApiSecret: hasSecret,
+        apiKeyPrefix: typeof apiRaw.apiKeyPrefix === 'string' ? apiRaw.apiKeyPrefix : '',
+        secretRotatedAtMs: typeof apiRaw.secretRotatedAtMs === 'number' ? apiRaw.secretRotatedAtMs : 0,
+      },
+      deepLinkConfig: {
+        ...DEFAULT_DEEP_LINK_CONFIG,
+        ...dlRaw,
+      },
+      updatedByUid: typeof raw?.updatedByUid === 'string' ? raw.updatedByUid : '',
+      updatedAt: typeof raw?.updatedAt === 'string' ? raw.updatedAt : undefined,
+    };
+  };
+
+  const requireVerifiedSuperAdmin = async (
+    req: AuthedRequest,
+    res: Response,
+  ): Promise<{ user: VerifiedFirebaseUser; idToken: string } | null> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const user = req.authUser;
+    const authHeader = String(req.headers.authorization || '');
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!user || !idToken) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return null;
+    }
+    const isAdmin = await verifyIsSuperAdmin(user, idToken);
+    if (!isAdmin) {
+      res.status(403).json({ error: 'Super Admin verification required.' });
+      return null;
+    }
+    return { user, idToken };
+  };
+
+  const buildFieldsMap = (obj: Record<string, unknown>): Record<string, FirestoreRestValue> => {
+    const out: Record<string, FirestoreRestValue> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (v !== undefined) out[k] = encodeFirestoreValue(v);
+    }
+    return out;
+  };
+
+  const buildConnectorAuditWrite = (user: VerifiedFirebaseUser, action: string, targetId: string, summary: string) => {
+    const auditId = makeConnectorId('gcl');
+    return {
+      update: {
+        name: firestoreDocName(`adminAuditLogs/${auditId}`),
+        fields: buildFieldsMap({
+          adminUid: user.uid,
+          adminEmail: (user.email || '').slice(0, 254),
+          action: action.slice(0, 80),
+          targetType: 'game_connector',
+          targetId: targetId.slice(0, 128),
+          summary: summary.slice(0, 300),
+        }),
+      },
+      currentDocument: { exists: false },
+      updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+    };
+  };
+
+  const buildConnectionLogWrite = (params: {
+    gameId: string;
+    gameName: string;
+    actorUid: string;
+    eventType: string;
+    level: 'info' | 'warn' | 'error';
+    status: GameConnectionStatus;
+    httpStatus?: number;
+    latencyMs?: number;
+    diagnosticMessage: string;
+    details?: string;
+  }) => {
+    const logId = makeConnectorId('log');
+    return {
+      id: logId,
+      write: {
+        update: {
+          name: firestoreDocName(`gameConnectionLogs/${logId}`),
+          fields: buildFieldsMap({
+            id: logId,
+            gameId: params.gameId,
+            gameName: params.gameName.slice(0, 80),
+            actorUid: params.actorUid,
+            eventType: params.eventType.slice(0, 64),
+            level: params.level,
+            status: params.status,
+            httpStatus: params.httpStatus ?? 0,
+            latencyMs: params.latencyMs ?? 0,
+            diagnosticMessage: params.diagnosticMessage.slice(0, 400),
+            details: (params.details || '').slice(0, 600),
+            createdAtMs: Date.now(),
+          }),
+        },
+        currentDocument: { exists: false },
+        updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+      },
+    };
+  };
+
+  app.get('/api/admin/game-connector/overview', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const [gamesRes, configsRes, sessionsRes, logsRes] = await Promise.all([
+      listFirestoreCollectionAsCaller('connectedGames', admin.idToken, 100),
+      listFirestoreCollectionAsCaller('gameConfigurations', admin.idToken, 100),
+      listFirestoreCollectionAsCaller('gameSessions', admin.idToken, 100),
+      listFirestoreCollectionAsCaller('gameConnectionLogs', admin.idToken, 100),
+    ]);
+    if (!gamesRes.ok || !configsRes.ok || !sessionsRes.ok || !logsRes.ok) {
+      res.status(503).json({ error: 'Unable to load game connector records from Firestore.' });
+      return;
+    }
+
+    const games = gamesRes.docs
+      .map((d) => ({ ...(d.data as unknown as ConnectedGameRecord), id: d.id }))
+      .sort((a, b) => (b.lastTestedAtMs || 0) - (a.lastTestedAtMs || 0));
+
+    const configurations: Record<string, GameConfigurationRecord> = {};
+    for (const doc of configsRes.docs) {
+      const stripped = stripConfigSecrets(doc.data, doc.id);
+      configurations[doc.id] = stripped;
+      if (typeof doc.data.apiSecretEnvelope === 'string' && doc.data.apiSecretEnvelope) {
+        activeApiSecretEnvelopes.set(doc.id, {
+          envelope: doc.data.apiSecretEnvelope,
+          maxScorePerEvent: stripped.apiConfig.maxScorePerEvent,
+        });
+      }
+    }
+
+    const recentSessions = sessionsRes.docs
+      .map((d) => ({ ...(d.data as unknown as GameSessionRecord), id: d.id }))
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+      .slice(0, 50);
+
+    const recentLogs = logsRes.docs
+      .map((d) => ({ ...(d.data as unknown as GameConnectionLogRecord), id: d.id }))
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+      .slice(0, 80);
+
+    const nowMs = Date.now();
+    // Auto-promote any scheduled game whose publish timestamp has arrived.
+    const dueScheduledWrites: Array<Record<string, unknown>> = [];
+    for (const game of games) {
+      const meta = getGamePublishMeta(game);
+      if (meta.publishState === 'scheduled' && meta.scheduledPublishAtMs > 0 && meta.scheduledPublishAtMs <= nowMs && meta.enabled && game.status === 'connected') {
+        const cfg = configurations[game.id];
+        const publishedDoc = toPublishedGameRecord(game, cfg, nowMs);
+        if (publishedDoc) {
+          game.publishState = 'published';
+          game.publishedAtMs = publishedDoc.publishedAtMs;
+          game.scheduledPublishAtMs = 0;
+          game.publishedToHub = true;
+          dueScheduledWrites.push(
+            {
+              update: {
+                name: firestoreDocName(`connectedGames/${game.id}`),
+                fields: buildFieldsMap({
+                  publishState: 'published',
+                  publishedAtMs: publishedDoc.publishedAtMs,
+                  scheduledPublishAtMs: 0,
+                  publishedToHub: true,
+                  updatedByUid: admin.user.uid,
+                }),
+              },
+              updateMask: { fieldPaths: ['publishState', 'publishedAtMs', 'scheduledPublishAtMs', 'publishedToHub', 'updatedByUid'] },
+              updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+            },
+            {
+              update: {
+                name: firestoreDocName(`publishedGames/${game.id}`),
+                fields: buildFieldsMap(publishedDoc as unknown as Record<string, unknown>),
+              },
+              updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+            },
+            buildConnectionLogWrite({
+              gameId: game.id,
+              gameName: game.name,
+              actorUid: admin.user.uid,
+              eventType: 'GAME_SCHEDULED_PUBLISHED',
+              level: 'info',
+              status: game.status,
+              diagnosticMessage: 'Scheduled game reached its publish time and is now live in Connected Games.',
+            }).write,
+          );
+        }
+      }
+    }
+    if (dueScheduledWrites.length > 0) {
+      await commitFirestoreWritesAsCaller(dueScheduledWrites, admin.idToken);
+    }
+
+    const stats = computeConnectorDashboardStats(games, recentSessions.length);
+    res.json({ ok: true, stats, games, configurations, recentSessions, recentLogs });
+  }));
+
+  app.post('/api/admin/game-connector/games', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const validated = validateGameFormInput((req.body || {}) as Record<string, unknown>);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+
+    const gameId = makeConnectorId('game');
+    const nowMs = Date.now();
+    let oneTimeApiSecret: string | null = null;
+    const configPayload: Record<string, unknown> = {
+      gameId,
+      allowedOrigins: validated.config.allowedOrigins,
+      sdkConfig: validated.config.sdkConfig,
+      apiConfig: { ...validated.config.apiConfig },
+      deepLinkConfig: validated.config.deepLinkConfig,
+      updatedByUid: admin.user.uid,
+    };
+
+    if (validated.game.authMethod === 'api_hmac' || validated.game.integrationType === 'api') {
+      const secretData = generateConnectorApiSecret();
+      const envelope = encryptSecretEnvelope(secretData.plaintextSecret);
+      oneTimeApiSecret = secretData.plaintextSecret;
+      configPayload.apiSecretHash = secretData.secretHash;
+      configPayload.apiSecretSalt = secretData.secretSalt;
+      configPayload.apiSecretEnvelope = envelope;
+      (configPayload.apiConfig as Record<string, unknown>).apiKeyPrefix = secretData.keyPrefix;
+      (configPayload.apiConfig as Record<string, unknown>).hasApiSecret = true;
+      (configPayload.apiConfig as Record<string, unknown>).secretRotatedAtMs = nowMs;
+      activeApiSecretEnvelopes.set(gameId, {
+        envelope,
+        maxScorePerEvent: validated.config.apiConfig.maxScorePerEvent,
+      });
+    }
+
+    const gameRecord: Record<string, unknown> = {
+      id: gameId,
+      ...validated.game,
+      status: 'pending',
+      active: false,
+      publishedToHub: false,
+      publishState: 'draft',
+      enabled: true,
+      multiplayerSupported: false,
+      featured: false,
+      scheduledPublishAtMs: 0,
+      publishedAtMs: 0,
+      maxPlayers: 4,
+      lastDiagnosticMessage: 'Game registered as DRAFT. Run Test Connection and explicitly Publish when ready.',
+      lastTestedAtMs: 0,
+      createdByUid: admin.user.uid,
+      updatedByUid: admin.user.uid,
+    };
+
+    const logEntry = buildConnectionLogWrite({
+      gameId,
+      gameName: validated.game.name,
+      actorUid: admin.user.uid,
+      eventType: 'GAME_REGISTERED',
+      level: 'info',
+      status: 'pending',
+      diagnosticMessage: 'New external game connector registered (pending verification).',
+      details: `type=${validated.game.integrationType} launch=${validated.game.launchMode} auth=${validated.game.authMethod}`,
+    });
+
+    const commit = await commitFirestoreWritesAsCaller([
+      {
+        update: { name: firestoreDocName(`connectedGames/${gameId}`), fields: buildFieldsMap(gameRecord) },
+        currentDocument: { exists: false },
+        updateTransforms: [
+          { fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' },
+          { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+        ],
+      },
+      {
+        update: { name: firestoreDocName(`gameConfigurations/${gameId}`), fields: buildFieldsMap(configPayload) },
+        currentDocument: { exists: false },
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+      },
+      logEntry.write,
+      buildConnectorAuditWrite(admin.user, 'register_external_game', gameId, `Registered external game ${validated.game.name} (${validated.game.integrationType})`),
+    ], admin.idToken);
+
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+
+    res.status(201).json({
+      ok: true,
+      game: gameRecord,
+      configuration: stripConfigSecrets(configPayload, gameId),
+      oneTimeApiSecret,
+    });
+  }));
+
+  app.put('/api/admin/game-connector/games/:gameId', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const gameId = String(req.params.gameId || '').trim();
+    if (!isValidConnectorId(gameId)) {
+      res.status(400).json({ error: 'Invalid game identifier.' });
+      return;
+    }
+
+    const [existingGameRes, existingConfigRes] = await Promise.all([
+      readFirestoreDocAsCaller(`connectedGames/${gameId}`, admin.idToken),
+      readFirestoreDocAsCaller(`gameConfigurations/${gameId}`, admin.idToken),
+    ]);
+    if (!existingGameRes.ok || !existingGameRes.exists || !existingGameRes.data) {
+      res.status(404).json({ error: 'Connected game not found.' });
+      return;
+    }
+    const existingGame = existingGameRes.data;
+    const existingConfig = (existingConfigRes.ok && existingConfigRes.data) || {};
+
+    const validated = validateGameFormInput((req.body || {}) as Record<string, unknown>);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+
+    const existingApi = (existingConfig.apiConfig && typeof existingConfig.apiConfig === 'object' ? existingConfig.apiConfig : {}) as Record<string, unknown>;
+    const updatedApiConfig = {
+      ...validated.config.apiConfig,
+      apiKeyPrefix: typeof existingApi.apiKeyPrefix === 'string' ? existingApi.apiKeyPrefix : '',
+      hasApiSecret: Boolean(existingConfig.apiSecretHash) || existingApi.hasApiSecret === true,
+      secretRotatedAtMs: typeof existingApi.secretRotatedAtMs === 'number' ? existingApi.secretRotatedAtMs : 0,
+    };
+
+    const configPayload: Record<string, unknown> = {
+      gameId,
+      allowedOrigins: validated.config.allowedOrigins,
+      sdkConfig: validated.config.sdkConfig,
+      apiConfig: updatedApiConfig,
+      deepLinkConfig: validated.config.deepLinkConfig,
+      ...(typeof existingConfig.apiSecretHash === 'string' ? { apiSecretHash: existingConfig.apiSecretHash } : {}),
+      ...(typeof existingConfig.apiSecretSalt === 'string' ? { apiSecretSalt: existingConfig.apiSecretSalt } : {}),
+      ...(typeof existingConfig.apiSecretEnvelope === 'string' ? { apiSecretEnvelope: existingConfig.apiSecretEnvelope } : {}),
+      updatedByUid: admin.user.uid,
+    };
+
+    const existingMeta = getGamePublishMeta(existingGame as unknown as ConnectedGameRecord);
+    const urlChanged = existingGame.gameUrl !== validated.game.gameUrl || existingGame.launchMode !== validated.game.launchMode;
+    const nextStatus = urlChanged ? 'pending' : (String(existingGame.status || 'pending') as GameConnectionStatus);
+    const nextPublishState = urlChanged ? 'unpublished' : existingMeta.publishState;
+    const nextPublishedToHub = !urlChanged && nextPublishState === 'published' && existingMeta.enabled && nextStatus === 'connected';
+    const updatedGame: Record<string, unknown> = {
+      id: gameId,
+      ...validated.game,
+      status: GAME_CONNECTION_STATUSES.includes(nextStatus) ? nextStatus : 'pending',
+      active: urlChanged ? false : existingGame.active === true,
+      publishedToHub: nextPublishedToHub,
+      publishState: nextPublishState,
+      enabled: existingMeta.enabled,
+      multiplayerSupported: existingMeta.multiplayerSupported,
+      featured: existingMeta.featured,
+      scheduledPublishAtMs: urlChanged ? 0 : existingMeta.scheduledPublishAtMs,
+      publishedAtMs: existingMeta.publishedAtMs,
+      maxPlayers: existingMeta.maxPlayers,
+      lastDiagnosticMessage: urlChanged
+        ? 'Configuration URL or launch mode changed — unpublished safely; re-run Test Connection before re-publishing.'
+        : String(existingGame.lastDiagnosticMessage || ''),
+      lastTestedAtMs: typeof existingGame.lastTestedAtMs === 'number' ? existingGame.lastTestedAtMs : 0,
+      createdByUid: typeof existingGame.createdByUid === 'string' ? existingGame.createdByUid : admin.user.uid,
+      updatedByUid: admin.user.uid,
+    };
+
+    const logEntry = buildConnectionLogWrite({
+      gameId,
+      gameName: validated.game.name,
+      actorUid: admin.user.uid,
+      eventType: 'CONFIGURATION_SAVED',
+      level: urlChanged ? 'warn' : 'info',
+      status: updatedGame.status as GameConnectionStatus,
+      diagnosticMessage: urlChanged ? 'Config updated; unpublished & reset to pending for re-test.' : 'Game configuration saved.',
+      details: `origins=${validated.config.allowedOrigins.join(',')}`,
+    });
+
+    const mirrorDoc = toPublishedGameRecord(
+      updatedGame as unknown as ConnectedGameRecord,
+      stripConfigSecrets(configPayload, gameId),
+      Date.now(),
+    );
+    const mirrorWrite: Record<string, unknown> = mirrorDoc
+      ? {
+          update: {
+            name: firestoreDocName(`publishedGames/${gameId}`),
+            fields: buildFieldsMap(mirrorDoc as unknown as Record<string, unknown>),
+          },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+        }
+      : { delete: firestoreDocName(`publishedGames/${gameId}`) };
+
+    const commit = await commitFirestoreWritesAsCaller([
+      {
+        update: {
+          name: firestoreDocName(`connectedGames/${gameId}`),
+          fields: buildFieldsMap(updatedGame),
+        },
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+        updateMask: { fieldPaths: Object.keys(updatedGame) },
+      },
+      {
+        update: {
+          name: firestoreDocName(`gameConfigurations/${gameId}`),
+          fields: buildFieldsMap(configPayload),
+        },
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+      },
+      mirrorWrite,
+      logEntry.write,
+      buildConnectorAuditWrite(admin.user, 'update_external_game_config', gameId, `Updated config for ${validated.game.name}`),
+    ], admin.idToken);
+
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+
+    if (typeof configPayload.apiSecretEnvelope === 'string') {
+      activeApiSecretEnvelopes.set(gameId, {
+        envelope: configPayload.apiSecretEnvelope,
+        maxScorePerEvent: validated.config.apiConfig.maxScorePerEvent,
+      });
+    }
+
+    res.json({
+      ok: true,
+      game: updatedGame,
+      configuration: stripConfigSecrets(configPayload, gameId),
+    });
+  }));
+
+  app.post('/api/admin/game-connector/games/:gameId/rotate-secret', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const gameId = String(req.params.gameId || '').trim();
+    if (!isValidConnectorId(gameId)) {
+      res.status(400).json({ error: 'Invalid game identifier.' });
+      return;
+    }
+    const [gameRes, configRes] = await Promise.all([
+      readFirestoreDocAsCaller(`connectedGames/${gameId}`, admin.idToken),
+      readFirestoreDocAsCaller(`gameConfigurations/${gameId}`, admin.idToken),
+    ]);
+    if (!gameRes.ok || !gameRes.exists || !gameRes.data || !configRes.ok || !configRes.exists || !configRes.data) {
+      res.status(404).json({ error: 'Connected game configuration not found.' });
+      return;
+    }
+    const nowMs = Date.now();
+    const secretData = generateConnectorApiSecret();
+    const envelope = encryptSecretEnvelope(secretData.plaintextSecret);
+    const existingApi = (configRes.data.apiConfig && typeof configRes.data.apiConfig === 'object' ? configRes.data.apiConfig : {}) as Record<string, unknown>;
+    const updatedConfig: Record<string, unknown> = {
+      ...configRes.data,
+      gameId,
+      apiConfig: {
+        ...DEFAULT_API_CONFIG,
+        ...existingApi,
+        apiKeyPrefix: secretData.keyPrefix,
+        hasApiSecret: true,
+        secretRotatedAtMs: nowMs,
+      },
+      apiSecretHash: secretData.secretHash,
+      apiSecretSalt: secretData.secretSalt,
+      apiSecretEnvelope: envelope,
+      updatedByUid: admin.user.uid,
+    };
+    delete updatedConfig.updatedAt;
+
+    const logEntry = buildConnectionLogWrite({
+      gameId,
+      gameName: String(gameRes.data.name || gameId),
+      actorUid: admin.user.uid,
+      eventType: 'API_SECRET_ROTATED',
+      level: 'info',
+      status: (String(gameRes.data.status || 'pending') as GameConnectionStatus),
+      diagnosticMessage: `Rotated API HMAC secret (prefix ${secretData.keyPrefix}…).`,
+    });
+
+    const commit = await commitFirestoreWritesAsCaller([
+      {
+        update: { name: firestoreDocName(`gameConfigurations/${gameId}`), fields: buildFieldsMap(updatedConfig) },
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+      },
+      logEntry.write,
+      buildConnectorAuditWrite(admin.user, 'rotate_game_api_secret', gameId, `Rotated API HMAC secret for ${String(gameRes.data.name || gameId)}`),
+    ], admin.idToken);
+
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+    activeApiSecretEnvelopes.set(gameId, {
+      envelope,
+      maxScorePerEvent: typeof existingApi.maxScorePerEvent === 'number' ? existingApi.maxScorePerEvent : DEFAULT_API_CONFIG.maxScorePerEvent,
+    });
+
+    res.json({
+      ok: true,
+      oneTimeApiSecret: secretData.plaintextSecret,
+      configuration: stripConfigSecrets(updatedConfig, gameId),
+    });
+  }));
+
+  app.post('/api/admin/game-connector/games/:gameId/test', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const gameId = String(req.params.gameId || '').trim();
+    if (!isValidConnectorId(gameId)) {
+      res.status(400).json({ error: 'Invalid game identifier.' });
+      return;
+    }
+    const [gameRes, configRes] = await Promise.all([
+      readFirestoreDocAsCaller(`connectedGames/${gameId}`, admin.idToken),
+      readFirestoreDocAsCaller(`gameConfigurations/${gameId}`, admin.idToken),
+    ]);
+    if (!gameRes.ok || !gameRes.exists || !gameRes.data) {
+      res.status(404).json({ error: 'Connected game not found.' });
+      return;
+    }
+    const game = gameRes.data;
+    const cfg = stripConfigSecrets(configRes.ok ? configRes.data : null, gameId);
+    const hostOrigin = String(req.headers.origin || process.env.APP_URL || '').trim();
+
+    const diagnostic = await runServerConnectionProbe({
+      gameUrl: String(game.gameUrl || ''),
+      integrationType: String(game.integrationType || 'web') as ConnectedGameRecord['integrationType'],
+      launchMode: String(game.launchMode || 'iframe_sandbox') as ConnectedGameRecord['launchMode'],
+      fallbackUrl: cfg.deepLinkConfig.fallbackUrl,
+      hostOrigin,
+    });
+
+    const nowMs = Date.now();
+    const gamePatch: Record<string, unknown> = {
+      status: diagnostic.status,
+      lastDiagnosticMessage: diagnostic.message.slice(0, 400),
+      lastTestedAtMs: nowMs,
+      updatedByUid: admin.user.uid,
+    };
+
+    const logEntry = buildConnectionLogWrite({
+      gameId,
+      gameName: String(game.name || gameId),
+      actorUid: admin.user.uid,
+      eventType: 'CONNECTION_TEST',
+      level: diagnostic.status === 'connected' ? 'info' : 'error',
+      status: diagnostic.status,
+      httpStatus: diagnostic.httpStatus,
+      latencyMs: diagnostic.latencyMs,
+      diagnosticMessage: diagnostic.message,
+      details: `${diagnostic.framePolicyHeader}${diagnostic.warnings.length ? ` | ${diagnostic.warnings.join('; ')}` : ''}`,
+    });
+
+    await commitFirestoreWritesAsCaller([
+      {
+        update: { name: firestoreDocName(`connectedGames/${gameId}`), fields: buildFieldsMap(gamePatch) },
+        updateMask: { fieldPaths: Object.keys(gamePatch) },
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+      },
+      logEntry.write,
+    ], admin.idToken);
+
+    res.json({ ok: true, diagnostic, lastTestedAtMs: nowMs });
+  }));
+
+  app.post('/api/admin/game-connector/games/:gameId/status', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const gameId = String(req.params.gameId || '').trim();
+    if (!isValidConnectorId(gameId)) {
+      res.status(400).json({ error: 'Invalid game identifier.' });
+      return;
+    }
+    const action = String((req.body as Record<string, unknown>)?.action || '').trim();
+    if (!['activate', 'deactivate', 'disconnect'].includes(action)) {
+      res.status(400).json({ error: 'Action must be activate, deactivate, or disconnect.' });
+      return;
+    }
+
+    const gameRes = await readFirestoreDocAsCaller(`connectedGames/${gameId}`, admin.idToken);
+    if (!gameRes.ok || !gameRes.exists || !gameRes.data) {
+      res.status(404).json({ error: 'Connected game not found.' });
+      return;
+    }
+    const game = gameRes.data;
+    if (action === 'activate' && game.status !== 'connected') {
+      res.status(400).json({
+        error: 'Game cannot be activated until Test Connection succeeds with status CONNECTED.',
+      });
+      return;
+    }
+
+    const nextActive = action === 'activate';
+    const nextStatus: GameConnectionStatus =
+      action === 'disconnect' ? 'disconnected' : (String(game.status || 'pending') as GameConnectionStatus);
+    const message =
+      action === 'activate'
+        ? 'Game activated by Super Admin (remains hidden from public Games Hub until explicitly published).'
+        : action === 'deactivate'
+          ? 'Game deactivated by Super Admin.'
+          : 'Game disconnected by Super Admin.';
+
+    const patch: Record<string, unknown> = {
+      active: nextActive,
+      status: nextStatus,
+      ...(action !== 'activate' ? { publishedToHub: false, publishState: 'unpublished' } : {}),
+      lastDiagnosticMessage: message,
+      updatedByUid: admin.user.uid,
+    };
+
+    const logEntry = buildConnectionLogWrite({
+      gameId,
+      gameName: String(game.name || gameId),
+      actorUid: admin.user.uid,
+      eventType: action === 'activate' ? 'GAME_ACTIVATED' : action === 'deactivate' ? 'GAME_DEACTIVATED' : 'GAME_DISCONNECTED',
+      level: action === 'disconnect' ? 'warn' : 'info',
+      status: nextStatus,
+      diagnosticMessage: message,
+    });
+
+    const statusWrites: Array<Record<string, unknown>> = [
+      {
+        update: { name: firestoreDocName(`connectedGames/${gameId}`), fields: buildFieldsMap(patch) },
+        updateMask: { fieldPaths: Object.keys(patch) },
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+      },
+      logEntry.write,
+      buildConnectorAuditWrite(admin.user, `game_${action}`, gameId, `${action} game ${String(game.name || gameId)}`),
+    ];
+    if (action !== 'activate') {
+      statusWrites.push({ delete: firestoreDocName(`publishedGames/${gameId}`) });
+    }
+
+    const commit = await commitFirestoreWritesAsCaller(statusWrites, admin.idToken);
+
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+    res.json({ ok: true, active: nextActive, status: nextStatus, message });
+  }));
+
+  // Admin Publishing & Availability Controls (strictly server-verified Super Admin)
+  app.post('/api/admin/game-connector/games/:gameId/publish', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const gameId = String(req.params.gameId || '').trim();
+    if (!isValidConnectorId(gameId)) {
+      res.status(400).json({ error: 'Invalid game identifier.' });
+      return;
+    }
+    const [gameRes, configRes] = await Promise.all([
+      readFirestoreDocAsCaller(`connectedGames/${gameId}`, admin.idToken),
+      readFirestoreDocAsCaller(`gameConfigurations/${gameId}`, admin.idToken),
+    ]);
+    if (!gameRes.ok || !gameRes.exists || !gameRes.data) {
+      res.status(404).json({ error: 'Connected game not found.' });
+      return;
+    }
+
+    const existingGame = { ...(gameRes.data as unknown as ConnectedGameRecord), id: gameId };
+    const validated = validatePublishPatch((req.body || {}) as Record<string, unknown>, existingGame, Date.now());
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+
+    const patch = validated.patch;
+    const nowMs = Date.now();
+    const mergedGame: ConnectedGameRecord = {
+      ...existingGame,
+      ...patch,
+      active: patch.publishState === 'published' && patch.enabled ? true : existingGame.active,
+      updatedByUid: admin.user.uid,
+    };
+
+    const cfg = stripConfigSecrets(configRes.ok ? configRes.data : null, gameId);
+    const publishedDoc = toPublishedGameRecord(mergedGame, cfg, nowMs);
+
+    const gameUpdateFields: Record<string, unknown> = {
+      ...patch,
+      active: mergedGame.active,
+      updatedByUid: admin.user.uid,
+    };
+
+    const eventLabel =
+      publishedDoc
+        ? 'GAME_PUBLISHED'
+        : patch.publishState === 'scheduled'
+          ? 'GAME_PUBLISH_SCHEDULED'
+          : patch.publishState === 'draft'
+            ? 'GAME_SET_DRAFT'
+            : 'GAME_UNPUBLISHED';
+
+    const msg =
+      publishedDoc
+        ? `Published to Connected Games in Zapp Rooms (multiplayer=${patch.multiplayerSupported}, featured=${patch.featured}).`
+        : patch.publishState === 'scheduled'
+          ? `Scheduled to publish at ${new Date(patch.scheduledPublishAtMs).toISOString()}.`
+          : !patch.enabled
+            ? 'Game disabled and removed from public Connected Games listing.'
+            : patch.publishState === 'draft'
+              ? 'Moved back to DRAFT (hidden from users).'
+              : 'Unpublished and removed from public Connected Games listing.';
+
+    const logEntry = buildConnectionLogWrite({
+      gameId,
+      gameName: existingGame.name,
+      actorUid: admin.user.uid,
+      eventType: eventLabel,
+      level: publishedDoc ? 'info' : 'warn',
+      status: existingGame.status,
+      diagnosticMessage: msg,
+    });
+
+    const writes: Array<Record<string, unknown>> = [
+      {
+        update: {
+          name: firestoreDocName(`connectedGames/${gameId}`),
+          fields: buildFieldsMap(gameUpdateFields),
+        },
+        updateMask: { fieldPaths: Object.keys(gameUpdateFields) },
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+      },
+      publishedDoc
+        ? {
+            update: {
+              name: firestoreDocName(`publishedGames/${gameId}`),
+              fields: buildFieldsMap(publishedDoc as unknown as Record<string, unknown>),
+            },
+            updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+          }
+        : { delete: firestoreDocName(`publishedGames/${gameId}`) },
+      logEntry.write,
+      buildConnectorAuditWrite(admin.user, eventLabel.toLowerCase(), gameId, msg),
+    ];
+
+    const commit = await commitFirestoreWritesAsCaller(writes, admin.idToken);
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      game: mergedGame,
+      published: Boolean(publishedDoc),
+      publishedGame: publishedDoc,
+      message: msg,
+    });
+  }));
+
+  app.get('/api/admin/game-connector/games/:gameId/logs', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const gameId = String(req.params.gameId || '').trim();
+    if (!isValidConnectorId(gameId)) {
+      res.status(400).json({ error: 'Invalid game identifier.' });
+      return;
+    }
+    const logsRes = await listFirestoreCollectionAsCaller('gameConnectionLogs', admin.idToken, 150);
+    if (!logsRes.ok) {
+      res.status(503).json({ error: 'Could not read connection logs.' });
+      return;
+    }
+    const logs = logsRes.docs
+      .map((d) => ({ ...(d.data as unknown as GameConnectionLogRecord), id: d.id }))
+      .filter((l) => l.gameId === gameId)
+      .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0))
+      .slice(0, 60);
+    res.json({ ok: true, logs });
+  }));
+
+  app.post('/api/admin/game-connector/games/:gameId/test-session', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const gameId = String(req.params.gameId || '').trim();
+    if (!isValidConnectorId(gameId)) {
+      res.status(400).json({ error: 'Invalid game identifier.' });
+      return;
+    }
+    const [gameRes, configRes] = await Promise.all([
+      readFirestoreDocAsCaller(`connectedGames/${gameId}`, admin.idToken),
+      readFirestoreDocAsCaller(`gameConfigurations/${gameId}`, admin.idToken),
+    ]);
+    if (!gameRes.ok || !gameRes.exists || !gameRes.data) {
+      res.status(404).json({ error: 'Connected game not found.' });
+      return;
+    }
+    const cfg = stripConfigSecrets(configRes.ok ? configRes.data : null, gameId);
+    const origin = cfg.allowedOrigins[0] || String(req.headers.origin || '').trim() || 'https://sandbox.zapp.invalid';
+    const sessionId = makeConnectorId('sess');
+    const nowMs = Date.now();
+    const { token, claims } = issueGameSessionToken({
+      gameId,
+      sessionId,
+      uid: admin.user.uid,
+      origin,
+      isAdminTest: true,
+      ttlMinutes: cfg.sdkConfig.sessionTtlMinutes,
+    });
+
+    const sessionRecord: GameSessionRecord = {
+      id: sessionId,
+      gameId,
+      gameName: String(gameRes.data.name || gameId),
+      uid: admin.user.uid,
+      origin,
+      status: 'active',
+      isAdminTest: true,
+      tokenJti: claims.jti,
+      expiresAtMs: claims.exp,
+      lastEventType: 'GAME_LAUNCHED',
+      lastScore: 0,
+      lastLevel: 1,
+      eventCount: 0,
+      createdAtMs: nowMs,
+    };
+
+    const logEntry = buildConnectionLogWrite({
+      gameId,
+      gameName: sessionRecord.gameName,
+      actorUid: admin.user.uid,
+      eventType: 'TEST_SESSION_ISSUED',
+      level: 'info',
+      status: (String(gameRes.data.status || 'pending') as GameConnectionStatus),
+      diagnosticMessage: `Issued short-lived Admin test session (${sessionId}), expires in ${cfg.sdkConfig.sessionTtlMinutes}m.`,
+    });
+
+    const commit = await commitFirestoreWritesAsCaller([
+      {
+        update: { name: firestoreDocName(`gameSessions/${sessionId}`), fields: buildFieldsMap(sessionRecord as unknown as Record<string, unknown>) },
+        currentDocument: { exists: false },
+        updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+      },
+      logEntry.write,
+    ], admin.idToken);
+
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+
+    res.status(201).json({
+      ok: true,
+      sessionToken: token,
+      session: sessionRecord,
+      allowedOrigins: cfg.allowedOrigins,
+    });
+  }));
+
+  app.post('/api/admin/game-connector/sessions/:sessionId/revoke', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    const admin = await requireVerifiedSuperAdmin(req, res);
+    if (!admin) return;
+    const sessionId = String(req.params.sessionId || '').trim();
+    if (!isValidConnectorId(sessionId)) {
+      res.status(400).json({ error: 'Invalid session identifier.' });
+      return;
+    }
+    revokedGameSessionIds.add(sessionId);
+
+    const sessRes = await readFirestoreDocAsCaller(`gameSessions/${sessionId}`, admin.idToken);
+    if (sessRes.ok && sessRes.exists && sessRes.data) {
+      const logEntry = buildConnectionLogWrite({
+        gameId: String(sessRes.data.gameId || 'unknown'),
+        gameName: String(sessRes.data.gameName || 'External Game'),
+        actorUid: admin.user.uid,
+        eventType: 'SESSION_REVOKED',
+        level: 'warn',
+        status: 'connected',
+        diagnosticMessage: `Session ${sessionId} revoked immediately by Super Admin.`,
+      });
+      await commitFirestoreWritesAsCaller([
+        {
+          update: {
+            name: firestoreDocName(`gameSessions/${sessionId}`),
+            fields: buildFieldsMap({ status: 'revoked', lastEventType: 'SESSION_EXPIRED' }),
+          },
+          updateMask: { fieldPaths: ['status', 'lastEventType'] },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+        },
+        logEntry.write,
+      ], admin.idToken);
+    }
+
+    res.json({ ok: true, sessionId, status: 'revoked' });
+  }));
+
+  // Validated Universal Game Bridge Event Endpoint
+  app.post('/api/game-bridge/events', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const authHeader = String(req.headers.authorization || '');
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const user = req.authUser!;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const sessionToken = typeof body.sessionToken === 'string' ? body.sessionToken : '';
+    const reportedOrigin = typeof body.origin === 'string' ? body.origin.trim() : '';
+
+    const tokenCheck = verifyGameSessionToken(sessionToken);
+    if (!tokenCheck.ok) {
+      res.status(401).json({ error: tokenCheck.error });
+      return;
+    }
+    const claims = tokenCheck.claims;
+    if (claims.uid !== user.uid) {
+      res.status(403).json({ error: 'Session token does not belong to the authenticated account.' });
+      return;
+    }
+    if (revokedGameSessionIds.has(claims.sessionId)) {
+      res.status(403).json({ error: 'This game session has been revoked.' });
+      return;
+    }
+
+    const envCheck = validateBridgeEnvelope(body.envelope);
+    if (!envCheck.ok) {
+      res.status(400).json({ error: envCheck.error });
+      return;
+    }
+    const env = envCheck.envelope;
+    if (env.gameId !== claims.gameId || env.sessionId !== claims.sessionId) {
+      res.status(403).json({ error: 'Bridge event does not match the signed game session.' });
+      return;
+    }
+    if (gameBridgeReplayGuard.hasOrRecord(`${claims.sessionId}:${env.eventId}`)) {
+      res.status(409).json({ error: 'Duplicate bridge event rejected.' });
+      return;
+    }
+
+    // Strict origin verification (test sandbox sessions must still match declared session origin).
+    const isAdminTestLoopback = claims.isAdminTest && reportedOrigin === claims.origin;
+    if (!isAdminTestLoopback && reportedOrigin && claims.origin && !isOriginAllowed(reportedOrigin, [claims.origin])) {
+      res.status(403).json({ error: 'Event origin is not authorized for this game session.' });
+      return;
+    }
+
+    const isAdmin = await verifyIsSuperAdmin(user, idToken);
+    let persisted = false;
+    if (isAdmin) {
+      const sessRes = await readFirestoreDocAsCaller(`gameSessions/${claims.sessionId}`, idToken);
+      if (!sessRes.ok || !sessRes.exists || !sessRes.data) {
+        res.status(404).json({ error: 'Game session record not found.' });
+        return;
+      }
+      if (sessRes.data.status === 'revoked') {
+        revokedGameSessionIds.add(claims.sessionId);
+        res.status(403).json({ error: 'This game session has been revoked.' });
+        return;
+      }
+
+      const prevCount = typeof sessRes.data.eventCount === 'number' ? sessRes.data.eventCount : 0;
+      const prevScore = typeof sessRes.data.lastScore === 'number' ? sessRes.data.lastScore : 0;
+      const prevLevel = typeof sessRes.data.lastLevel === 'number' ? sessRes.data.lastLevel : 1;
+      const nextScore = typeof env.payload.score === 'number' ? Math.max(prevScore, env.payload.score) : prevScore;
+      const nextLevel = typeof env.payload.level === 'number'
+        ? Math.max(prevLevel, env.payload.level)
+        : typeof env.payload.currentLevel === 'number'
+          ? Math.max(prevLevel, env.payload.currentLevel)
+          : prevLevel;
+      const nextStatus =
+        env.type === 'GAME_CLOSED' ? 'closed' : env.type === 'SESSION_EXPIRED' ? 'expired' : 'active';
+
+      const writes: Array<Record<string, unknown>> = [
+        {
+          update: {
+            name: firestoreDocName(`gameSessions/${claims.sessionId}`),
+            fields: buildFieldsMap({
+              status: nextStatus,
+              lastEventType: env.type,
+              lastScore: nextScore,
+              lastLevel: nextLevel,
+              eventCount: prevCount + 1,
+            }),
+          },
+          updateMask: { fieldPaths: ['status', 'lastEventType', 'lastScore', 'lastLevel', 'eventCount'] },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+        },
+      ];
+
+      if (['SCORE_UPDATED', 'LEVEL_COMPLETED', 'GAME_PROGRESS_UPDATED'].includes(env.type)) {
+        const progressId = `${claims.gameId}_${user.uid}`;
+        const progressDoc: GameProgressRecord = {
+          id: progressId,
+          gameId: claims.gameId,
+          uid: user.uid,
+          highestScore: nextScore,
+          currentLevel: nextLevel,
+          levelsCompleted: env.type === 'LEVEL_COMPLETED' ? nextLevel : Math.max(0, nextLevel - 1),
+          progressPercent: typeof env.payload.progressPercent === 'number' ? env.payload.progressPercent : 0,
+          totalSessions: 1,
+          lastVerifiedSource: claims.isAdminTest ? 'admin_test' : 'bridge_verified',
+        };
+        writes.push({
+          update: {
+            name: firestoreDocName(`gameProgress/${progressId}`),
+            fields: buildFieldsMap(progressDoc as unknown as Record<string, unknown>),
+          },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+        });
+      }
+
+      if (env.type === 'ACHIEVEMENT_UNLOCKED' && typeof env.payload.achievementCode === 'string') {
+        const achId = `${claims.gameId}_${user.uid}_${env.payload.achievementCode}`.slice(0, 180);
+        const achDoc: GameAchievementRecord = {
+          id: achId,
+          gameId: claims.gameId,
+          uid: user.uid,
+          achievementCode: env.payload.achievementCode,
+          title: String(env.payload.title || env.payload.achievementCode),
+          verifiedSource: claims.isAdminTest ? 'admin_test' : 'bridge_verified',
+          unlockedAtMs: Date.now(),
+        };
+        writes.push({
+          update: {
+            name: firestoreDocName(`gameAchievements/${achId}`),
+            fields: buildFieldsMap(achDoc as unknown as Record<string, unknown>),
+          },
+          updateTransforms: [{ fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' }],
+        });
+      }
+
+      writes.push(
+        buildConnectionLogWrite({
+          gameId: claims.gameId,
+          gameName: String(sessRes.data.gameName || claims.gameId),
+          actorUid: user.uid,
+          eventType: `BRIDGE_${env.type}`,
+          level: 'info',
+          status: 'connected',
+          diagnosticMessage: `Verified ${env.type} event (${claims.isAdminTest ? 'Admin test harness' : 'Bridge'}).`,
+          details: JSON.stringify(env.payload).slice(0, 260),
+        }).write,
+      );
+
+      const commit = await commitFirestoreWritesAsCaller(writes, idToken);
+      persisted = commit.ok;
+    }
+
+    res.json({
+      ok: true,
+      acceptedEvent: env.type,
+      eventId: env.eventId,
+      persisted,
+      rewardsGranted: false, // Zapp wallet points are never granted from untrusted client bridge events.
+    });
+  }));
+
+  // Backend-to-Backend API Connector HMAC Sync Endpoint
+  app.post('/api/game-connector/api-sync', wrapAsync(async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const gameId = String(req.headers['x-zapp-game-id'] || '').trim();
+    const timestamp = String(req.headers['x-zapp-timestamp'] || '').trim();
+    const nonce = String(req.headers['x-zapp-nonce'] || '').trim();
+    const signature = String(req.headers['x-zapp-signature'] || '').trim();
+    if (!isValidConnectorId(gameId) || !timestamp || !nonce || !signature) {
+      res.status(401).json({ error: 'Missing required API Connector authentication headers.' });
+      return;
+    }
+    if (gameApiReplayGuard.hasOrRecord(`${gameId}:${nonce}`)) {
+      res.status(409).json({ error: 'Replayed API sync nonce rejected.' });
+      return;
+    }
+    const cached = activeApiSecretEnvelopes.get(gameId);
+    const plaintextSecret = cached ? decryptSecretEnvelope(cached.envelope) : null;
+    if (!plaintextSecret) {
+      res.status(401).json({ error: 'Game API secret is not active on this server instance. Reload connector overview as Super Admin or rotate the secret.' });
+      return;
+    }
+    const rawBody = JSON.stringify(req.body || {});
+    const valid = verifyConnectorApiSignature({
+      timestamp,
+      nonce,
+      rawBody,
+      providedSignature: signature,
+      apiSecretPlaintext: plaintextSecret,
+    });
+    if (!valid) {
+      res.status(401).json({ error: 'Invalid HMAC-SHA256 API signature or stale timestamp.' });
+      return;
+    }
+    res.json({
+      ok: true,
+      verified: true,
+      gameId,
+      note: 'HMAC signature verified. Persistent settlement requires server IAM credentials when deployed beyond Starter Tier.',
+    });
+  }));
+
+  // =========================================================================
+  // Connected Games Player Ecosystem — Shared Sessions & Multiplayer Invites
+  // All endpoints require Firebase Auth, verify live publishedGames state,
+  // and bind HMAC-SHA256 tokens to the exact shared sessionId.
+  // =========================================================================
+
+  app.post('/api/connected-games/sessions', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const authHeader = String(req.headers.authorization || '');
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const user = req.authUser!;
+    const body = (req.body || {}) as Record<string, unknown>;
+    const gameId = String(body.gameId || '').trim();
+    const requestMultiplayer = body.multiplayer === true;
+    const hostName = String(body.hostName || user.email?.split('@')[0] || 'Player').slice(0, 60);
+
+    if (!isValidConnectorId(gameId)) {
+      res.status(400).json({ error: 'Invalid game identifier.' });
+      return;
+    }
+
+    const pubRes = await readFirestoreDocAsCaller(`publishedGames/${gameId}`, idToken);
+    if (!pubRes.ok || !pubRes.exists || !pubRes.data) {
+      res.status(403).json({ error: 'This game is not currently published.', code: 'GAME_UNPUBLISHED' });
+      return;
+    }
+    const pubGame = { ...(pubRes.data as unknown as PublishedGameRecord), id: gameId };
+    if (!isPublishedGamePlayable(pubGame)) {
+      res.status(403).json({ error: 'This game is currently disabled or unpublished.', code: 'GAME_UNPUBLISHED' });
+      return;
+    }
+    if (requestMultiplayer && !pubGame.multiplayerSupported) {
+      res.status(400).json({ error: 'This game does not support multiplayer sessions.' });
+      return;
+    }
+
+    const sessionId = makeConnectorId('cgs');
+    const nowMs = Date.now();
+    const ttlMinutes = Math.max(10, Math.min(180, pubGame.sessionTtlMinutes || 45));
+    const expiresAtMs = nowMs + ttlMinutes * 60 * 1000;
+    const origin = pubGame.externalOrigin || pubGame.allowedOrigins?.[0] || '';
+    const isMultiplayer = requestMultiplayer && pubGame.multiplayerSupported;
+
+    const sessionRecord: ConnectedGameSessionRecord = {
+      id: sessionId,
+      sessionId,
+      gameId,
+      gameName: pubGame.name,
+      gameLogoUrl: pubGame.logoUrl || '',
+      hostUid: user.uid,
+      hostName,
+      invitedUids: [],
+      participantUids: [user.uid],
+      status: isMultiplayer ? 'waiting' : 'active',
+      multiplayer: isMultiplayer,
+      origin,
+      maxPlayers: Math.max(2, Math.min(16, pubGame.maxPlayers || 4)),
+      createdAtMs: nowMs,
+      expiresAtMs,
+      updatedAtMs: nowMs,
+    };
+
+    const commit = await commitFirestoreWritesAsCaller([
+      {
+        update: {
+          name: firestoreDocName(`connectedGameSessions/${sessionId}`),
+          fields: buildFieldsMap(sessionRecord as unknown as Record<string, unknown>),
+        },
+        currentDocument: { exists: false },
+      },
+    ], idToken);
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+
+    const { token } = issueGameSessionToken({
+      gameId,
+      sessionId,
+      uid: user.uid,
+      origin,
+      isAdminTest: false,
+      ttlMinutes,
+      role: 'host',
+      multiplayer: isMultiplayer,
+    });
+    const launchUrl = buildSharedLaunchUrl(pubGame.gameUrl, {
+      sessionId,
+      gameId,
+      role: 'host',
+      multiplayer: isMultiplayer,
+      launchMode: pubGame.launchMode,
+    });
+
+    res.status(201).json({
+      ok: true,
+      session: sessionRecord,
+      sessionToken: token,
+      launchUrl,
+      role: 'host' as const,
+      allowedOrigins: pubGame.allowedOrigins || (origin ? [origin] : []),
+    });
+  }));
+
+  app.post('/api/connected-games/sessions/:sessionId/invite', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const authHeader = String(req.headers.authorization || '');
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const user = req.authUser!;
+    const sessionId = String(req.params.sessionId || '').trim();
+    const body = (req.body || {}) as Record<string, unknown>;
+    const rawToUids = Array.isArray(body.toUids) ? body.toUids : [];
+    const fromName = String(body.fromName || user.email?.split('@')[0] || 'Friend').slice(0, 60);
+    const friendNames = (body.friendNames && typeof body.friendNames === 'object' ? body.friendNames : {}) as Record<string, unknown>;
+
+    if (!isValidConnectorId(sessionId)) {
+      res.status(400).json({ error: 'Invalid session identifier.' });
+      return;
+    }
+
+    const sessRes = await readFirestoreDocAsCaller(`connectedGameSessions/${sessionId}`, idToken);
+    if (!sessRes.ok || !sessRes.exists || !sessRes.data) {
+      res.status(404).json({ error: 'Game session not found.' });
+      return;
+    }
+    const session = { ...(sessRes.data as unknown as ConnectedGameSessionRecord), id: sessionId };
+    const nowMs = Date.now();
+    if (session.expiresAtMs <= nowMs) {
+      res.status(410).json({ error: 'This game session has expired.', code: 'SESSION_EXPIRED' });
+      return;
+    }
+    if (['closed', 'expired', 'game_unpublished'].includes(session.status)) {
+      res.status(410).json({ error: 'This game session is no longer active.' });
+      return;
+    }
+    if (session.hostUid !== user.uid && !session.participantUids.includes(user.uid)) {
+      res.status(403).json({ error: 'Only session participants can invite friends.' });
+      return;
+    }
+
+    const pubRes = await readFirestoreDocAsCaller(`publishedGames/${session.gameId}`, idToken);
+    if (!pubRes.ok || !pubRes.exists || !pubRes.data) {
+      res.status(403).json({ error: 'This game has been unpublished.', code: 'GAME_UNPUBLISHED' });
+      return;
+    }
+    const pubGame = { ...(pubRes.data as unknown as PublishedGameRecord), id: session.gameId };
+    if (!isPublishedGamePlayable(pubGame) || !pubGame.multiplayerSupported) {
+      res.status(403).json({ error: 'Multiplayer invitations are unavailable for this game.' });
+      return;
+    }
+
+    const existingInvited = new Set(Array.isArray(session.invitedUids) ? session.invitedUids : []);
+    const existingParticipants = new Set(Array.isArray(session.participantUids) ? session.participantUids : []);
+    const targets = [...new Set(
+      rawToUids
+        .filter((uid): uid is string => typeof uid === 'string' && isValidConnectorId(uid))
+        .filter((uid) => uid !== user.uid && !existingParticipants.has(uid)),
+    )].slice(0, 10);
+
+    if (targets.length === 0) {
+      res.status(400).json({ error: 'Select at least one friend who is not already in this session.' });
+      return;
+    }
+
+    const inviteExpiresAtMs = Math.min(session.expiresAtMs, nowMs + 15 * 60 * 1000);
+    const createdInvites: ConnectedGameInviteRecord[] = [];
+    const writes: Array<Record<string, unknown>> = [];
+
+    for (const toUid of targets) {
+      existingInvited.add(toUid);
+      const inviteId = makeConnectorId('cgi');
+      const inv: ConnectedGameInviteRecord = {
+        id: inviteId,
+        sessionId,
+        gameId: session.gameId,
+        gameName: session.gameName,
+        gameLogoUrl: session.gameLogoUrl || '',
+        fromUid: user.uid,
+        fromName,
+        toUid,
+        toName: String(friendNames[toUid] || 'Friend').slice(0, 60),
+        status: 'pending',
+        createdAtMs: nowMs,
+        expiresAtMs: inviteExpiresAtMs,
+        updatedAtMs: nowMs,
+      };
+      createdInvites.push(inv);
+      writes.push({
+        update: {
+          name: firestoreDocName(`connectedGameInvites/${inviteId}`),
+          fields: buildFieldsMap(inv as unknown as Record<string, unknown>),
+        },
+        currentDocument: { exists: false },
+      });
+    }
+
+    const nextInvitedUids = [...existingInvited].slice(0, 32);
+    writes.push({
+      update: {
+        name: firestoreDocName(`connectedGameSessions/${sessionId}`),
+        fields: buildFieldsMap({
+          invitedUids: nextInvitedUids,
+          multiplayer: true,
+          updatedAtMs: nowMs,
+        }),
+      },
+      updateMask: { fieldPaths: ['invitedUids', 'multiplayer', 'updatedAtMs'] },
+    });
+
+    const commit = await commitFirestoreWritesAsCaller(writes, idToken);
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+
+    res.status(201).json({ ok: true, invites: createdInvites, invitedUids: nextInvitedUids });
+  }));
+
+  app.post('/api/connected-games/invites/:inviteId/respond', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const authHeader = String(req.headers.authorization || '');
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const user = req.authUser!;
+    const inviteId = String(req.params.inviteId || '').trim();
+    const action = String((req.body as Record<string, unknown>)?.action || '').trim();
+
+    if (!isValidConnectorId(inviteId) || !['accept', 'decline'].includes(action)) {
+      res.status(400).json({ error: 'Invalid invite response request.' });
+      return;
+    }
+
+    const invRes = await readFirestoreDocAsCaller(`connectedGameInvites/${inviteId}`, idToken);
+    if (!invRes.ok || !invRes.exists || !invRes.data) {
+      res.status(404).json({ error: 'Invitation not found.' });
+      return;
+    }
+    const invite = { ...(invRes.data as unknown as ConnectedGameInviteRecord), id: inviteId };
+    if (invite.toUid !== user.uid) {
+      res.status(403).json({ error: 'You cannot respond to another user’s invitation.' });
+      return;
+    }
+
+    const nowMs = Date.now();
+    if (action === 'decline') {
+      const commit = await commitFirestoreWritesAsCaller([
+        {
+          update: {
+            name: firestoreDocName(`connectedGameInvites/${inviteId}`),
+            fields: buildFieldsMap({ status: 'declined', updatedAtMs: nowMs }),
+          },
+          updateMask: { fieldPaths: ['status', 'updatedAtMs'] },
+        },
+      ], idToken);
+      if (!commit.ok) {
+        res.status(commit.status).json({ error: commit.message });
+        return;
+      }
+      res.json({ ok: true, status: 'declined', sessionId: invite.sessionId, gameId: invite.gameId });
+      return;
+    }
+
+    if (invite.expiresAtMs <= nowMs) {
+      await commitFirestoreWritesAsCaller([
+        {
+          update: {
+            name: firestoreDocName(`connectedGameInvites/${inviteId}`),
+            fields: buildFieldsMap({ status: 'expired', updatedAtMs: nowMs }),
+          },
+          updateMask: { fieldPaths: ['status', 'updatedAtMs'] },
+        },
+      ], idToken);
+      res.status(410).json({ error: 'This invitation has expired.', code: 'INVITE_EXPIRED' });
+      return;
+    }
+
+    const [sessRes, pubRes] = await Promise.all([
+      readFirestoreDocAsCaller(`connectedGameSessions/${invite.sessionId}`, idToken),
+      readFirestoreDocAsCaller(`publishedGames/${invite.gameId}`, idToken),
+    ]);
+    if (!pubRes.ok || !pubRes.exists || !pubRes.data || !isPublishedGamePlayable(pubRes.data as unknown as PublishedGameRecord)) {
+      res.status(403).json({ error: 'This game is no longer published.', code: 'GAME_UNPUBLISHED' });
+      return;
+    }
+    if (!sessRes.ok || !sessRes.exists || !sessRes.data) {
+      res.status(404).json({ error: 'The game session no longer exists.' });
+      return;
+    }
+    const session = { ...(sessRes.data as unknown as ConnectedGameSessionRecord), id: invite.sessionId };
+    if (session.expiresAtMs <= nowMs || ['closed', 'expired', 'game_unpublished'].includes(session.status)) {
+      res.status(410).json({ error: 'This game session has already ended.' });
+      return;
+    }
+    const participants = Array.isArray(session.participantUids) ? [...session.participantUids] : [];
+    if (!participants.includes(user.uid)) {
+      if (participants.length >= Math.max(2, session.maxPlayers || 4)) {
+        res.status(409).json({ error: 'This game session is already full.' });
+        return;
+      }
+      participants.push(user.uid);
+    }
+
+    const commit = await commitFirestoreWritesAsCaller([
+      {
+        update: {
+          name: firestoreDocName(`connectedGameInvites/${inviteId}`),
+          fields: buildFieldsMap({ status: 'accepted', updatedAtMs: nowMs }),
+        },
+        updateMask: { fieldPaths: ['status', 'updatedAtMs'] },
+      },
+      {
+        update: {
+          name: firestoreDocName(`connectedGameSessions/${invite.sessionId}`),
+          fields: buildFieldsMap({
+            participantUids: participants,
+            status: 'active',
+            updatedAtMs: nowMs,
+          }),
+        },
+        updateMask: { fieldPaths: ['participantUids', 'status', 'updatedAtMs'] },
+      },
+    ], idToken);
+
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+    res.json({ ok: true, status: 'accepted', sessionId: invite.sessionId, gameId: invite.gameId });
+  }));
+
+  app.post('/api/connected-games/sessions/:sessionId/join', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const authHeader = String(req.headers.authorization || '');
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const user = req.authUser!;
+    const sessionId = String(req.params.sessionId || '').trim();
+    if (!isValidConnectorId(sessionId)) {
+      res.status(400).json({ error: 'Invalid session identifier.' });
+      return;
+    }
+
+    const sessRes = await readFirestoreDocAsCaller(`connectedGameSessions/${sessionId}`, idToken);
+    if (!sessRes.ok || !sessRes.exists || !sessRes.data) {
+      res.status(404).json({ error: 'Game session not found.' });
+      return;
+    }
+    const session = { ...(sessRes.data as unknown as ConnectedGameSessionRecord), id: sessionId };
+    const isAuthorized =
+      session.hostUid === user.uid ||
+      (Array.isArray(session.participantUids) && session.participantUids.includes(user.uid)) ||
+      (Array.isArray(session.invitedUids) && session.invitedUids.includes(user.uid));
+    if (!isAuthorized) {
+      res.status(403).json({ error: 'You are not invited to this game session.' });
+      return;
+    }
+
+    const nowMs = Date.now();
+    if (session.expiresAtMs <= nowMs) {
+      res.status(410).json({ error: 'This game session has expired.', code: 'SESSION_EXPIRED' });
+      return;
+    }
+    if (session.status === 'closed' || session.status === 'game_unpublished') {
+      res.status(410).json({ error: 'This game session has ended.', code: 'SESSION_CLOSED' });
+      return;
+    }
+
+    const pubRes = await readFirestoreDocAsCaller(`publishedGames/${session.gameId}`, idToken);
+    if (!pubRes.ok || !pubRes.exists || !pubRes.data || !isPublishedGamePlayable(pubRes.data as unknown as PublishedGameRecord)) {
+      await commitFirestoreWritesAsCaller([
+        {
+          update: {
+            name: firestoreDocName(`connectedGameSessions/${sessionId}`),
+            fields: buildFieldsMap({ status: 'game_unpublished', updatedAtMs: nowMs }),
+          },
+          updateMask: { fieldPaths: ['status', 'updatedAtMs'] },
+        },
+      ], idToken);
+      res.status(403).json({ error: 'Admin unpublished this game.', code: 'GAME_UNPUBLISHED' });
+      return;
+    }
+    const pubGame = { ...(pubRes.data as unknown as PublishedGameRecord), id: session.gameId };
+
+    const participants = Array.isArray(session.participantUids) ? [...session.participantUids] : [];
+    if (!participants.includes(user.uid)) {
+      if (participants.length >= Math.max(2, session.maxPlayers || 4)) {
+        res.status(409).json({ error: 'Session is full.' });
+        return;
+      }
+      participants.push(user.uid);
+      await commitFirestoreWritesAsCaller([
+        {
+          update: {
+            name: firestoreDocName(`connectedGameSessions/${sessionId}`),
+            fields: buildFieldsMap({ participantUids: participants, status: 'active', updatedAtMs: nowMs }),
+          },
+          updateMask: { fieldPaths: ['participantUids', 'status', 'updatedAtMs'] },
+        },
+      ], idToken);
+    }
+
+    const role: 'host' | 'guest' = session.hostUid === user.uid ? 'host' : 'guest';
+    const remainingMinutes = Math.max(5, Math.min(180, Math.ceil((session.expiresAtMs - nowMs) / 60000)));
+    const origin = pubGame.externalOrigin || pubGame.allowedOrigins?.[0] || session.origin || '';
+    const { token } = issueGameSessionToken({
+      gameId: session.gameId,
+      sessionId,
+      uid: user.uid,
+      origin,
+      isAdminTest: false,
+      ttlMinutes: remainingMinutes,
+      role,
+      multiplayer: session.multiplayer,
+    });
+    const launchUrl = buildSharedLaunchUrl(pubGame.gameUrl, {
+      sessionId,
+      gameId: session.gameId,
+      role,
+      multiplayer: session.multiplayer,
+      launchMode: pubGame.launchMode,
+    });
+
+    res.json({
+      ok: true,
+      session: { ...session, participantUids: participants, status: participants.length > 1 ? 'active' : session.status },
+      sessionToken: token,
+      launchUrl,
+      role,
+      game: pubGame,
+    });
+  }));
+
+  app.post('/api/connected-games/sessions/:sessionId/leave', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const authHeader = String(req.headers.authorization || '');
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const user = req.authUser!;
+    const sessionId = String(req.params.sessionId || '').trim();
+    if (!isValidConnectorId(sessionId)) {
+      res.status(400).json({ error: 'Invalid session identifier.' });
+      return;
+    }
+
+    const sessRes = await readFirestoreDocAsCaller(`connectedGameSessions/${sessionId}`, idToken);
+    if (!sessRes.ok || !sessRes.exists || !sessRes.data) {
+      res.status(404).json({ error: 'Game session not found.' });
+      return;
+    }
+    const session = { ...(sessRes.data as unknown as ConnectedGameSessionRecord), id: sessionId };
+    const nextParticipants = (Array.isArray(session.participantUids) ? session.participantUids : []).filter(
+      (uid) => uid !== user.uid,
+    );
+    const shouldClose = session.hostUid === user.uid || nextParticipants.length === 0;
+    const nextStatus = shouldClose ? 'closed' : session.status;
+    const nowMs = Date.now();
+
+    const commit = await commitFirestoreWritesAsCaller([
+      {
+        update: {
+          name: firestoreDocName(`connectedGameSessions/${sessionId}`),
+          fields: buildFieldsMap({
+            participantUids: nextParticipants,
+            status: nextStatus,
+            updatedAtMs: nowMs,
+          }),
+        },
+        updateMask: { fieldPaths: ['participantUids', 'status', 'updatedAtMs'] },
+      },
+    ], idToken);
+    if (!commit.ok) {
+      res.status(commit.status).json({ error: commit.message });
+      return;
+    }
+    res.json({ ok: true, sessionId, status: nextStatus, participantUids: nextParticipants });
+  }));
+
+  // Games Hub Catalog Contract — returns published & enabled Connected Games.
+  app.get('/api/game-connector/hub-catalog', requireFirebaseAuth, wrapAsync(async (req: AuthedRequest, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const authHeader = String(req.headers.authorization || '');
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const pubRes = await listFirestoreCollectionAsCaller('publishedGames', idToken, 50);
+    if (pubRes.ok) {
+      const listings = pubRes.docs
+        .map((d) => ({ ...(d.data as unknown as PublishedGameRecord), id: d.id }))
+        .filter((g) => isPublishedGamePlayable(g));
+      res.json({ ok: true, games: listings });
+      return;
+    }
+    const isAdmin = await verifyIsSuperAdmin(req.authUser!, idToken);
+    if (!isAdmin) {
+      res.json({ ok: true, games: [] });
+      return;
+    }
+    const gamesRes = await listFirestoreCollectionAsCaller('connectedGames', idToken, 50);
+    if (!gamesRes.ok) {
+      res.json({ ok: true, games: [] });
+      return;
+    }
+    const listings = gamesRes.docs
+      .map((d) => toFutureHubListing({ ...(d.data as unknown as ConnectedGameRecord), id: d.id }))
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+    res.json({ ok: true, games: listings });
   }));
 
   // Clean JSON 404 for unknown API routes (never return index.html for /api/*)

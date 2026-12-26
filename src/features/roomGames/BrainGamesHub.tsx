@@ -25,6 +25,13 @@ import {
   getWoodenPictureAsset,
   WOODEN_FRAME_TEXTURE,
 } from './games/woodenPuzzle/woodenPuzzleAssets';
+import {
+  GlassSurface,
+  NeonPillButton,
+  SearchPillInput,
+  SegmentedPillTabs,
+  SheetModalFrame,
+} from '../../components/ui';
 
 export interface BrainGamesHubProps {
   roomId: string;
@@ -220,12 +227,16 @@ export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
 
       {/* Open Wooden Puzzle Sessions in this Room */}
       {playableSessions.length > 0 && (
-        <div className="zapp-card rounded-2xl p-4 border border-[#c69546]/45 space-y-2.5">
-          <p className="text-xs font-bold tracking-tight">
+        <GlassSurface
+          radius="2xl"
+          padding="md"
+          className="border-[var(--zapp-accent)]/40 space-y-2.5"
+        >
+          <p className="text-xs font-bold tracking-tight text-[var(--zapp-text)]">
             Active Wooden Puzzle Matches
           </p>
           {joinNotice && (
-            <p className="text-xs text-rose-500">{joinNotice}</p>
+            <p className="text-xs text-rose-400">{joinNotice}</p>
           )}
           <div className="space-y-2">
             {playableSessions.map((sess) => {
@@ -234,13 +245,13 @@ export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
               return (
                 <div
                   key={sess.sessionId}
-                  className="zapp-surface rounded-xl px-3.5 py-2.5 border border-[var(--zapp-border)] flex items-center justify-between gap-3"
+                  className="zapp-glass rounded-2xl px-3.5 py-2.5 border border-[var(--zapp-border)] flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold truncate">
+                    <p className="text-sm font-semibold truncate text-[var(--zapp-text)]">
                       {hostName}&apos;s Wooden Puzzle
                     </p>
-                    <p className="text-xs text-[var(--zapp-muted)] tabular-nums">
+                    <p className="text-xs text-[var(--zapp-text-muted)] tabular-nums">
                       {sess.config.mode === 'ffa'
                         ? `${sess.config.maxPlayers}-Player Battle`
                         : sess.config.mode.toUpperCase()}{' '}
@@ -248,29 +259,28 @@ export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
                       {sess.status === 'active' ? 'In progress' : 'Open lobby'}
                     </p>
                   </div>
-                  <button
-                    type="button"
+                  <NeonPillButton
+                    variant="primary"
+                    size="sm"
                     disabled={joiningSessionId === sess.sessionId}
+                    loading={joiningSessionId === sess.sessionId}
+                    leadingIcon={<Play className="w-3.5 h-3.5" />}
                     onClick={() => void handleJoinSession(sess)}
-                    className="zapp-btn-primary min-h-[44px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
                   >
-                    <Play className="w-3.5 h-3.5" />
                     {isJoined ? 'Resume' : 'Join'}
-                  </button>
+                  </NeonPillButton>
                 </div>
               );
             })}
           </div>
-        </div>
+        </GlassSurface>
       )}
 
       {/* Featured Playable Spotlight: Wooden Puzzle */}
-      <div
-        className="relative overflow-hidden rounded-2xl border border-[#c69546]/45 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-        style={{
-          background:
-            'linear-gradient(135deg, rgba(139,90,43,0.18) 0%, var(--zapp-card) 58%, var(--zapp-surface) 100%)',
-        }}
+      <GlassSurface
+        radius="2xl"
+        padding="md"
+        className="relative overflow-hidden border-[var(--zapp-accent)]/40 shadow-[0_0_24px_rgba(34,211,238,0.12)] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       >
         <div className="flex items-center gap-4 min-w-0">
           <div
@@ -292,101 +302,85 @@ export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
             </div>
           </div>
           <div className="min-w-0 space-y-1">
-            <p className="text-[11px] font-semibold text-[#c69546]">
+            <p className="text-[11px] font-semibold zapp-icon-accent">
               Featured · Playable Now
             </p>
-            <h3 className="text-lg font-bold tracking-tight text-[var(--zapp-text)] truncate">
+            <h3 className="text-lg font-extrabold tracking-tight text-[var(--zapp-text)] truncate">
               Wooden Puzzle
             </h3>
-            <p className="text-xs text-[var(--zapp-muted)] max-w-md leading-relaxed">
+            <p className="text-xs text-[var(--zapp-text-muted)] max-w-md leading-relaxed">
               Handcrafted 16, 24, or 30-piece boards across pictures, numbers, alphabet, shapes, and diagrams for 2–4 players.
             </p>
           </div>
         </div>
-        <button
-          type="button"
+        <NeonPillButton
+          variant="primary"
+          leadingIcon={<Play className="w-3.5 h-3.5 fill-current" />}
           onClick={() => {
             setActiveWoodenSessionId(null);
             setShowWoodenMatch(true);
           }}
-          className="min-h-[44px] px-5 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-2 shrink-0 text-[#fff8e7] shadow-md transition-opacity hover:opacity-95 active:scale-[0.99]"
-          style={{
-            background: 'linear-gradient(135deg, #8b5a2b 0%, #c69546 100%)',
-          }}
         >
-          <Play className="w-3.5 h-3.5 fill-current" />
           Play Wooden Puzzle
-        </button>
-      </div>
+        </NeonPillButton>
+      </GlassSurface>
 
-      <div className="zapp-card rounded-2xl p-4 sm:p-5 border border-[var(--zapp-border)] space-y-4">
+      <GlassSurface radius="2xl" padding="md" className="space-y-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Brain className="w-5 h-5 text-[var(--zapp-accent)] shrink-0" />
+            <span className="w-9 h-9 rounded-full zapp-icon-circle flex items-center justify-center shrink-0">
+              <Brain className="w-4.5 h-4.5 zapp-icon-accent" />
+            </span>
             <div>
-              <h3 className="text-base font-bold tracking-tight">
+              <h3 className="text-base font-bold tracking-tight text-[var(--zapp-text)]">
                 Brain Games Hub
               </h3>
-              <p className="text-xs text-[var(--zapp-muted)]">
+              <p className="text-xs text-[var(--zapp-text-muted)]">
                 16 multiplayer titles · 15 additional modules planned
               </p>
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--zapp-muted)] shrink-0 tabular-nums">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--zapp-text-muted)] shrink-0 tabular-nums">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             1 of 16 playable
           </div>
         </div>
 
         {/* Search & Mode Filter */}
-        <div className="flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-[var(--zapp-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search the 16 brain games..."
-              aria-label="Search brain games"
-              className="zapp-input w-full min-h-[44px] pl-10 pr-3.5 rounded-xl text-sm"
-            />
-          </div>
+        <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center">
+          <SearchPillInput
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onClear={() => setSearchQuery('')}
+            placeholder="Search the 16 brain games..."
+            aria-label="Search brain games"
+            containerClassName="flex-1"
+          />
 
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] overflow-x-auto">
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: '1v1', label: '1v1' },
-                { id: '2v2', label: '2v2' },
-                { id: 'ffa', label: '2–4P' },
-              ] as const
-            ).map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() => setSelectedMode(mode.id)}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  selectedMode === mode.id
-                    ? 'zapp-btn-primary'
-                    : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                }`}
-              >
-                {mode.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedPillTabs<BrainGameMode | 'all'>
+            size="sm"
+            value={selectedMode}
+            onChange={setSelectedMode}
+            ariaLabel="Filter brain games by mode"
+            items={[
+              { id: 'all', label: 'All' },
+              { id: '1v1', label: '1v1' },
+              { id: '2v2', label: '2v2' },
+              { id: 'ffa', label: '2–4P' },
+            ]}
+          />
         </div>
 
         {/* Category Filter */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto zapp-no-scrollbar pb-0.5">
           <button
             type="button"
             onClick={() => setSelectedCategory('all')}
-            className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold border whitespace-nowrap transition-colors ${
+            className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
               selectedCategory === 'all'
-                ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)] text-[var(--zapp-text)]'
-                : 'border-[var(--zapp-border)] text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
+                ? 'zapp-pill-primary'
+                : 'zapp-pill-secondary'
             }`}
           >
             All ({BRAIN_GAME_REGISTRY.length})
@@ -396,10 +390,10 @@ export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
               key={cat.id}
               type="button"
               onClick={() => setSelectedCategory(cat.id)}
-              className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold border whitespace-nowrap transition-colors ${
+              className={`min-h-[36px] px-3.5 rounded-full text-xs font-semibold whitespace-nowrap transition ${
                 selectedCategory === cat.id
-                  ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)] text-[var(--zapp-text)]'
-                  : 'border-[var(--zapp-border)] text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
+                  ? 'zapp-pill-primary'
+                  : 'zapp-pill-secondary'
               }`}
             >
               {cat.shortLabel}
@@ -409,10 +403,10 @@ export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
 
         {/* Game Catalog Grid */}
         {filteredGames.length === 0 ? (
-          <div className="zapp-surface rounded-2xl border border-dashed border-[var(--zapp-border)] p-8 text-center space-y-1.5">
-            <Users className="w-6 h-6 mx-auto text-[var(--zapp-muted)]" />
-            <p className="text-sm font-semibold">No matching brain games</p>
-            <p className="text-xs text-[var(--zapp-muted)]">
+          <div className="zapp-glass rounded-2xl border border-dashed border-[var(--zapp-border)] p-8 text-center space-y-1.5">
+            <Users className="w-6 h-6 mx-auto text-[var(--zapp-text-muted)]" />
+            <p className="text-sm font-semibold text-[var(--zapp-text)]">No matching brain games</p>
+            <p className="text-xs text-[var(--zapp-text-muted)]">
               Clear your search or select another category.
             </p>
           </div>
@@ -423,71 +417,46 @@ export const BrainGamesHub: React.FC<BrainGamesHubProps> = ({
             ))}
           </div>
         )}
-      </div>
+      </GlassSurface>
 
       {/* Honest Planned Module Info Modal */}
       {previewGame && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={previewGame.title}
+        <SheetModalFrame
+          open
+          title={previewGame.title}
+          subtitle={`Game ${String(previewGame.order).padStart(2, '0')} · ${previewGame.skillFocus}`}
+          leading={<BrainGameIcon iconKey={previewGame.iconKey} className="w-4 h-4 zapp-icon-accent" />}
+          onClose={() => setPreviewGame(null)}
+          maxWidthClass="max-w-md"
+          footer={
+            <NeonPillButton
+              variant="primary"
+              fullWidth
+              onClick={() => setPreviewGame(null)}
+            >
+              Got it
+            </NeonPillButton>
+          }
         >
-          <div className="zapp-card w-full max-w-md rounded-3xl p-5 space-y-4 border border-[var(--zapp-border)] shadow-2xl">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className="w-11 h-11 rounded-xl flex items-center justify-center text-white shrink-0"
-                  style={{
-                    background:
-                      'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-                  }}
-                >
-                  <BrainGameIcon iconKey={previewGame.iconKey} className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs text-[var(--zapp-muted)]">
-                    Game {String(previewGame.order).padStart(2, '0')} · {previewGame.skillFocus}
-                  </p>
-                  <h4 className="text-base font-bold truncate">{previewGame.title}</h4>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewGame(null)}
-                aria-label="Close game info"
-                className="zapp-btn-secondary min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-sm text-[var(--zapp-muted)] leading-relaxed">
+          <div className="space-y-4">
+            <p className="text-sm text-[var(--zapp-text-muted)] leading-relaxed">
               {previewGame.shortDescription}
             </p>
 
-            <div className="zapp-surface rounded-xl border border-[var(--zapp-border)] p-3.5 text-xs space-y-1.5">
+            <GlassSurface radius="2xl" padding="md" className="text-xs space-y-1.5">
               <p className="font-semibold text-[var(--zapp-text)]">
                 Planned Module — Not Implemented Yet
               </p>
-              <p className="text-[var(--zapp-muted)]">
+              <p className="text-[var(--zapp-text-muted)]">
                 Modes:{' '}
                 {previewGame.supportedModes
                   .map((m) => (m === 'ffa' ? '2–4 Players' : m.toUpperCase()))
                   .join(', ')}
                 {' · '}Difficulties: {previewGame.supportedDifficulties.join(', ')}
               </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setPreviewGame(null)}
-              className="zapp-btn-primary w-full min-h-[44px] rounded-xl text-sm font-semibold"
-            >
-              Got it
-            </button>
+            </GlassSurface>
           </div>
-        </div>
+        </SheetModalFrame>
       )}
     </div>
   );

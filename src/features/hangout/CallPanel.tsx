@@ -14,7 +14,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { UserAvatar } from '../../components/UserAvatar';
+import { AvatarHalo, GlassSurface, NeonPillButton } from '../../components/ui';
 import { CALL_LIMITS } from '../../core/constants';
 import { AppUser, CallParticipant } from '../../models/types';
 import {
@@ -22,6 +22,7 @@ import {
   canOpenAndroidAppSettings,
   openAndroidAppSettings,
 } from '../../services/mediaPermissions';
+import { useZappTheme } from '../../theme/ThemeProvider';
 const RealityStudioSheet = React.lazy(() =>
   import('../reality/RealityStudioSheet').then((m) => ({ default: m.RealityStudioSheet })),
 );
@@ -54,8 +55,8 @@ const VideoStreamTile: React.FC<{
     <div
       className={`relative rounded-2xl overflow-hidden border aspect-video flex flex-col items-center justify-center transition-all ${
         speaking
-          ? 'border-[var(--zapp-primary)] zapp-speaking-ring bg-[var(--zapp-surface)]'
-          : 'border-[var(--zapp-border)] bg-[var(--zapp-surface)]/80'
+          ? 'border-cyan-400/75 zapp-speaking-ring bg-[#071929]/90 shadow-[0_0_24px_rgba(34,211,238,0.28)]'
+          : 'border-[var(--zapp-border)] bg-[var(--zapp-surface)]/75'
       }`}
     >
       {hasLiveVideo ? (
@@ -68,8 +69,14 @@ const VideoStreamTile: React.FC<{
         />
       ) : (
         <div className="flex flex-col items-center gap-2 p-4">
-          <div className={`rounded-full p-0.5 ${speaking ? 'zapp-speaking-ring' : ''}`}>
-            <UserAvatar photoUrl={user?.photoUrl} name={label} size="md" />
+          <div className={`rounded-full ${speaking ? 'zapp-speaking-ring' : ''}`}>
+            <AvatarHalo
+              photoUrl={user?.photoUrl}
+              name={label}
+              size="md"
+              ring={speaking ? 'cyan' : 'muted'}
+              glow={speaking}
+            />
           </div>
           <span className="text-[11px] font-medium text-[var(--zapp-muted)]">
             {muted ? 'Muted' : speaking ? 'Speaking' : 'Listening'}
@@ -78,14 +85,14 @@ const VideoStreamTile: React.FC<{
       )}
 
       {/* Bottom Nameplate Overlay */}
-      <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-2 px-2.5 py-1 rounded-xl bg-black/55 backdrop-blur-md text-white">
+      <div className="absolute inset-x-2 bottom-2 flex items-center justify-between gap-2 px-3 py-1 rounded-full bg-[#041220]/75 border border-white/10 backdrop-blur-md text-white">
         <span className="text-[11px] font-semibold truncate">{label}</span>
         <div className="flex items-center gap-1 shrink-0">
           {videoEnabled && <Video className="w-3 h-3 text-emerald-400" />}
           {muted ? (
             <MicOff className="w-3 h-3 text-amber-400" />
           ) : (
-            <Mic className={`w-3 h-3 ${speaking ? 'text-emerald-400' : 'text-white/80'}`} />
+            <Mic className={`w-3 h-3 ${speaking ? 'text-cyan-300' : 'text-white/80'}`} />
           )}
         </div>
       </div>
@@ -102,38 +109,80 @@ export const ActiveCallStrip: React.FC<{
   onToggleVideo?: () => void;
   onLeave: () => void;
 }> = ({ roomName, participants, isMuted, isVideoOn, onToggleMute, onToggleVideo, onLeave }) => {
+  const { isMaterialSkin, activeMaterial } = useZappTheme();
   const speakingCount = participants.filter((p) => p.speaking && !p.muted).length;
   const anyVideo = participants.some((p) => p.videoEnabled);
 
   return (
     <div
-      style={{
-        background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-        color: 'var(--zapp-button-text)',
-        boxShadow: '0 8px 24px -10px rgba(var(--zapp-glow-rgb), 0.7)',
-      }}
-      className="relative z-20 px-4 py-2.5 flex items-center justify-between gap-4 border-b border-white/20"
+      className={`relative z-20 px-4 py-2.5 flex items-center justify-between gap-3 border-b ${
+        isMaterialSkin
+          ? 'wn-wood-plank'
+          : 'border-cyan-400/25 backdrop-blur-xl'
+      }`}
+      style={
+        isMaterialSkin
+          ? undefined
+          : {
+              background:
+                'linear-gradient(90deg, rgba(8,47,73,0.92) 0%, rgba(14,116,144,0.88) 55%, rgba(15,118,110,0.88) 100%)',
+              boxShadow: '0 8px 26px -12px rgba(34,211,238,0.5)',
+            }
+      }
     >
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-          {anyVideo ? <Video className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+      <div
+        className="flex items-center gap-3 min-w-0"
+        style={{ color: activeMaterial ? activeMaterial.preview.barText : '#ffffff' }}
+      >
+        <div
+          className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 border ${
+            isMaterialSkin
+              ? ''
+              : 'bg-cyan-400/20 border-cyan-300/35'
+          }`}
+          style={
+            activeMaterial
+              ? {
+                  backgroundColor: 'var(--mat-socket-bg, #4f260d)',
+                  borderColor: activeMaterial.preview.highlightColor,
+                  color: activeMaterial.preview.highlightColor,
+                }
+              : undefined
+          }
+        >
+          {anyVideo ? (
+            <Video className="w-4 h-4" />
+          ) : (
+            <Volume2 className="w-4 h-4" />
+          )}
         </div>
         <div className="min-w-0">
-          <p className="text-xs font-semibold truncate">
+          <p className="text-xs font-bold truncate">
             {anyVideo ? 'Group Video Call' : 'Group Voice Call'} · {roomName}
           </p>
-          <p className="text-[11px] opacity-85 truncate">
+          <p
+            className="text-[11px] truncate tabular-nums opacity-90"
+            style={
+              activeMaterial
+                ? { color: activeMaterial.preview.highlightColor }
+                : { color: 'rgba(207,250,254,0.85)' }
+            }
+          >
             {participants.length}/{CALL_LIMITS.MAX_GROUP_CALL_PARTICIPANTS} in call
             {speakingCount > 0 ? ` · ${speakingCount} speaking` : ''}
           </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
           onClick={onToggleMute}
-          className="h-9 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95"
+          className={`h-9 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
+            isMuted
+              ? 'bg-amber-500/90 border-amber-300/50 text-white'
+              : 'bg-white/12 hover:bg-white/22 border-white/20 text-white'
+          }`}
         >
           {isMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
           <span className="hidden sm:inline">{isMuted ? 'Unmute' : 'Mute'}</span>
@@ -142,20 +191,24 @@ export const ActiveCallStrip: React.FC<{
           <button
             type="button"
             onClick={onToggleVideo}
-            className="h-9 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95"
+            className={`h-9 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 ${
+              isVideoOn
+                ? 'bg-cyan-400/30 border-cyan-200/50 text-white'
+                : 'bg-white/12 hover:bg-white/22 border-white/20 text-white'
+            }`}
           >
             {isVideoOn ? <Video className="w-3.5 h-3.5" /> : <VideoOff className="w-3.5 h-3.5" />}
             <span className="hidden sm:inline">{isVideoOn ? 'Cam On' : 'Cam Off'}</span>
           </button>
         )}
-        <button
-          type="button"
+        <NeonPillButton
+          variant="danger"
+          size="sm"
           onClick={onLeave}
-          className="h-9 px-3 rounded-lg bg-rose-500 hover:bg-rose-600 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-95 shadow-sm"
+          leadingIcon={<PhoneOff className="w-3.5 h-3.5" />}
         >
-          <PhoneOff className="w-3.5 h-3.5" />
-          <span>Leave</span>
-        </button>
+          Leave
+        </NeonPillButton>
       </div>
     </div>
   );
@@ -219,27 +272,21 @@ export const CallPanel: React.FC<{
   const hasAnyVideo =
     inThisRoomCall && (isVideoOn || participants.some((p) => Boolean(p.videoEnabled)));
 
-  const body = (
-    <div
-      className={`${
-        expanded
-          ? 'fixed inset-0 z-[80] bg-[var(--zapp-bg)] p-4 sm:p-6 flex flex-col justify-between overflow-y-auto'
-          : 'zapp-card rounded-2xl p-5 space-y-4 zapp-enter'
-      }`}
-    >
+  const panelContent = (
+    <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-base font-bold tracking-tight">Group Voice &amp; Video Call</h3>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-[var(--zapp-surface)] border border-[var(--zapp-border)] text-[var(--zapp-muted)]">
+            <h3 className="text-base font-bold font-display tracking-tight">Group Voice &amp; Video Call</h3>
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--zapp-surface)] border border-[var(--zapp-border)] text-[var(--zapp-muted)] tabular-nums">
               {participants.length}/{CALL_LIMITS.MAX_GROUP_CALL_PARTICIPANTS} active
             </span>
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 inline-flex items-center gap-1">
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-400 inline-flex items-center gap-1">
               <Lock className="w-3 h-3" />
               Private · Members Only
             </span>
             {inThisRoomCall && (
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-[var(--zapp-surface)] border border-[var(--zapp-border)] inline-flex items-center gap-2">
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[var(--zapp-surface)] border border-[var(--zapp-border)] inline-flex items-center gap-2">
                 <span className="inline-flex items-center gap-1">
                   <span className={`w-2 h-2 rounded-full ${!isMuted ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
                   {isMuted ? 'Mic Off' : 'Mic On'}
@@ -253,7 +300,7 @@ export const CallPanel: React.FC<{
               </span>
             )}
           </div>
-          <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
+          <p className="text-xs text-[var(--zapp-muted)] mt-1">
             Private call for room members only
           </p>
         </div>
@@ -261,113 +308,111 @@ export const CallPanel: React.FC<{
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {inThisRoomCall ? (
             <>
-              <button
-                type="button"
+              <NeonPillButton
+                variant="secondary"
+                size="sm"
                 onClick={onToggleMute}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border transition-all active:scale-[0.97] ${
+                leadingIcon={isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 text-cyan-300" />}
+                className={
                   isMuted
-                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/70 text-amber-800 dark:text-amber-300'
-                    : 'zapp-btn-secondary'
-                }`}
+                    ? 'bg-amber-500/20 border-amber-400/45 text-amber-200 hover:bg-amber-500/30'
+                    : ''
+                }
               >
-                {isMuted ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4 zapp-icon-accent" />}
-                <span>{isMuted ? 'Muted' : 'Mic On'}</span>
-              </button>
+                {isMuted ? 'Muted' : 'Mic On'}
+              </NeonPillButton>
 
-              <button
-                type="button"
+              <NeonPillButton
+                variant={isVideoOn ? 'primary' : 'secondary'}
+                size="sm"
                 onClick={onToggleVideo}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-all active:scale-[0.97] ${
-                  isVideoOn ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                }`}
+                leadingIcon={isVideoOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
               >
-                {isVideoOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
-                <span>{isVideoOn ? 'Video On' : 'Video Off'}</span>
-              </button>
+                {isVideoOn ? 'Video On' : 'Video Off'}
+              </NeonPillButton>
 
               {isVideoOn && (
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant="icon"
+                  size="sm"
                   onClick={onSwitchCamera}
                   aria-label="Flip camera"
-                  className="zapp-btn-secondary min-h-[40px] min-w-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center"
                 >
-                  <SwitchCamera className="w-4 h-4 zapp-icon-accent" />
-                </button>
+                  <SwitchCamera className="w-4 h-4 text-cyan-300" />
+                </NeonPillButton>
               )}
 
               {reality && (
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant={reality.appliedSettings.mode !== 'normal' ? 'primary' : 'secondary'}
+                  size="sm"
                   onClick={() => setShowRealitySheet(true)}
                   aria-label="Open Reality backgrounds"
-                  className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 ${
-                    reality.appliedSettings.mode !== 'normal' ? 'zapp-btn-primary' : 'zapp-btn-secondary'
-                  }`}
+                  leadingIcon={<Sparkles className="w-4 h-4" />}
                 >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Reality</span>
-                </button>
+                  Reality
+                </NeonPillButton>
               )}
 
-              <button
-                type="button"
+              <NeonPillButton
+                variant="icon"
+                size="sm"
                 onClick={onToggleSpeaker}
                 aria-label={isSpeakerOn ? 'Speaker On' : 'Speaker Off'}
-                className={`min-h-[40px] min-w-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center ${
-                  isSpeakerOn ? 'zapp-btn-secondary' : 'zapp-btn-secondary opacity-70'
-                }`}
+                className={isSpeakerOn ? '' : 'opacity-65'}
               >
                 {isSpeakerOn ? (
-                  <Volume2 className="w-4 h-4 zapp-icon-accent" />
+                  <Volume2 className="w-4 h-4 text-cyan-300" />
                 ) : (
                   <VolumeX className="w-4 h-4" />
                 )}
-              </button>
+              </NeonPillButton>
 
               {hasAnyVideo && (
-                <button
-                  type="button"
+                <NeonPillButton
+                  variant="icon"
+                  size="sm"
                   onClick={() => setExpanded((v) => !v)}
                   aria-label={expanded ? 'Exit fullscreen' : 'Fullscreen video grid'}
-                  className="zapp-btn-secondary min-h-[40px] min-w-[40px] px-3 rounded-xl inline-flex items-center justify-center"
                 >
                   {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-                </button>
+                </NeonPillButton>
               )}
 
-              <button
-                type="button"
+              <NeonPillButton
+                variant="danger"
+                size="sm"
                 onClick={() => {
                   setExpanded(false);
                   onLeave();
                 }}
-                className="min-h-[40px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-[0.97]"
+                leadingIcon={<PhoneOff className="w-4 h-4" />}
               >
-                <PhoneOff className="w-4 h-4" />
-                <span>Leave</span>
-              </button>
+                Leave
+              </NeonPillButton>
             </>
           ) : (
             <>
-              <button
-                type="button"
+              <NeonPillButton
+                variant="secondary"
+                size="sm"
                 disabled={isJoining || atLimit}
+                loading={isJoining}
                 onClick={onJoinVoice}
-                className="zapp-btn-secondary min-h-[42px] px-4 rounded-xl disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-2"
+                leadingIcon={<Phone className="w-4 h-4 text-cyan-300" />}
               >
-                <Phone className="w-4 h-4 zapp-icon-accent" />
-                <span>{isJoining ? 'Joining...' : 'Join Voice'}</span>
-              </button>
-              <button
-                type="button"
+                {isJoining ? 'Joining...' : 'Join Voice'}
+              </NeonPillButton>
+              <NeonPillButton
+                variant="primary"
+                size="sm"
                 disabled={isJoining || atLimit}
+                loading={isJoining}
                 onClick={onJoinVideo}
-                className="zapp-btn-primary min-h-[42px] px-4 rounded-xl disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-2"
+                leadingIcon={<Video className="w-4 h-4" />}
               >
-                <Video className="w-4 h-4" />
-                <span>{isJoining ? 'Joining...' : 'Join Video'}</span>
-              </button>
+                {isJoining ? 'Joining...' : 'Join Video'}
+              </NeonPillButton>
             </>
           )}
         </div>
@@ -399,7 +444,7 @@ export const CallPanel: React.FC<{
       )}
 
       {participants.length === 0 ? (
-        <div className="zapp-surface py-6 text-center text-xs text-[var(--zapp-muted)] border border-dashed rounded-xl">
+        <div className="py-7 text-center text-xs text-[var(--zapp-muted)] border border-dashed border-[var(--zapp-border)] rounded-2xl bg-[var(--zapp-surface)]/40">
           No one is on the call yet. Tap Join Voice or Join Video to start.
         </div>
       ) : hasAnyVideo ? (
@@ -435,24 +480,30 @@ export const CallPanel: React.FC<{
             const u = usersMap[p.uid];
             const speaking = p.speaking && !p.muted;
             return (
-              <div
+              <GlassSurface
                 key={p.uid}
-                className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-all ${
-                  speaking
-                    ? 'border-[var(--zapp-primary)] bg-[var(--zapp-surface)]'
-                    : 'border-[var(--zapp-border)] bg-[var(--zapp-surface)]/70'
-                }`}
+                variant={speaking ? 'elevated' : 'subtle'}
+                radius="2xl"
+                padding="sm"
+                featured={speaking}
+                className="flex items-center justify-between gap-3 transition-all"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={`rounded-full p-0.5 transition-shadow ${speaking ? 'zapp-speaking-ring' : ''}`}>
-                    <UserAvatar photoUrl={u?.photoUrl} name={u?.displayName || 'Member'} size="sm" />
+                  <div className={`rounded-full transition-shadow ${speaking ? 'zapp-speaking-ring' : ''}`}>
+                    <AvatarHalo
+                      photoUrl={u?.photoUrl}
+                      name={u?.displayName || 'Member'}
+                      size="sm"
+                      ring={speaking ? 'cyan' : 'muted'}
+                      glow={speaking}
+                    />
                   </div>
                   <div className="min-w-0">
                     <p className="text-xs font-semibold truncate">
                       {u?.displayName || 'Member'}
                       {p.uid === myUid ? ' (You)' : ''}
                     </p>
-                    <p className={`text-[11px] ${speaking ? 'text-[var(--zapp-accent)] font-medium' : 'text-[var(--zapp-muted)]'}`}>
+                    <p className={`text-[11px] ${speaking ? 'text-cyan-300 font-medium' : 'text-[var(--zapp-muted)]'}`}>
                       {p.muted ? 'Muted' : speaking ? 'Speaking' : 'Listening'}
                     </p>
                   </div>
@@ -460,9 +511,9 @@ export const CallPanel: React.FC<{
                 {p.muted ? (
                   <MicOff className="w-4 h-4 text-[var(--zapp-muted)] shrink-0" />
                 ) : (
-                  <Mic className={`w-4 h-4 shrink-0 ${speaking ? 'zapp-icon-accent' : 'text-[var(--zapp-muted)]'}`} />
+                  <Mic className={`w-4 h-4 shrink-0 ${speaking ? 'text-cyan-300' : 'text-[var(--zapp-muted)]'}`} />
                 )}
-              </div>
+              </GlassSurface>
             );
           })}
         </div>
@@ -484,8 +535,20 @@ export const CallPanel: React.FC<{
           />
         </React.Suspense>
       )}
-    </div>
+    </>
   );
 
-  return body;
+  if (expanded) {
+    return (
+      <div className="fixed inset-0 z-[80] bg-[var(--zapp-bg)] p-4 sm:p-6 flex flex-col justify-between gap-4 overflow-y-auto zapp-enter">
+        {panelContent}
+      </div>
+    );
+  }
+
+  return (
+    <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-4 zapp-enter">
+      {panelContent}
+    </GlassSurface>
+  );
 };

@@ -1,6 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Search, Send, Users, X } from 'lucide-react';
-import { UserAvatar } from '../../components/UserAvatar';
+import { Check, Send, UserPlus, Users } from 'lucide-react';
+import {
+  AvatarHalo,
+  NeonPillButton,
+  SearchPillInput,
+  SheetModalFrame,
+} from '../../components/ui';
 import { AppUser, GamingInvite, GamingRoom } from '../../models/types';
 import { subscribeUserPresence } from '../../services/userService';
 
@@ -20,15 +25,13 @@ const FriendInviteRow: React.FC<{
   return (
     <div className="py-3 flex items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
-        <div className="relative shrink-0">
-          <UserAvatar photoUrl={friend.photoUrl} name={friend.displayName} size="sm" />
-          <span
-            aria-label={isOnline ? 'Online' : 'Offline'}
-            className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[var(--zapp-card)] ${
-              isOnline ? 'bg-emerald-500' : 'bg-zinc-500/60'
-            }`}
-          />
-        </div>
+        <AvatarHalo
+          photoUrl={friend.photoUrl}
+          name={friend.displayName}
+          size="sm"
+          ring={isOnline ? 'cyan' : 'muted'}
+          online={isOnline}
+        />
         <div className="min-w-0">
           <p className="text-sm font-semibold truncate">{friend.displayName}</p>
           <p className="text-xs text-[var(--zapp-muted)] truncate">
@@ -38,22 +41,23 @@ const FriendInviteRow: React.FC<{
       </div>
 
       {alreadyMember ? (
-        <span className="text-xs font-medium text-emerald-500 shrink-0 px-2">In Room</span>
+        <span className="text-xs font-medium text-emerald-400 shrink-0 px-2">In Room</span>
       ) : pendingInvite ? (
         <span className="text-xs font-medium text-[var(--zapp-muted)] inline-flex items-center gap-1 shrink-0 px-2">
           <Check className="w-3.5 h-3.5" />
           Invited
         </span>
       ) : (
-        <button
-          type="button"
+        <NeonPillButton
+          variant="primary"
+          size="sm"
           disabled={sending}
+          loading={sending}
           onClick={onInvite}
-          className="zapp-btn-primary h-9 px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+          leadingIcon={<Send className="w-3.5 h-3.5" />}
         >
-          <Send className="w-3.5 h-3.5" />
-          <span>{sending ? 'Sending...' : 'Invite'}</span>
-        </button>
+          {sending ? 'Sending...' : 'Invite'}
+        </NeonPillButton>
       )}
     </div>
   );
@@ -104,73 +108,57 @@ export const GamingInviteModal: React.FC<{
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="invite-gaming-friend-title"
+    <SheetModalFrame
+      open
+      onClose={onClose}
+      maxWidthClass="sm:max-w-md"
+      ariaLabel="Invite Zapp Friends"
+      title="Invite Zapp Friends"
+      subtitle={`${room.name} · Code ${room.code}`}
+      leading={
+        <div className="w-9 h-9 rounded-full bg-cyan-400/15 border border-cyan-400/35 flex items-center justify-center shrink-0">
+          <UserPlus className="w-4 h-4 text-cyan-300" />
+        </div>
+      }
+      bodyClassName="p-0 flex flex-col"
     >
-      <div className="zapp-card w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[82vh] zapp-enter">
-        <div className="px-6 py-4 border-b border-[var(--zapp-border)] flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h2 id="invite-gaming-friend-title" className="text-base font-bold truncate">
-              Invite Zapp Friends
-            </h2>
-            <p className="text-xs text-[var(--zapp-muted)] truncate mt-0.5">
-              {room.name} · Code {room.code}
+      <div className="p-4 border-b border-[var(--zapp-border)]/70">
+        <SearchPillInput
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          onClear={() => setSearch('')}
+          placeholder="Search your Zapp friends..."
+          aria-label="Search your Zapp friends"
+        />
+        {feedback && (
+          <p className="text-xs text-rose-400 mt-2">{feedback}</p>
+        )}
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-5 divide-y divide-[var(--zapp-border)]/70">
+        {eligibleFriends.length === 0 ? (
+          <div className="py-10 text-center space-y-2">
+            <div className="w-12 h-12 rounded-full bg-cyan-400/12 border border-cyan-400/25 flex items-center justify-center mx-auto">
+              <Users className="w-5 h-5 text-cyan-300" />
+            </div>
+            <p className="text-sm font-semibold">No friends found</p>
+            <p className="text-xs text-[var(--zapp-muted)] max-w-xs mx-auto">
+              Add friends in the Zapp Friends tab to invite them directly into private multiplayer rooms.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close invite modal"
-            className="zapp-btn-secondary w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="p-4 border-b border-[var(--zapp-border)]">
-          <div className="relative flex items-center">
-            <Search className="w-4 h-4 text-[var(--zapp-muted)] absolute left-3.5 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search your Zapp friends..."
-              className="zapp-input w-full h-10 pl-10 pr-4 rounded-xl text-sm"
+        ) : (
+          eligibleFriends.map((friend) => (
+            <FriendInviteRow
+              key={friend.uid}
+              friend={friend}
+              alreadyMember={room.members.includes(friend.uid)}
+              pendingInvite={pendingToUids.has(friend.uid)}
+              sending={sendingUid === friend.uid}
+              onInvite={() => void handleInvite(friend.uid)}
             />
-          </div>
-          {feedback && (
-            <p className="text-xs text-rose-500 mt-2">{feedback}</p>
-          )}
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-6 divide-y divide-[var(--zapp-border)]">
-          {eligibleFriends.length === 0 ? (
-            <div className="py-10 text-center space-y-2">
-              <div className="w-11 h-11 rounded-2xl bg-[var(--zapp-surface)] flex items-center justify-center mx-auto">
-                <Users className="w-5 h-5 zapp-icon-accent" />
-              </div>
-              <p className="text-sm font-semibold">No friends found</p>
-              <p className="text-xs text-[var(--zapp-muted)] max-w-xs mx-auto">
-                Add friends in the Zapp Friends tab to invite them directly into private multiplayer rooms.
-              </p>
-            </div>
-          ) : (
-            eligibleFriends.map((friend) => (
-              <FriendInviteRow
-                key={friend.uid}
-                friend={friend}
-                alreadyMember={room.members.includes(friend.uid)}
-                pendingInvite={pendingToUids.has(friend.uid)}
-                sending={sendingUid === friend.uid}
-                onInvite={() => void handleInvite(friend.uid)}
-              />
-            ))
-          )}
-        </div>
+          ))
+        )}
       </div>
-    </div>
+    </SheetModalFrame>
   );
 };

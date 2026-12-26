@@ -11,7 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import { BlockReportModal } from '../../components/BlockReportModal';
-import { UserAvatar } from '../../components/UserAvatar';
+import {
+  AvatarHalo,
+  GlassSurface,
+  NeonPillButton,
+  ScreenHeader,
+  SearchPillInput,
+  SegmentedPillTabs,
+} from '../../components/ui';
 import { AppUser, FriendRequest } from '../../models/types';
 import {
   acceptFriendRequest,
@@ -22,6 +29,7 @@ import {
 import { dispatchCrossDeviceNotification } from '../../services/notificationService';
 import { unblockUser } from '../../services/safetyService';
 import { searchUsersByUsername } from '../../services/userService';
+import { StoriesStrip } from '../status/StoriesStrip';
 
 export const FriendsView: React.FC<{
   currentUser: AppUser;
@@ -105,87 +113,70 @@ export const FriendsView: React.FC<{
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-4 sm:p-6 pb-24 lg:pb-8 space-y-6 zapp-enter">
+    <div className="max-w-5xl mx-auto p-4 sm:p-6 pb-24 lg:pb-8 space-y-5 zapp-enter">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Friends</h1>
-          <p className="text-sm text-[var(--zapp-muted)]">
-            {friends.length} friends · {incomingRequests.length} pending requests
-          </p>
-        </div>
+        <ScreenHeader
+          title="Friends"
+          subtitle={`${friends.length} friends · ${incomingRequests.length} pending requests`}
+          sticky={false}
+          transparent
+          className="px-0 sm:px-0 min-h-0"
+        />
 
-        <div className="zapp-surface inline-flex items-center gap-1 p-1 border rounded-xl self-start">
-          <button
-            type="button"
-            onClick={() => setActiveTab('friends')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all active:scale-[0.97] ${
-              activeTab === 'friends'
-                ? 'zapp-btn-primary'
-                : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-            }`}
-          >
-            All Friends ({friends.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('requests')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all active:scale-[0.97] ${
-              activeTab === 'requests'
-                ? 'zapp-btn-primary'
-                : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-            }`}
-          >
-            Requests ({incomingRequests.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('search')}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all active:scale-[0.97] ${
-              activeTab === 'search'
-                ? 'zapp-btn-primary'
-                : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-            }`}
-          >
-            Find by Username
-          </button>
-        </div>
+        <SegmentedPillTabs<'friends' | 'requests' | 'search'>
+          value={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="Friends view tabs"
+          items={[
+            { id: 'friends', label: 'Friends', count: friends.length },
+            { id: 'requests', label: 'Requests', count: incomingRequests.length },
+            { id: 'search', label: 'Find', icon: <Search className="w-3.5 h-3.5" /> },
+          ]}
+        />
       </div>
 
       {feedback && (
-        <div className="zapp-card text-sm px-4 py-2.5 rounded-xl zapp-enter">
+        <GlassSurface
+          padding="sm"
+          radius="xl"
+          className="text-sm px-4 py-2.5 border-[var(--zapp-accent)]/35 zapp-enter"
+        >
           {feedback}
-        </div>
+        </GlassSurface>
       )}
 
+      <StoriesStrip
+        currentUser={currentUser}
+        friends={friends}
+        usersMap={usersMap}
+        blockedUids={blockedUids}
+        onOpenFriendChat={onOpenChat}
+        onNotify={(msg) => setFeedback(msg)}
+      />
+
       {activeTab === 'search' && (
-        <div className="zapp-card rounded-2xl p-5 space-y-5">
-          <form onSubmit={handleSearch} className="flex gap-2.5">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[var(--zapp-muted)] absolute left-3.5 top-3.5" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search username (e.g. maya_p)"
-                className="zapp-input w-full h-11 pl-10 pr-4 rounded-xl text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={searching}
-              className="zapp-btn-primary h-11 px-5 rounded-xl text-sm font-semibold whitespace-nowrap shrink-0"
-            >
-              {searching ? 'Searching...' : 'Search'}
-            </button>
+        <GlassSurface radius="2xl" padding="lg" className="space-y-5">
+          <form onSubmit={handleSearch} className="flex gap-2.5 items-center">
+            <SearchPillInput
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onClear={() => setSearchQuery('')}
+              placeholder="Search username (e.g. maya_p)"
+              aria-label="Search users by username"
+              containerClassName="flex-1"
+            />
+            <NeonPillButton type="submit" variant="primary" loading={searching}>
+              Search
+            </NeonPillButton>
           </form>
 
           {hasSearched && searchResults.length === 0 && !searching && (
-            <p className="text-sm text-[var(--zapp-muted)] py-4 text-center">
+            <p className="text-sm text-[var(--zapp-text-muted)] py-6 text-center">
               No Zapp users matched "{searchQuery}".
             </p>
           )}
 
-          <div className="divide-y divide-[var(--zapp-border)]">
+          <div className="divide-y divide-[var(--zapp-border)]/70">
             {searchResults.map((user) => {
               const isFriend = friendUidSet.has(user.uid);
               const isOutgoing = outgoingUidSet.has(user.uid);
@@ -194,100 +185,118 @@ export const FriendsView: React.FC<{
               return (
                 <div key={user.uid} className="py-3.5 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3 min-w-0">
-                    <UserAvatar photoUrl={user.photoUrl} name={user.displayName} size="md" />
+                    <AvatarHalo
+                      photoUrl={user.photoUrl || undefined}
+                      name={user.displayName}
+                      size="md"
+                      ring={isFriend ? 'cyan' : 'muted'}
+                      glow={isFriend}
+                    />
                     <div className="min-w-0">
-                      <p className="font-semibold text-sm truncate">{user.displayName}</p>
-                      <p className="text-xs text-[var(--zapp-muted)] truncate">
-                        @{user.username}{user.bio ? ` · ${user.bio}` : ''}
+                      <p className="font-semibold text-sm truncate text-[var(--zapp-text)]">
+                        {user.displayName}
+                      </p>
+                      <p className="text-xs text-[var(--zapp-text-muted)] truncate">
+                        @{user.username}
+                        {user.bio ? ` · ${user.bio}` : ''}
                       </p>
                     </div>
                   </div>
                   <div className="shrink-0">
                     {blockedUids?.has(user.uid) ? (
-                      <button
-                        type="button"
+                      <NeonPillButton
+                        variant="danger"
+                        size="sm"
+                        leadingIcon={<Ban className="w-3.5 h-3.5" />}
                         onClick={() => void unblockUser(currentUser.uid, user.uid)}
-                        className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 text-rose-400"
                       >
-                        <Ban className="w-3.5 h-3.5" />
-                        Blocked · Unblock
-                      </button>
+                        Unblock
+                      </NeonPillButton>
                     ) : isFriend ? (
-                      <button
-                        type="button"
+                      <NeonPillButton
+                        variant="secondary"
+                        size="sm"
+                        leadingIcon={<MessageSquare className="w-3.5 h-3.5 zapp-icon-accent" />}
                         onClick={() => onOpenChat(user.uid)}
-                        className="zapp-btn-secondary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                       >
-                        <MessageSquare className="w-3.5 h-3.5 zapp-icon-accent" />
                         Message
-                      </button>
+                      </NeonPillButton>
                     ) : incomingReq ? (
-                      <button
-                        type="button"
+                      <NeonPillButton
+                        variant="primary"
+                        size="sm"
+                        leadingIcon={<Check className="w-3.5 h-3.5" />}
                         onClick={() => void handleAcceptRequest(incomingReq)}
-                        className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                       >
-                        <Check className="w-3.5 h-3.5" />
                         Accept
-                      </button>
+                      </NeonPillButton>
                     ) : isOutgoing ? (
-                      <span className="text-xs font-medium text-[var(--zapp-muted)] px-3">
+                      <span className="inline-flex items-center h-8 px-3 rounded-full zapp-glass text-xs font-medium text-[var(--zapp-text-muted)]">
                         Request sent
                       </span>
                     ) : (
-                      <button
-                        type="button"
+                      <NeonPillButton
+                        variant="primary"
+                        size="sm"
+                        leadingIcon={<UserPlus className="w-3.5 h-3.5" />}
                         onClick={() => void handleSendRequest(user.uid)}
-                        className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                       >
-                        <UserPlus className="w-3.5 h-3.5" />
                         Add Friend
-                      </button>
+                      </NeonPillButton>
                     )}
                   </div>
                 </div>
               );
             })}
           </div>
-        </div>
+        </GlassSurface>
       )}
 
       {activeTab === 'requests' && (
         <div className="grid gap-5 md:grid-cols-2">
-          <div className="zapp-card rounded-2xl p-5 space-y-4">
-            <h2 className="text-base font-bold">Incoming Requests</h2>
+          <GlassSurface radius="2xl" padding="lg" className="space-y-4">
+            <h2 className="text-base font-bold text-[var(--zapp-text)]">Incoming Requests</h2>
             {incomingRequests.length === 0 ? (
-              <p className="text-sm text-[var(--zapp-muted)]">No pending incoming requests.</p>
+              <p className="text-sm text-[var(--zapp-text-muted)] py-3">
+                No pending incoming requests.
+              </p>
             ) : (
-              <div className="divide-y divide-[var(--zapp-border)]">
+              <div className="divide-y divide-[var(--zapp-border)]/70">
                 {incomingRequests.map((req) => {
                   const sender = usersMap[req.fromUid];
                   return (
                     <div key={req.id} className="py-3 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <UserAvatar photoUrl={sender?.photoUrl} name={sender?.displayName || 'User'} size="sm" />
+                        <AvatarHalo
+                          photoUrl={sender?.photoUrl || undefined}
+                          name={sender?.displayName || 'User'}
+                          size="sm"
+                          ring="cyan"
+                        />
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold truncate">{sender?.displayName || 'Zapp User'}</p>
-                          <p className="text-xs text-[var(--zapp-muted)] truncate">
+                          <p className="text-sm font-semibold truncate text-[var(--zapp-text)]">
+                            {sender?.displayName || 'Zapp User'}
+                          </p>
+                          <p className="text-xs text-[var(--zapp-text-muted)] truncate">
                             @{sender?.username || req.fromUid.slice(0, 8)}
                           </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
+                        <NeonPillButton
+                          variant="primary"
+                          size="sm"
+                          leadingIcon={<Check className="w-3.5 h-3.5" />}
                           onClick={() => void handleAcceptRequest(req)}
                           aria-label="Accept request"
-                          className="zapp-btn-primary min-h-[40px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1"
                         >
-                          <Check className="w-3.5 h-3.5" />
                           Accept
-                        </button>
+                        </NeonPillButton>
                         <button
                           type="button"
                           onClick={() => void declineFriendRequest(req)}
                           aria-label="Decline request"
-                          className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
+                          className="w-9 h-9 rounded-full zapp-icon-circle flex items-center justify-center text-[var(--zapp-text-muted)] hover:text-rose-400 transition"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -297,103 +306,121 @@ export const FriendsView: React.FC<{
                 })}
               </div>
             )}
-          </div>
+          </GlassSurface>
 
-          <div className="zapp-card rounded-2xl p-5 space-y-4">
-            <h2 className="text-base font-bold">Sent Requests</h2>
+          <GlassSurface radius="2xl" padding="lg" className="space-y-4">
+            <h2 className="text-base font-bold text-[var(--zapp-text)]">Sent Requests</h2>
             {outgoingRequests.length === 0 ? (
-              <p className="text-sm text-[var(--zapp-muted)]">No outgoing requests waiting.</p>
+              <p className="text-sm text-[var(--zapp-text-muted)] py-3">
+                No outgoing requests waiting.
+              </p>
             ) : (
-              <div className="divide-y divide-[var(--zapp-border)]">
+              <div className="divide-y divide-[var(--zapp-border)]/70">
                 {outgoingRequests.map((req) => {
                   const target = usersMap[req.toUid];
                   return (
                     <div key={req.id} className="py-3 flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
-                        <UserAvatar photoUrl={target?.photoUrl} name={target?.displayName || 'User'} size="sm" />
+                        <AvatarHalo
+                          photoUrl={target?.photoUrl || undefined}
+                          name={target?.displayName || 'User'}
+                          size="sm"
+                          ring="muted"
+                        />
                         <div className="min-w-0">
-                          <p className="text-sm font-semibold truncate">{target?.displayName || 'Zapp User'}</p>
-                          <p className="text-xs text-[var(--zapp-muted)] truncate">
+                          <p className="text-sm font-semibold truncate text-[var(--zapp-text)]">
+                            {target?.displayName || 'Zapp User'}
+                          </p>
+                          <p className="text-xs text-[var(--zapp-text-muted)] truncate">
                             @{target?.username || req.toUid.slice(0, 8)} · Pending
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
+                      <NeonPillButton
+                        variant="secondary"
+                        size="sm"
                         onClick={() => void declineFriendRequest(req)}
-                        className="zapp-btn-secondary h-9 px-3 rounded-xl text-xs font-medium"
                       >
                         Cancel
-                      </button>
+                      </NeonPillButton>
                     </div>
                   );
                 })}
               </div>
             )}
-          </div>
+          </GlassSurface>
         </div>
       )}
 
       {activeTab === 'friends' && (
-        <div className="zapp-card rounded-2xl p-5">
+        <GlassSurface radius="2xl" padding="lg">
           {friends.length === 0 ? (
-            <div className="py-10 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
+            <div className="py-12 text-center space-y-3.5">
+              <div className="w-14 h-14 rounded-full zapp-icon-circle flex items-center justify-center mx-auto shadow-[0_0_24px_rgba(34,211,238,0.18)]">
                 <Users className="w-6 h-6 zapp-icon-accent" />
               </div>
               <div className="space-y-1">
-                <p className="font-semibold">No friends added yet</p>
-                <p className="text-sm text-[var(--zapp-muted)]">
+                <p className="font-semibold text-[var(--zapp-text)]">No friends added yet</p>
+                <p className="text-sm text-[var(--zapp-text-muted)]">
                   Search by username to connect and start chatting.
                 </p>
               </div>
-              <button
-                type="button"
+              <NeonPillButton
+                variant="primary"
+                leadingIcon={<UserPlus className="w-4 h-4" />}
                 onClick={() => setActiveTab('search')}
-                className="zapp-btn-primary h-10 px-4 rounded-xl text-sm font-semibold"
               >
                 Find Friends
-              </button>
+              </NeonPillButton>
             </div>
           ) : (
-            <div className="divide-y divide-[var(--zapp-border)]">
+            <div className="space-y-2">
               {friends.map((friend) => (
                 <div
                   key={friend.uid}
-                  className="py-3.5 px-2 -mx-2 rounded-xl hover:bg-[var(--zapp-surface)] flex items-center justify-between gap-4 transition-colors"
+                  className="p-3 rounded-2xl border border-transparent hover:border-[var(--zapp-accent)]/35 hover:bg-[var(--zapp-surface)]/55 flex items-center justify-between gap-4 transition-all"
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <UserAvatar photoUrl={friend.photoUrl} name={friend.displayName} size="md" />
+                    <AvatarHalo
+                      photoUrl={friend.photoUrl || undefined}
+                      name={friend.displayName}
+                      size="md"
+                      ring="muted"
+                    />
                     <div className="min-w-0">
-                      <p className="font-semibold text-sm truncate">{friend.displayName}</p>
-                      <p className="text-xs text-[var(--zapp-muted)] truncate">
-                        @{friend.username}{friend.bio ? ` · ${friend.bio}` : ''}
+                      <p className="font-semibold text-sm truncate text-[var(--zapp-text)]">
+                        {friend.displayName}
+                      </p>
+                      <p className="text-xs text-[var(--zapp-text-muted)] truncate">
+                        @{friend.username}
+                        {friend.bio ? ` · ${friend.bio}` : ''}
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
+                    <NeonPillButton
+                      variant="primary"
+                      size="sm"
+                      leadingIcon={<MessageSquare className="w-3.5 h-3.5" />}
                       onClick={() => onOpenChat(friend.uid)}
-                      className="zapp-btn-primary min-h-[40px] px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
                     >
-                      <MessageSquare className="w-3.5 h-3.5" />
                       Chat
-                    </button>
+                    </NeonPillButton>
                     <button
                       type="button"
                       title="Block or report user"
                       aria-label="Block or report user"
                       onClick={() => setSafetyTargetUid(friend.uid)}
-                      className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl text-[var(--zapp-muted)] hover:text-rose-500 flex items-center justify-center"
+                      className="w-9 h-9 rounded-full zapp-icon-circle text-[var(--zapp-text-muted)] hover:text-rose-400 flex items-center justify-center transition"
                     >
                       <ShieldAlert className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       title="Remove friend"
+                      aria-label="Remove friend"
                       onClick={() => void removeFriend(currentUser.uid, friend.uid)}
-                      className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl text-[var(--zapp-muted)] hover:text-rose-500 flex items-center justify-center"
+                      className="w-9 h-9 rounded-full zapp-icon-circle text-[var(--zapp-text-muted)] hover:text-rose-400 flex items-center justify-center transition"
                     >
                       <UserMinus className="w-4 h-4" />
                     </button>
@@ -402,7 +429,7 @@ export const FriendsView: React.FC<{
               ))}
             </div>
           )}
-        </div>
+        </GlassSurface>
       )}
 
       {safetyTargetUid && (

@@ -21,6 +21,7 @@ import {
   VR_FUTURE_COMPATIBILITY_SPEC,
   VR_TIER_SPECS,
 } from '../../services/vrConfigService';
+import { GlassSurface, NeonPillButton, NeonToggleSwitch } from '../../components/ui';
 
 const ELIGIBILITY_OPTIONS: ReadonlyArray<{ value: VrEligibilityMode; label: string; desc: string }> = [
   { value: 'none', label: 'Locked (No Users)', desc: 'Fail-closed: blocks everyone including admins.' },
@@ -365,13 +366,13 @@ export const AdminVrControlsPanel: React.FC<{
       )}
 
       {/* 1. VR REALITY CALL */}
-      <section className="zapp-card rounded-2xl p-6 space-y-5">
+      <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <Glasses className="w-5 h-5 zapp-icon-accent" />
               <h2 className="text-lg font-semibold">1. VR Reality Call — Feature Flag</h2>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border border-[var(--zapp-border)] bg-[var(--zapp-surface)]">
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-[var(--zapp-border)] bg-[var(--zapp-surface)]">
                 {realityDraft.enabled ? 'Enabled (Architecture Only)' : 'LOCKED · OFF'}
               </span>
             </div>
@@ -379,14 +380,15 @@ export const AdminVrControlsPanel: React.FC<{
               Document: <code className="font-mono">appConfig/vrRealityCall</code> · Ordinary users cannot access or redeem VR rewards while disabled.
             </p>
           </div>
-          <button
-            type="button"
+          <NeonPillButton
+            size="sm"
+            variant="primary"
             disabled={savingReality}
+            loading={savingReality}
             onClick={() => void handleSaveReality()}
-            className="zapp-btn-primary h-10 px-5 rounded-xl text-xs font-semibold disabled:opacity-50"
           >
             {savingReality ? 'Saving...' : 'Save VR Reality Call'}
-          </button>
+          </NeonPillButton>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -428,21 +430,20 @@ export const AdminVrControlsPanel: React.FC<{
               onChange: (v: boolean) => setRealityDraft((p) => ({ ...p, paymentProviderReady: v })),
             },
           ].map((item) => (
-            <label
+            <div
               key={item.label}
-              className="p-3.5 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-start justify-between gap-3 cursor-pointer"
+              className="p-3.5 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-start justify-between gap-3"
             >
               <div>
                 <p className="text-xs font-semibold">{item.label}</p>
                 <p className="text-[11px] text-[var(--zapp-muted)] mt-0.5">{item.desc}</p>
               </div>
-              <input
-                type="checkbox"
+              <NeonToggleSwitch
                 checked={item.checked}
-                onChange={(e) => item.onChange(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0"
+                onChange={item.onChange}
+                ariaLabel={item.label}
               />
-            </label>
+            </div>
           ))}
         </div>
 
@@ -555,16 +556,16 @@ export const AdminVrControlsPanel: React.FC<{
           packages={realityDraft.packages}
           onChange={(next) => setRealityDraft((p) => ({ ...p, packages: next }))}
         />
-      </section>
+      </GlassSurface>
 
       {/* 2. VR WORKSPACE */}
-      <section className="zapp-card rounded-2xl p-6 space-y-5">
+      <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <Monitor className="w-5 h-5 zapp-icon-accent" />
               <h2 className="text-lg font-semibold">2. VR Workspace — Feature Flag</h2>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border border-[var(--zapp-border)] bg-[var(--zapp-surface)] inline-flex items-center gap-1">
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border border-[var(--zapp-border)] bg-[var(--zapp-surface)] inline-flex items-center gap-1">
                 <Lock className="w-3 h-3" />
                 {workspaceDraft.enabled ? 'Enabled (Architecture Only)' : 'LOCKED · HIDDEN · OFF'}
               </span>
@@ -573,14 +574,15 @@ export const AdminVrControlsPanel: React.FC<{
               Document: <code className="font-mono">appConfig/vrWorkspace</code> · Completely hidden from ordinary users. No workspace session code is active.
             </p>
           </div>
-          <button
-            type="button"
+          <NeonPillButton
+            size="sm"
+            variant="primary"
             disabled={savingWorkspace}
+            loading={savingWorkspace}
             onClick={() => void handleSaveWorkspace()}
-            className="zapp-btn-primary h-10 px-5 rounded-xl text-xs font-semibold disabled:opacity-50"
           >
             {savingWorkspace ? 'Saving...' : 'Save VR Workspace'}
-          </button>
+          </NeonPillButton>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -640,21 +642,20 @@ export const AdminVrControlsPanel: React.FC<{
               onChange: (v: boolean) => setWorkspaceDraft((p) => ({ ...p, webXrRequired: v })),
             },
           ].map((item) => (
-            <label
+            <div
               key={item.label}
-              className="p-3.5 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-start justify-between gap-3 cursor-pointer"
+              className="p-3.5 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)] flex items-start justify-between gap-3"
             >
               <div>
                 <p className="text-xs font-semibold">{item.label}</p>
                 <p className="text-[11px] text-[var(--zapp-muted)] mt-0.5">{item.desc}</p>
               </div>
-              <input
-                type="checkbox"
+              <NeonToggleSwitch
                 checked={item.checked}
-                onChange={(e) => item.onChange(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0"
+                onChange={item.onChange}
+                ariaLabel={item.label}
               />
-            </label>
+            </div>
           ))}
         </div>
 
@@ -780,10 +781,10 @@ export const AdminVrControlsPanel: React.FC<{
           packages={workspaceDraft.packages}
           onChange={(next) => setWorkspaceDraft((p) => ({ ...p, packages: next }))}
         />
-      </section>
+      </GlassSurface>
 
       {/* 3. FUTURE COMPATIBILITY ARCHITECTURE */}
-      <section className="zapp-card rounded-2xl p-6 space-y-4">
+      <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-4">
         <div className="flex items-center gap-2">
           <Layers className="w-5 h-5 zapp-icon-accent" />
           <h3 className="text-base font-semibold">Future VR Compatibility Architecture</h3>
@@ -813,7 +814,7 @@ export const AdminVrControlsPanel: React.FC<{
             </tbody>
           </table>
         </div>
-      </section>
+      </GlassSurface>
     </div>
   );
 };

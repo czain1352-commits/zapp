@@ -7,6 +7,7 @@ import {
   Gift,
   Glasses,
   Lock,
+  PlugZap,
   Plus,
   ShieldCheck,
   ShoppingBag,
@@ -77,9 +78,16 @@ import { compressAvatarImage } from '../../core/utils';
 import { AdminAbuseReportsPanel } from './AdminAbuseReportsPanel';
 import { AdminAffiliateReviewPanel } from './AdminAffiliateReviewPanel';
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
+import { AdminGameConnectorPanel } from './AdminGameConnectorPanel';
 import { AdminVrControlsPanel } from './AdminVrControlsPanel';
+import {
+  AuroraHeroBanner,
+  GlassSurface,
+  NeonPillButton,
+  SegmentedPillTabs,
+} from '../../components/ui';
 
-type AdminTab = 'analytics' | 'shopping' | 'rewards' | 'referrals' | 'vr_control' | 'security';
+type AdminTab = 'analytics' | 'shopping' | 'rewards' | 'referrals' | 'vr_control' | 'game_connector' | 'security';
 
 export const ZappAdminStudio: React.FC<{
   currentUser: AppUser;
@@ -195,13 +203,20 @@ export const ZappAdminStudio: React.FC<{
   // Strict client-side guard (primary security lives in Firestore Rules + Express API)
   if (!adminStatus.isAdmin) {
     return (
-      <div className="max-w-xl mx-auto my-12 zapp-card rounded-2xl p-8 text-center space-y-3">
-        <Lock className="w-8 h-8 mx-auto text-[var(--zapp-muted)]" />
+      <GlassSurface
+        variant="elevated"
+        radius="3xl"
+        padding="lg"
+        className="max-w-xl mx-auto my-12 text-center space-y-3"
+      >
+        <div className="w-12 h-12 rounded-full zapp-glass border border-[var(--zapp-border)] flex items-center justify-center mx-auto">
+          <Lock className="w-6 h-6 text-[var(--zapp-muted)]" />
+        </div>
         <h2 className="text-lg font-bold">Authorized Super Admin Access Only</h2>
         <p className="text-xs text-[var(--zapp-muted)]">
           This administrative workspace is restricted to verified Zapp Super Administrators.
         </p>
-      </div>
+      </GlassSurface>
     );
   }
 
@@ -289,51 +304,42 @@ export const ZappAdminStudio: React.FC<{
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 lg:pb-10 space-y-6 zapp-enter">
       {/* Admin Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[var(--zapp-border)] pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-6 h-6 zapp-icon-accent" />
-            <h1 className="text-2xl font-bold tracking-tight font-display">
-              Zapp Super Admin Studio
-            </h1>
+      <AuroraHeroBanner radius="3xl" padding="md" className="space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-full zapp-glass border border-[var(--zapp-border)] flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-6 h-6 zapp-icon-accent" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight font-display zapp-title-glow">
+                Zapp Super Admin Studio
+              </h1>
+              <p className="text-xs text-[var(--zapp-muted)] mt-0.5 truncate">
+                Verified via {adminStatus.verifiedBy} · {adminStatus.email} · UID{' '}
+                <span className="font-mono">{adminStatus.uid}</span>
+              </p>
+            </div>
           </div>
-          <p className="text-xs text-[var(--zapp-muted)] mt-1">
-            Verified via {adminStatus.verifiedBy} · {adminStatus.email} · UID{' '}
-            <span className="font-mono">{adminStatus.uid}</span>
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]">
-          {(
-            [
-              { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-              { id: 'shopping', label: 'Shopping Studio', icon: ShoppingBag },
-              { id: 'rewards', label: 'Points & Rewards', icon: Gift },
-              { id: 'referrals', label: 'Referrals', icon: UserPlus },
-              { id: 'vr_control', label: 'VR Control', icon: Glasses },
-              { id: 'security', label: 'Audit & Admin', icon: ShieldCheck },
-            ] as Array<{ id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }>
-          ).map((item) => {
-            const Icon = item.icon;
-            const active = tab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                  active
-                    ? 'zapp-btn-primary'
-                    : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <div className="overflow-x-auto zapp-no-scrollbar">
+          <SegmentedPillTabs
+            ariaLabel="Admin Studio sections"
+            size="sm"
+            items={[
+              { id: 'analytics' as AdminTab, label: 'Analytics', icon: <BarChart3 className="w-3.5 h-3.5" /> },
+              { id: 'shopping' as AdminTab, label: 'Shopping Studio', icon: <ShoppingBag className="w-3.5 h-3.5" /> },
+              { id: 'rewards' as AdminTab, label: 'Points & Rewards', icon: <Gift className="w-3.5 h-3.5" /> },
+              { id: 'referrals' as AdminTab, label: 'Referrals', icon: <UserPlus className="w-3.5 h-3.5" /> },
+              { id: 'vr_control' as AdminTab, label: 'VR Control', icon: <Glasses className="w-3.5 h-3.5" /> },
+              { id: 'game_connector' as AdminTab, label: 'Game Connector', icon: <PlugZap className="w-3.5 h-3.5" /> },
+              { id: 'security' as AdminTab, label: 'Audit & Admin', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+            ]}
+            value={tab}
+            onChange={(next) => setTab(next)}
+          />
         </div>
-      </div>
+      </AuroraHeroBanner>
 
       {/* TAB 1: ANALYTICS STUDIO */}
       {tab === 'analytics' && (
@@ -356,24 +362,24 @@ export const ZappAdminStudio: React.FC<{
               </p>
             </div>
             {products.length === 0 && (
-              <button
-                type="button"
+              <NeonPillButton
+                size="sm"
+                variant="primary"
+                leadingIcon={<Plus className="w-4 h-4" />}
                 onClick={() =>
                   void seedStarterShopProductsAdmin()
                     .then((n) => onNotify?.(`Published ${n} curated starter products.`))
                     .catch((err) => onNotify?.(err instanceof Error ? err.message : 'Seed failed.'))
                 }
-                className="zapp-btn-primary h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5"
               >
-                <Plus className="w-4 h-4" />
-                <span>Seed 4 Starter Products</span>
-              </button>
+                Seed 4 Starter Products
+              </NeonPillButton>
             )}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
             {/* Add/Edit Product Form */}
-            <form onSubmit={(e) => void handleSaveProduct(e)} className="lg:col-span-2 zapp-card rounded-2xl p-5 space-y-3.5">
+            <form onSubmit={(e) => void handleSaveProduct(e)} className="lg:col-span-2 zapp-glass-elevated border border-[var(--zapp-border)] rounded-3xl p-5 space-y-3.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold">
                   {editingProductId ? 'Edit Product' : 'Add Affiliate Product'}
@@ -550,7 +556,7 @@ export const ZappAdminStudio: React.FC<{
 
             {/* Product List + Affiliate Verification */}
             <div className="lg:col-span-3 space-y-6">
-              <div className="zapp-card rounded-2xl overflow-hidden">
+              <GlassSurface variant="base" radius="3xl" padding="none" className="overflow-hidden">
                 <div className="px-4 py-3 border-b border-[var(--zapp-border)] flex items-center justify-between">
                   <h3 className="text-sm font-semibold">Catalog ({products.length})</h3>
                 </div>
@@ -606,10 +612,10 @@ export const ZappAdminStudio: React.FC<{
                     ))
                   )}
                 </div>
-              </div>
+              </GlassSurface>
 
               {/* Affiliate Performance & Purchase Verification Queue */}
-              <div className="zapp-card rounded-2xl overflow-hidden">
+              <GlassSurface variant="base" radius="3xl" padding="none" className="overflow-hidden">
                 <div className="px-4 py-3 border-b border-[var(--zapp-border)] flex items-center justify-between">
                   <h3 className="text-sm font-semibold">
                     Affiliate Clicks &amp; Purchase Verification ({affiliateClicks.length})
@@ -701,7 +707,7 @@ export const ZappAdminStudio: React.FC<{
                     ))
                   )}
                 </div>
-              </div>
+              </GlassSurface>
 
               <AdminAffiliateReviewPanel
                 postbacks={affiliatePostbacks}
@@ -997,7 +1003,7 @@ export const ZappAdminStudio: React.FC<{
 
       {/* TAB 4: REFERRAL ANTI-FRAUD REVIEW */}
       {tab === 'referrals' && (
-        <div className="zapp-card rounded-2xl overflow-hidden">
+        <GlassSurface variant="base" radius="3xl" padding="none" className="overflow-hidden">
           <div className="px-5 py-4 border-b border-[var(--zapp-border)]">
             <h2 className="text-base font-semibold">Invite &amp; Earn Referral Verification ({referrals.length})</h2>
             <p className="text-xs text-[var(--zapp-muted)] mt-0.5">
@@ -1083,7 +1089,7 @@ export const ZappAdminStudio: React.FC<{
               ))
             )}
           </div>
-        </div>
+        </GlassSurface>
       )}
 
       {/* TAB 5: VR REALITY CALL & VR WORKSPACE GOVERNANCE (LOCKED & OFF BY DEFAULT) */}
@@ -1096,10 +1102,15 @@ export const ZappAdminStudio: React.FC<{
         />
       )}
 
-      {/* TAB 6: SUPER ADMIN SECURITY & AUDIT LOG */}
+      {/* TAB 6: UNIVERSAL GAME CONNECTOR (SUPER ADMIN ONLY) */}
+      {tab === 'game_connector' && adminStatus.isAdmin && (
+        <AdminGameConnectorPanel onNotify={onNotify} />
+      )}
+
+      {/* TAB 7: SUPER ADMIN SECURITY & AUDIT LOG */}
       {tab === 'security' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="zapp-card rounded-2xl p-5 space-y-4">
+          <GlassSurface variant="base" radius="3xl" padding="md" className="space-y-4">
             <h3 className="text-sm font-semibold">Delegated Super Admin UIDs</h3>
             <p className="text-xs text-[var(--zapp-muted)]">
               Owner account ({adminStatus.email}) is bootstrapped via verified Firebase Auth email
@@ -1156,9 +1167,9 @@ export const ZappAdminStudio: React.FC<{
                 ))
               )}
             </div>
-          </div>
+          </GlassSurface>
 
-          <div className="zapp-card rounded-2xl overflow-hidden">
+          <GlassSurface variant="base" radius="3xl" padding="none" className="overflow-hidden">
             <div className="px-4 py-3 border-b border-[var(--zapp-border)]">
               <h3 className="text-sm font-semibold">Immutable Admin Audit Log ({auditLogs.length})</h3>
             </div>
@@ -1182,7 +1193,7 @@ export const ZappAdminStudio: React.FC<{
                 ))
               )}
             </div>
-          </div>
+          </GlassSurface>
 
           <AdminAbuseReportsPanel
             reports={abuseReports}

@@ -2,23 +2,21 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useStat
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   Gamepad2,
+  LayoutGrid,
   MessageSquare,
-  Moon,
+  Plus,
   Settings,
   ShieldCheck,
   ShoppingBag,
-  Sun,
   Users,
   UsersRound,
-  Zap,
 } from 'lucide-react';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
-import {
-  NotificationBanner,
-  NotificationBellButton,
-  NotificationPermissionPrompt,
-} from './components/NotificationCenter';
+import { MoreHubSheet } from './components/MoreHubSheet';
+import { NotificationBanner } from './components/NotificationCenter';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallButton';
+import { QuickActionSheet } from './components/QuickActionSheet';
+import { AvatarHalo, NeonPillButton } from './components/ui';
 import { UserAvatar } from './components/UserAvatar';
 import { CALL_LIMITS } from './core/constants';
 import { auth } from './core/firebase';
@@ -33,35 +31,77 @@ import {
   RealitySettings,
 } from './features/reality/realityTypes';
 
-const RoomsView = lazy(() =>
-  import('./features/rooms/RoomsView').then((m) => ({ default: m.RoomsView })),
-);
-const ChatView = lazy(() =>
-  import('./features/chat/ChatView').then((m) => ({ default: m.ChatView })),
-);
-const FriendsView = lazy(() =>
-  import('./features/friends/FriendsView').then((m) => ({ default: m.FriendsView })),
-);
-const ActiveDirectCallModal = lazy(() =>
+const loadRoomsView = () =>
+  import('./features/rooms/RoomsView').then((m) => ({ default: m.RoomsView }));
+const RoomsView = lazy(loadRoomsView);
+
+const loadChatView = () =>
+  import('./features/chat/ChatView').then((m) => ({ default: m.ChatView }));
+const ChatView = lazy(loadChatView);
+
+const loadFriendsView = () =>
+  import('./features/friends/FriendsView').then((m) => ({ default: m.FriendsView }));
+const FriendsView = lazy(loadFriendsView);
+
+const loadActiveDirectCallModal = () =>
   import('./features/hangout/ActiveDirectCallModal').then((m) => ({
     default: m.ActiveDirectCallModal,
-  })),
-);
-const BlockReportModal = lazy(() =>
-  import('./components/BlockReportModal').then((m) => ({ default: m.BlockReportModal })),
-);
-const GamingWorldView = lazy(() =>
-  import('./features/gaming/GamingWorldView').then((m) => ({ default: m.GamingWorldView })),
-);
-const ZappStoreRewardsHub = lazy(() =>
-  import('./features/ecosystem/ZappStoreRewardsHub').then((m) => ({ default: m.ZappStoreRewardsHub })),
-);
-const ZappAdminStudio = lazy(() =>
-  import('./features/admin/ZappAdminStudio').then((m) => ({ default: m.ZappAdminStudio })),
-);
-const ProfileView = lazy(() =>
-  import('./features/profile/ProfileView').then((m) => ({ default: m.ProfileView })),
-);
+  }));
+const ActiveDirectCallModal = lazy(loadActiveDirectCallModal);
+
+const loadBlockReportModal = () =>
+  import('./components/BlockReportModal').then((m) => ({ default: m.BlockReportModal }));
+const BlockReportModal = lazy(loadBlockReportModal);
+
+const loadGamingWorldView = () =>
+  import('./features/gaming/GamingWorldView').then((m) => ({ default: m.GamingWorldView }));
+const GamingWorldView = lazy(loadGamingWorldView);
+
+const loadZappStoreRewardsHub = () =>
+  import('./features/ecosystem/ZappStoreRewardsHub').then((m) => ({
+    default: m.ZappStoreRewardsHub,
+  }));
+const ZappStoreRewardsHub = lazy(loadZappStoreRewardsHub);
+
+const loadZappAdminStudio = () =>
+  import('./features/admin/ZappAdminStudio').then((m) => ({ default: m.ZappAdminStudio }));
+const ZappAdminStudio = lazy(loadZappAdminStudio);
+
+const loadProfileView = () =>
+  import('./features/profile/ProfileView').then((m) => ({ default: m.ProfileView }));
+const ProfileView = lazy(loadProfileView);
+
+const loadStatusCreatorModal = () =>
+  import('./features/status/StatusCreatorModal').then((m) => ({
+    default: m.StatusCreatorModal,
+  }));
+const StatusCreatorModal = lazy(loadStatusCreatorModal);
+
+const prefetchMainNav = (target: 'chats' | 'rooms' | 'gaming' | 'store' | 'friends' | 'profile' | 'admin') => {
+  switch (target) {
+    case 'chats':
+      void loadChatView();
+      break;
+    case 'friends':
+      void loadFriendsView();
+      break;
+    case 'rooms':
+      void loadRoomsView();
+      break;
+    case 'gaming':
+      void loadGamingWorldView();
+      break;
+    case 'store':
+      void loadZappStoreRewardsHub();
+      break;
+    case 'profile':
+      void loadProfileView();
+      break;
+    case 'admin':
+      void loadZappAdminStudio();
+      break;
+  }
+};
 import {
   AbuseReport,
   AbuseReportContext,
@@ -81,6 +121,7 @@ import {
   SharedWorldCallTarget,
   SharedWorldEnvironmentSelection,
   SharedWorldSession,
+  StatusPrivacySettings,
   UserNotification,
   VrRealityConfig,
 } from './models/types';
@@ -109,13 +150,11 @@ import {
 } from './services/friendService';
 import { subscribeIncomingGamingInvites } from './services/gamingRoomService';
 import {
-  deleteUserNotification,
   dismissIncomingCallNotification,
   dispatchCrossDeviceNotification,
   getNotificationPermissionState,
   isCategoryEnabledForKind,
   loadNotificationPrefs,
-  markAllNotificationsRead,
   markNotificationRead,
   registerWebPushSubscription,
   requestCallNotificationPermission,
@@ -172,13 +211,16 @@ import {
   setUserPresence,
   subscribeUserProfileWithMeta,
 } from './services/userService';
+import { loadStatusPrivacy, saveStatusPrivacy } from './services/statusService';
 import { DEFAULT_VR_REALITY_CONFIG, subscribeVrRealityConfig } from './services/vrConfigService';
 import { useZappTheme } from './theme/ThemeProvider';
+import { WoodenLeafCorner } from './components/WoodenNatureDecor';
+import { MaterialDecorCorner } from './components/MaterialDecor';
 
 type MainNav = 'chats' | 'rooms' | 'gaming' | 'store' | 'friends' | 'profile' | 'admin';
 
 export default function App() {
-  const { isDark, toggleDarkLight } = useZappTheme();
+  const { isDark, isWoodenNature, isMaterialSkin, visualSkin, activeMaterial, toggleDarkLight } = useZappTheme();
 
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -187,10 +229,32 @@ export default function App() {
   const currentUserUid = currentUser?.uid ?? '';
   const trackedSessionUidRef = useRef<string>('');
 
-  const [nav, setNav] = useState<MainNav>('rooms');
+  const [nav, setNav] = useState<MainNav>('chats');
+  const [visitedNavs, setVisitedNavs] = useState<Record<MainNav, boolean>>({
+    chats: true,
+    rooms: false,
+    gaming: false,
+    store: false,
+    friends: false,
+    profile: false,
+    admin: false,
+  });
+  const [showMoreSheet, setShowMoreSheet] = useState(false);
+  const [showQuickActions, setShowQuickActions] = useState(false);
+  const [showStatusCreator, setShowStatusCreator] = useState(false);
+  const [statusDefaultPrivacy, setStatusDefaultPrivacy] = useState<
+    Pick<StatusPrivacySettings, 'mode' | 'excludedUids' | 'allowedUids'>
+  >({ mode: 'contacts', excludedUids: [], allowedUids: [] });
+  const [newChatRequestKey, setNewChatRequestKey] = useState(0);
+  const [createRoomRequestKey, setCreateRoomRequestKey] = useState(0);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [settingsInitialSection, setSettingsInitialSection] = useState<StudioSection | undefined>(undefined);
+  const [settingsSectionKey, setSettingsSectionKey] = useState(0);
+
+  useEffect(() => {
+    setVisitedNavs((prev) => (prev[nav] ? prev : { ...prev, [nav]: true }));
+  }, [nav]);
 
   const [friendLinks, setFriendLinks] = useState<FriendLink[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<FriendRequest[]>([]);
@@ -207,19 +271,47 @@ export default function App() {
   });
   const [vrConfig, setVrConfig] = useState<VrRealityConfig>(DEFAULT_VR_REALITY_CONFIG);
 
+  // Start warming the default Chats & Rooms chunks immediately so the first screen never stalls after auth
+  useEffect(() => {
+    void loadChatView();
+    void loadRoomsView();
+  }, []);
+
+  // Silently warm up main route chunks during browser idle time so every tab opens instantly
+  useEffect(() => {
+    if (!currentUserUid) return;
+    const warmAll = () => {
+      void loadChatView();
+      void loadRoomsView();
+      void loadFriendsView();
+      void loadProfileView();
+      void loadGamingWorldView();
+      void loadZappStoreRewardsHub();
+      void loadStatusCreatorModal();
+      void loadActiveDirectCallModal();
+      void loadBlockReportModal();
+      if (adminStatus.isAdmin) {
+        void loadZappAdminStudio();
+      }
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warmAll, { timeout: 400 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warmAll, 150);
+    return () => window.clearTimeout(timer);
+  }, [currentUserUid, adminStatus.isAdmin]);
+
   // Cross-device notifications & mobile sound state
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [bannerNotification, setBannerNotification] = useState<UserNotification | null>(null);
   const [notifPermission, setNotifPermission] = useState<string>(() =>
     getNotificationPermissionState(),
   );
-  const [notifPromptDismissed, setNotifPromptDismissed] = useState<boolean>(() => {
-    try {
-      return typeof sessionStorage !== 'undefined' && sessionStorage.getItem('zapp_notif_prompt_dismissed') === '1';
-    } catch {
-      return false;
-    }
-  });
   const notifInitializedRef = useRef(false);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -643,7 +735,11 @@ export default function App() {
         syncPushIfGranted();
       }
     };
+    const onOnlineSync = () => {
+      syncPushIfGranted();
+    };
     document.addEventListener('visibilitychange', onVisibilitySync);
+    window.addEventListener('online', onOnlineSync);
 
     return () => {
       unsubFriends();
@@ -658,6 +754,7 @@ export default function App() {
       unsubGamingInvites();
       unsubNotifications();
       document.removeEventListener('visibilitychange', onVisibilitySync);
+      window.removeEventListener('online', onOnlineSync);
     };
   }, [authReady, currentUserUid]);
 
@@ -763,8 +860,12 @@ export default function App() {
         setNav('friends');
       } else if (targetType === 'gaming') {
         setNav('gaming');
+      } else if (targetType === 'status') {
+        if (targetId) setActiveChatId(targetId);
+        setNav('chats');
       } else if (targetType === 'settings') {
         setSettingsInitialSection('display');
+        setSettingsSectionKey((k) => k + 1);
         setNav('profile');
       }
     },
@@ -1269,9 +1370,26 @@ export default function App() {
     if (directConnState !== 'failed' || !activeDirectCall || !currentUser) return;
     const callToFail = activeDirectCall;
     const duration = directDurationSecRef.current;
+    const isCaller = callToFail.callerUid === currentUser.uid;
+    ringtoneService.playEndedChime();
     setActiveDirectCallId(null);
     setActiveDirectCallDoc(null);
     showToast('Call disconnected due to network issue.');
+    if (isCaller && !loggedHistoryCallIdsRef.current.has(callToFail.id)) {
+      loggedHistoryCallIdsRef.current.add(callToFail.id);
+      void recordDirectCallHistory({
+        callId: callToFail.id,
+        chatId: callToFail.chatId,
+        senderUid: currentUser.uid,
+        meta: {
+          callType: callToFail.callType,
+          status: duration > 0 ? 'completed' : 'failed',
+          durationSec: duration,
+          callerUid: callToFail.callerUid,
+          calleeUid: callToFail.calleeUid,
+        },
+      });
+    }
     void updateDirectCallStatus(callToFail.id, {
       status: 'failed',
       durationSec: duration,
@@ -1348,7 +1466,10 @@ export default function App() {
       void cleanupDirectCallRef.current();
     }, loadCommSettings().ringTimeoutSec * 1000);
 
-    return () => clearTimeout(timeout);
+    return () => {
+      clearTimeout(timeout);
+      ringtoneService.stopOutgoingRingback();
+    };
   }, [
     activeDirectCallIdForTimers,
     activeDirectCallStatusForTimers,
@@ -1424,7 +1545,7 @@ export default function App() {
       const perms = await ctrl.start();
       if (!perms.micGranted || comm.startCallsMuted) {
         if (comm.startCallsMuted && perms.micGranted) {
-          ctrl.setMuted(true);
+          await ctrl.setMuted(true);
         }
         setDirectMuted(true);
         void updateDirectCallStatus(
@@ -1502,6 +1623,8 @@ export default function App() {
           calleeUid: friendUid,
           callType,
         });
+        // Clear any stale 'closed'/'failed' state from a previous call BEFORE mounting the new call doc
+        setDirectConnState('connecting');
         setActiveDirectCallDoc(createdCall);
         setActiveDirectCallId(createdCall.id);
         void trackAnalyticsEvent(callType === 'video' ? 'video_call' : 'voice_call', 'direct');
@@ -1570,7 +1693,13 @@ export default function App() {
         if (activeCallRoomId) {
           await handleLeaveCall();
         }
-        await updateDirectCallStatus(call.id, { status: 'accepted' });
+        const accepted = await updateDirectCallStatus(call.id, { status: 'accepted' });
+        if (!accepted) {
+          showToast('Call is no longer active.');
+          return;
+        }
+        // Clear any stale 'closed'/'failed' state from a previous call BEFORE mounting the accepted call doc
+        setDirectConnState('connecting');
         setActiveDirectCallDoc({ ...call, status: 'accepted' });
         setActiveDirectCallId(call.id);
         await startDirectController(call, false);
@@ -2176,7 +2305,7 @@ export default function App() {
   });
 
   return (
-    <div className="min-h-screen relative flex flex-col bg-[var(--zapp-bg)] text-[var(--zapp-text)]">
+    <div className="h-[100dvh] w-full relative flex flex-col overflow-hidden bg-[var(--zapp-bg)] text-[var(--zapp-text)]">
       <AmbientBackdrop variant="app" />
 
       {/* Live In-App Cross-Device Notification Banner */}
@@ -2308,42 +2437,74 @@ export default function App() {
 
       {/* Call Status Toast */}
       {callToast && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[95] zapp-card px-4 py-2 rounded-2xl text-xs font-semibold shadow-xl border backdrop-blur-md zapp-enter">
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[95] zapp-card px-4 py-2 rounded-2xl text-xs font-semibold shadow-lg border zapp-enter">
           {callToast}
         </div>
       )}
 
-      <div className="relative z-10 flex flex-1 min-h-screen">
+      <div className="relative z-10 flex flex-1 min-h-0 min-w-0 overflow-hidden">
         {/* Desktop Sidebar Navigation */}
-        <aside className="zapp-nav hidden lg:flex w-60 shrink-0 border-r border-[var(--zapp-border)] flex-col sticky top-0 h-screen select-none">
-          <div className="h-16 px-5 border-b border-[var(--zapp-border)] flex items-center gap-2.5">
+        <aside className="zapp-nav hidden lg:flex w-64 shrink-0 border-r border-[var(--zapp-border)] bg-[var(--zapp-nav)] flex-col h-full overflow-hidden select-none">
+          <div className={`h-16 px-5 border-b flex items-center justify-between gap-2 relative overflow-hidden ${isMaterialSkin ? 'border-[var(--mat-bar-border,#382013)]' : 'border-[var(--zapp-border)]'}`}>
+            {isWoodenNature ? (
+              <WoodenLeafCorner position="tl" size="sm" />
+            ) : visualSkin !== 'original' ? (
+              <MaterialDecorCorner skin={visualSkin} position="tl" size="sm" />
+            ) : null}
             <button
               type="button"
-              onClick={() => setNav('rooms')}
-              className="flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-transform active:scale-95"
+              onClick={() => setNav('chats')}
+              className="relative z-20 flex items-center gap-2.5 whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] rounded-xl"
             >
-              <div
-                className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                style={{
-                  background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-                }}
+              <img
+                src="./icons/zapp-logo.png"
+                alt="Zapp"
+                className={`w-8 h-8 rounded-xl object-cover shrink-0 border ${
+                  isMaterialSkin
+                    ? 'shadow-[0_2px_6px_rgba(0,0,0,0.4)]'
+                    : 'border-[var(--zapp-border)]'
+                }`}
+                style={
+                  activeMaterial
+                    ? { borderColor: activeMaterial.preview.highlightColor }
+                    : undefined
+                }
+              />
+              <span
+                className={`text-lg font-extrabold tracking-tight font-display ${
+                  isMaterialSkin ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]' : ''
+                }`}
+                style={
+                  activeMaterial ? { color: activeMaterial.preview.barText } : undefined
+                }
               >
-                <Zap className="w-4 h-4 text-white fill-white" />
-              </div>
-              <span className="text-lg font-extrabold tracking-tight font-display">Zapp</span>
+                Zapp
+              </span>
             </button>
           </div>
 
-          <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Primary navigation">
+          <div className="px-3 pt-4">
+            <NeonPillButton
+              variant="primary"
+              size="md"
+              fullWidth
+              leadingIcon={<Plus className="w-4 h-4 stroke-[2.5]" />}
+              onClick={() => setShowQuickActions(true)}
+            >
+              New
+            </NeonPillButton>
+          </div>
+
+          <nav className="flex-1 zapp-scroll-pane px-3 py-4 space-y-5" aria-label="Primary navigation">
             <div className="space-y-1">
               <p className="px-3 pb-1 text-[11px] font-semibold text-[var(--zapp-muted)] tracking-wide">
-                Workspace
+                Connect
               </p>
               {(
                 [
-                  { id: 'rooms', label: 'Rooms Studio', icon: UsersRound, count: 0 },
                   { id: 'chats', label: 'Chats', icon: MessageSquare, count: 0 },
                   { id: 'friends', label: 'Friends', icon: Users, count: incomingRequests.length },
+                  { id: 'rooms', label: 'Rooms', icon: UsersRound, count: 0 },
                 ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[]
               ).map((item) => {
                 const Icon = item.icon;
@@ -2352,19 +2513,35 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
+                    data-wn-active={active ? 'true' : 'false'}
+                    onPointerEnter={() => prefetchMainNav(item.id)}
+                    onTouchStart={() => prefetchMainNav(item.id)}
+                    onFocus={() => prefetchMainNav(item.id)}
                     onClick={() => setNav(item.id)}
-                    className={`w-full min-h-[42px] px-3 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors ${
+                    className={`w-full min-h-[44px] px-3.5 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] ${
                       active
-                        ? 'bg-[var(--zapp-card)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-border)]'
-                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-card)]/50 font-medium border border-transparent'
+                        ? 'bg-[var(--zapp-accent-soft)] text-[var(--zapp-accent)] font-semibold'
+                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-card-hover)] font-medium'
                     }`}
                   >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[var(--zapp-accent)]' : ''}`} />
+                    <span className="flex items-center gap-3 min-w-0">
+                      <Icon className="w-4 h-4 shrink-0" />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.count > 0 && (
-                      <span className="font-mono text-[11px] font-semibold text-[var(--zapp-accent)] tabular-nums">
+                      <span
+                        className={`min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
+                          isMaterialSkin ? 'wn-unread-badge' : ''
+                        }`}
+                        style={
+                          isMaterialSkin
+                            ? undefined
+                            : {
+                                backgroundColor: 'var(--zapp-badge)',
+                                color: 'var(--zapp-badge-text)',
+                              }
+                        }
+                      >
                         {item.count}
                       </span>
                     )}
@@ -2392,27 +2569,39 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
+                    data-wn-active={active ? 'true' : 'false'}
+                    onPointerEnter={() => prefetchMainNav(item.id)}
+                    onTouchStart={() => prefetchMainNav(item.id)}
+                    onFocus={() => prefetchMainNav(item.id)}
                     onClick={() => setNav(item.id)}
-                    className={`w-full min-h-[42px] px-3 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors ${
+                    className={`w-full min-h-[44px] px-3.5 rounded-xl text-sm flex items-center justify-between gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] ${
                       active
-                        ? 'bg-[var(--zapp-card)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-border)]'
-                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-card)]/50 font-medium border border-transparent'
+                        ? 'bg-[var(--zapp-accent-soft)] text-[var(--zapp-accent)] font-semibold'
+                        : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-card-hover)] font-medium'
                     }`}
                   >
-                    <span className="flex items-center gap-2.5 min-w-0">
+                    <span className="flex items-center gap-3 min-w-0">
                       <Icon
                         className={`w-4 h-4 shrink-0 ${
-                          item.id === 'admin'
-                            ? 'text-emerald-400'
-                            : active
-                              ? 'text-[var(--zapp-accent)]'
-                              : ''
+                          item.id === 'admin' ? 'text-emerald-600 dark:text-emerald-400' : ''
                         }`}
                       />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.count > 0 && (
-                      <span className="font-mono text-[11px] font-semibold text-[var(--zapp-accent)] tabular-nums">
+                      <span
+                        className={`min-w-[20px] h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
+                          isMaterialSkin ? 'wn-unread-badge' : ''
+                        }`}
+                        style={
+                          isMaterialSkin
+                            ? undefined
+                            : {
+                                backgroundColor: 'var(--zapp-badge)',
+                                color: 'var(--zapp-badge-text)',
+                              }
+                        }
+                      >
                         {item.count}
                       </span>
                     )}
@@ -2422,65 +2611,97 @@ export default function App() {
             </div>
           </nav>
 
-          {/* Single Unified Settings & Account Footer */}
-          <div className="p-3 border-t border-[var(--zapp-border)] space-y-1.5">
+          {/* Single Unified Account & Settings Footer */}
+          <div className="p-3 border-t border-[var(--zapp-border)]/80">
             <button
               type="button"
+              onPointerEnter={() => prefetchMainNav('profile')}
+              onTouchStart={() => prefetchMainNav('profile')}
+              onFocus={() => prefetchMainNav('profile')}
               onClick={() => {
                 setSettingsInitialSection(undefined);
+                setSettingsSectionKey((k) => k + 1);
                 setNav('profile');
               }}
-              className={`w-full min-h-[42px] px-3 rounded-xl text-sm flex items-center gap-2.5 transition-colors ${
+              aria-label="Open Settings and account"
+              className={`w-full min-h-[56px] px-2.5 py-2 rounded-xl flex items-center gap-2.5 text-left transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] ${
                 nav === 'profile'
-                  ? 'bg-[var(--zapp-card)] text-[var(--zapp-text)] font-semibold border border-[var(--zapp-border)]'
-                  : 'text-[var(--zapp-muted)] hover:text-[var(--zapp-text)] hover:bg-[var(--zapp-card)]/50 font-medium border border-transparent'
+                  ? 'bg-[var(--zapp-accent-soft)] border-[var(--zapp-primary)]/40 text-[var(--zapp-text)]'
+                  : 'border-transparent hover:bg-[var(--zapp-card-hover)] text-[var(--zapp-text)]'
               }`}
             >
-              <Settings className={`w-4 h-4 shrink-0 ${nav === 'profile' ? 'text-[var(--zapp-accent)]' : ''}`} />
-              <span>Settings</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setSettingsInitialSection('profile');
-                setNav('profile');
-              }}
-              className="w-full px-2.5 py-2 rounded-xl flex items-center gap-2.5 hover:bg-[var(--zapp-card)]/60 transition-colors text-left"
-            >
-              <UserAvatar photoUrl={currentUser.photoUrl} name={currentUser.displayName} size="xs" />
+              <AvatarHalo
+                photoUrl={currentUser.photoUrl}
+                name={currentUser.displayName}
+                size="xs"
+                ring={nav === 'profile' ? 'cyan' : 'muted'}
+              />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-semibold truncate">{currentUser.displayName}</p>
                 <p className="text-[11px] text-[var(--zapp-muted)] truncate">@{currentUser.username}</p>
               </div>
+              <Settings
+                className={`w-4 h-4 shrink-0 ${
+                  nav === 'profile' ? 'text-[var(--zapp-accent)]' : 'text-[var(--zapp-muted)]'
+                }`}
+              />
             </button>
           </div>
         </aside>
 
         {/* Right Workspace Column */}
-        <div className="flex-1 min-w-0 flex flex-col">
-          {/* Compact Single-Row Top Bar */}
-          <header className="zapp-nav h-14 sm:h-16 px-4 sm:px-6 border-b border-[var(--zapp-border)] flex items-center justify-between gap-4 sticky top-0 z-30">
-            <div className="flex items-center gap-3 min-w-0">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+          {/* Compact Single-Row Neon-Glass Top Bar */}
+          <header
+            className="zapp-nav shrink-0 min-h-[56px] sm:min-h-[64px] px-4 sm:px-6 border-b border-[var(--zapp-border)] bg-[var(--zapp-nav)] flex items-center justify-between gap-4 relative z-30 overflow-hidden"
+            style={{ paddingTop: 'env(safe-area-inset-top)' }}
+          >
+            {isWoodenNature ? (
+              <>
+                <WoodenLeafCorner position="tl" size="sm" className="lg:hidden" />
+                <WoodenLeafCorner position="tr" size="md" />
+              </>
+            ) : visualSkin !== 'original' ? (
+              <>
+                <MaterialDecorCorner skin={visualSkin} position="tl" size="sm" className="lg:hidden" />
+                <MaterialDecorCorner skin={visualSkin} position="tr" size="md" />
+              </>
+            ) : null}
+            <div className="relative z-20 flex items-center gap-3 min-w-0">
               <button
                 type="button"
-                onClick={() => setNav('rooms')}
-                className="lg:hidden flex items-center gap-2 whitespace-nowrap shrink-0 transition-transform active:scale-95"
+                onClick={() => setNav('chats')}
+                className="lg:hidden flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)] rounded-xl"
               >
-                <div
-                  className="w-7 h-7 rounded-lg flex items-center justify-center"
-                  style={{
-                    background: 'linear-gradient(135deg, var(--zapp-primary), var(--zapp-secondary))',
-                  }}
+                <img
+                  src="./icons/zapp-logo.png"
+                  alt="Zapp"
+                  className={`w-8 h-8 rounded-xl object-cover shrink-0 border ${
+                    isMaterialSkin
+                      ? 'shadow-[0_2px_6px_rgba(0,0,0,0.4)]'
+                      : 'border-[var(--zapp-border)]'
+                  }`}
+                  style={
+                    activeMaterial
+                      ? { borderColor: activeMaterial.preview.highlightColor }
+                      : undefined
+                  }
+                />
+                <span
+                  className={`text-lg font-extrabold tracking-tight font-display ${
+                    isMaterialSkin ? 'drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]' : ''
+                  }`}
+                  style={
+                    activeMaterial ? { color: activeMaterial.preview.barText } : undefined
+                  }
                 >
-                  <Zap className="w-3.5 h-3.5 text-white fill-white" />
-                </div>
-                <span className="text-base font-extrabold tracking-tight font-display">Zapp</span>
+                  Zapp
+                </span>
               </button>
-              <h1 className="hidden lg:block text-sm font-semibold tracking-tight truncate">
-                {nav === 'rooms' && 'Rooms Studio'}
-                {nav === 'chats' && 'Direct Chats'}
-                {nav === 'friends' && 'Friends & Requests'}
+              <h1 className="hidden lg:block text-base font-bold tracking-tight truncate font-display">
+                {nav === 'chats' && 'Chats'}
+                {nav === 'rooms' && 'Rooms'}
+                {nav === 'friends' && 'Friends'}
                 {nav === 'gaming' && 'Gaming World'}
                 {nav === 'store' && 'Store & Rewards'}
                 {nav === 'profile' && 'Settings'}
@@ -2488,72 +2709,13 @@ export default function App() {
               </h1>
             </div>
 
-            {/* Compact Utility Zone */}
-            <div className="flex items-center gap-2 shrink-0">
-              {adminStatus.isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => setNav('admin')}
-                  aria-label="Open Super Admin Studio"
-                  title="Super Admin Studio"
-                  className={`lg:hidden min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors ${
-                    nav === 'admin'
-                      ? 'zapp-btn-primary'
-                      : 'zapp-btn-secondary text-emerald-500'
-                  }`}
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                </button>
-              )}
-              <PWAInstallButton variant="compact" />
-              <NotificationBellButton
-                notifications={notifications}
-                usersMap={usersMap}
-                onSelectNotification={handleOpenNotificationItem}
-                onMarkAllRead={() => void markAllNotificationsRead(currentUser.uid, notifications)}
-                onDeleteNotification={(id) => void deleteUserNotification(currentUser.uid, id)}
-                onOpenSettings={() => {
-                  setSettingsInitialSection('display');
-                  setNav('profile');
-                }}
-              />
-              <button
-                type="button"
-                onClick={toggleDarkLight}
-                aria-label="Toggle light and dark theme"
-                title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-                className="zapp-btn-secondary min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center"
-              >
-                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setSettingsInitialSection(undefined);
-                  setNav('profile');
-                }}
-                aria-label="Open Settings"
-                className="lg:hidden min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center hover:bg-[var(--zapp-surface)] transition-colors"
-              >
-                <UserAvatar photoUrl={currentUser.photoUrl} name={currentUser.displayName} size="xs" />
-              </button>
+            {/* Clean Minimal Utility Zone (Circular Icon Actions) */}
+            <div className="relative z-20 flex items-center gap-2 shrink-0">
+              <div className="hidden lg:block">
+                <PWAInstallButton variant="compact" />
+              </div>
             </div>
           </header>
-
-          {/* One-tap prompt to enable mobile background alerts with sound */}
-          {notifPermission === 'default' && !notifPromptDismissed && (
-            <NotificationPermissionPrompt
-              onEnable={() => void handleEnableNotificationsQuick()}
-              onDismiss={() => {
-                setNotifPromptDismissed(true);
-                try {
-                  sessionStorage.setItem('zapp_notif_prompt_dismissed', '1');
-                } catch {
-                  // Ignore
-                }
-              }}
-            />
-          )}
 
           {/* Show persistent call strip outside Rooms view if user navigates while on a room call */}
           {activeCallRoomId && activeCallRoom && nav !== 'rooms' && (
@@ -2569,215 +2731,464 @@ export default function App() {
           )}
 
           {/* Main Content */}
-          <main className="relative z-10 flex-1 min-w-0">
+          <main
+            className={`relative z-10 flex-1 min-w-0 min-h-0 ${
+              nav === 'chats' || nav === 'rooms'
+                ? 'overflow-hidden flex flex-col'
+                : 'zapp-scroll-pane pb-8 lg:pb-0'
+            }`}
+          >
             <Suspense
               fallback={
                 <div className="p-8 max-w-4xl mx-auto space-y-4">
-                  <div className="h-7 w-48 rounded-lg bg-[var(--zapp-surface)]" />
-                  <div className="h-44 rounded-2xl bg-[var(--zapp-surface)] border border-[var(--zapp-border)]" />
+                  <div className="h-7 w-48 rounded-full bg-[var(--zapp-surface)]" />
+                  <div className="h-44 rounded-3xl zapp-glass" />
                 </div>
               }
             >
-              {nav === 'rooms' && (
-                <RoomsView
-                  currentUser={currentUser}
-                  rooms={rooms}
-                  activeRoomId={activeRoomId}
-                  friends={friendsList}
-                  usersMap={usersMap}
-                  activeCallRoomId={activeCallRoomId}
-                  callParticipants={callParticipants}
-                  isJoiningCall={isJoiningCall}
-                  isCallMuted={isCallMuted}
-                  isCallVideoOn={isCallVideoOn}
-                  isCallSpeakerOn={isCallSpeakerOn}
-                  callFacingMode={callFacingMode}
-                  localCallStream={localCallStream}
-                  remoteCallStreams={remoteCallStreams}
-                  micNotice={micNotice}
-                  onSelectRoom={setActiveRoomId}
-                  onJoinCall={(roomId, options) => void handleJoinCall(roomId, options)}
-                  onLeaveCall={() => void handleLeaveCall()}
-                  onToggleCallMute={() => void handleToggleCallMute()}
-                  onToggleCallVideo={() => void handleToggleCallVideo()}
-                  onSwitchCallCamera={() => void handleSwitchCallCamera()}
-                  onToggleCallSpeaker={handleToggleCallSpeaker}
-                  reality={{
-                    appliedSettings: realitySettings,
-                    stats: realityStats,
-                    onApplySettings: handleApplyRealitySettings,
-                    onBindPreview: handleBindRealityPreview,
-                    onRequestVlogPermission: handleRequestVlogPermission,
-                    onResetVlogView: handleResetVlogView,
-                  }}
-                  sharedWorld={groupSharedWorldController}
-                />
+              {visitedNavs.rooms && (
+                <div className={nav === 'rooms' ? 'contents' : 'hidden'} aria-hidden={nav !== 'rooms'}>
+                  <RoomsView
+                    currentUser={currentUser}
+                    rooms={rooms}
+                    activeRoomId={activeRoomId}
+                    friends={friendsList}
+                    usersMap={usersMap}
+                    activeCallRoomId={activeCallRoomId}
+                    callParticipants={callParticipants}
+                    isJoiningCall={isJoiningCall}
+                    isCallMuted={isCallMuted}
+                    isCallVideoOn={isCallVideoOn}
+                    isCallSpeakerOn={isCallSpeakerOn}
+                    callFacingMode={callFacingMode}
+                    localCallStream={localCallStream}
+                    remoteCallStreams={remoteCallStreams}
+                    micNotice={micNotice}
+                    onSelectRoom={setActiveRoomId}
+                    onJoinCall={(roomId, options) => void handleJoinCall(roomId, options)}
+                    onLeaveCall={() => void handleLeaveCall()}
+                    onToggleCallMute={() => void handleToggleCallMute()}
+                    onToggleCallVideo={() => void handleToggleCallVideo()}
+                    onSwitchCallCamera={() => void handleSwitchCallCamera()}
+                    onToggleCallSpeaker={handleToggleCallSpeaker}
+                    reality={{
+                      appliedSettings: realitySettings,
+                      stats: realityStats,
+                      onApplySettings: handleApplyRealitySettings,
+                      onBindPreview: handleBindRealityPreview,
+                      onRequestVlogPermission: handleRequestVlogPermission,
+                      onResetVlogView: handleResetVlogView,
+                    }}
+                    sharedWorld={groupSharedWorldController}
+                    createRoomRequestKey={createRoomRequestKey}
+                  />
+                </div>
               )}
 
-              {nav === 'chats' && (
-                <ChatView
-                  currentUser={currentUser}
-                  chats={chats}
-                  activeChatId={activeChatId}
-                  usersMap={usersMap}
-                  friends={friendsList}
-                  blockedUids={blockedUidSet}
-                  myReports={myReports}
-                  onSelectChat={setActiveChatId}
-                  onStartFriendChat={(uid) => void handleOpenFriendChat(uid)}
-                  onStartDirectCall={(chatId, uid, callType) =>
-                    void handleStartDirectCall(chatId, uid, callType)
-                  }
-                  onOpenThemeSettings={() => {
-                    setSettingsInitialSection('chat');
-                    setNav('profile');
-                  }}
-                  onNotify={showToast}
-                />
+              {visitedNavs.chats && (
+                <div className={nav === 'chats' ? 'contents' : 'hidden'} aria-hidden={nav !== 'chats'}>
+                  <ChatView
+                    currentUser={currentUser}
+                    chats={chats}
+                    activeChatId={activeChatId}
+                    usersMap={usersMap}
+                    friends={friendsList}
+                    blockedUids={blockedUidSet}
+                    myReports={myReports}
+                    onSelectChat={setActiveChatId}
+                    onStartFriendChat={(uid) => void handleOpenFriendChat(uid)}
+                    onStartDirectCall={(chatId, uid, callType) =>
+                      void handleStartDirectCall(chatId, uid, callType)
+                    }
+                    onOpenThemeSettings={() => {
+                      setSettingsInitialSection('themes');
+                      setSettingsSectionKey((k) => k + 1);
+                      setNav('profile');
+                    }}
+                    onNotify={showToast}
+                    newChatRequestKey={newChatRequestKey}
+                  />
+                </div>
               )}
 
-              {nav === 'gaming' && (
-                <GamingWorldView
-                  currentUser={currentUser}
-                  friends={friendsList}
-                  usersMap={usersMap}
-                  blockedUids={blockedUidSet}
-                  incomingInvites={incomingGamingInvites}
-                  relayOnlyIce={callPrivacy.relayOnlyIce}
-                  hasActiveZappCall={Boolean(activeDirectCall || activeCallRoomId)}
-                  onNotify={showToast}
-                />
+              {visitedNavs.gaming && (
+                <div className={nav === 'gaming' ? 'contents' : 'hidden'} aria-hidden={nav !== 'gaming'}>
+                  <GamingWorldView
+                    currentUser={currentUser}
+                    friends={friendsList}
+                    usersMap={usersMap}
+                    blockedUids={blockedUidSet}
+                    incomingInvites={incomingGamingInvites}
+                    relayOnlyIce={callPrivacy.relayOnlyIce}
+                    hasActiveZappCall={Boolean(activeDirectCall || activeCallRoomId)}
+                    onNotify={showToast}
+                  />
+                </div>
               )}
 
-              {nav === 'store' && (
-                <ZappStoreRewardsHub
-                  currentUser={currentUser}
-                  vrConfig={vrConfig}
-                  isSuperAdmin={adminStatus.isAdmin}
-                  onOpenAdminStudio={adminStatus.isAdmin ? () => setNav('admin') : undefined}
-                  onNotify={showToast}
-                />
+              {visitedNavs.store && (
+                <div className={nav === 'store' ? 'contents' : 'hidden'} aria-hidden={nav !== 'store'}>
+                  <ZappStoreRewardsHub
+                    currentUser={currentUser}
+                    vrConfig={vrConfig}
+                    isSuperAdmin={adminStatus.isAdmin}
+                    onOpenAdminStudio={adminStatus.isAdmin ? () => setNav('admin') : undefined}
+                    onNotify={showToast}
+                  />
+                </div>
               )}
 
-              {nav === 'admin' && adminStatus.isAdmin && (
-                <ZappAdminStudio
-                  currentUser={currentUser}
-                  adminStatus={adminStatus}
-                  vrConfig={vrConfig}
-                  onNotify={showToast}
-                />
+              {visitedNavs.admin && adminStatus.isAdmin && (
+                <div className={nav === 'admin' ? 'contents' : 'hidden'} aria-hidden={nav !== 'admin'}>
+                  <ZappAdminStudio
+                    currentUser={currentUser}
+                    adminStatus={adminStatus}
+                    vrConfig={vrConfig}
+                    onNotify={showToast}
+                  />
+                </div>
               )}
 
-              {nav === 'friends' && (
-                <FriendsView
-                  currentUser={currentUser}
-                  friends={friendsList}
-                  incomingRequests={incomingRequests}
-                  outgoingRequests={outgoingRequests}
-                  usersMap={usersMap}
-                  blockedUids={blockedUidSet}
-                  onOpenChat={(uid) => void handleOpenFriendChat(uid)}
-                />
+              {visitedNavs.friends && (
+                <div className={nav === 'friends' ? 'contents' : 'hidden'} aria-hidden={nav !== 'friends'}>
+                  <FriendsView
+                    currentUser={currentUser}
+                    friends={friendsList}
+                    incomingRequests={incomingRequests}
+                    outgoingRequests={outgoingRequests}
+                    usersMap={usersMap}
+                    blockedUids={blockedUidSet}
+                    onOpenChat={(uid) => void handleOpenFriendChat(uid)}
+                  />
+                </div>
               )}
 
-              {nav === 'profile' && (
-                <ProfileView
-                  key={settingsInitialSection || 'default'}
-                  currentUser={currentUser}
-                  darkMode={isDark}
-                  onToggleTheme={toggleDarkLight}
-                  initialSection={settingsInitialSection}
-                  onNotificationPermissionChanged={setNotifPermission}
-                  callSecurity={{
-                    privacy: callPrivacy,
-                    blockedUsers,
-                    myReports,
-                    usersMap,
-                    onUpdatePrivacy: (patch) => {
-                      const next: CallPrivacySettings = {
-                        ...callPrivacy,
-                        ...patch,
-                      };
-                      setCallPrivacy(next);
-                      void saveCallPrivacySettings(currentUser.uid, {
-                        callPrivacy: next.callPrivacy,
-                        silenceUnknownCallers: next.silenceUnknownCallers,
-                        relayOnlyIce: next.relayOnlyIce,
-                      });
-                    },
-                    onUnblockUser: (targetUid) => void unblockUser(currentUser.uid, targetUid),
-                  }}
-                  backupContext={{
-                    currentUser,
-                    friends: friendsList,
-                    chats,
-                    rooms,
-                    callPrivacy,
-                    blockedUsers,
-                    onPrivacySynced: (next) =>
-                      setCallPrivacy((prev) => ({
-                        ...prev,
-                        ...next,
-                      })),
-                  }}
-                />
+              {visitedNavs.profile && (
+                <div className={nav === 'profile' ? 'contents' : 'hidden'} aria-hidden={nav !== 'profile'}>
+                  <ProfileView
+                    currentUser={currentUser}
+                    darkMode={isDark}
+                    onToggleTheme={toggleDarkLight}
+                    initialSection={settingsInitialSection}
+                    initialSectionKey={settingsSectionKey}
+                    friendsCount={friendsList.length}
+                    groupsCount={rooms.length}
+                    onNotificationPermissionChanged={setNotifPermission}
+                    callSecurity={{
+                      privacy: callPrivacy,
+                      blockedUsers,
+                      myReports,
+                      usersMap,
+                      onUpdatePrivacy: (patch) => {
+                        const next: CallPrivacySettings = {
+                          ...callPrivacy,
+                          ...patch,
+                        };
+                        setCallPrivacy(next);
+                        void saveCallPrivacySettings(currentUser.uid, {
+                          callPrivacy: next.callPrivacy,
+                          silenceUnknownCallers: next.silenceUnknownCallers,
+                          relayOnlyIce: next.relayOnlyIce,
+                        });
+                      },
+                      onUnblockUser: (targetUid) => void unblockUser(currentUser.uid, targetUid),
+                    }}
+                    backupContext={{
+                      currentUser,
+                      friends: friendsList,
+                      chats,
+                      rooms,
+                      callPrivacy,
+                      blockedUsers,
+                      onPrivacySynced: (next) =>
+                        setCallPrivacy((prev) => ({
+                          ...prev,
+                          ...next,
+                        })),
+                    }}
+                  />
+                </div>
               )}
             </Suspense>
           </main>
         </div>
       </div>
 
-      {/* Mobile Bottom Tab Bar */}
+      {/* Mobile Bottom Navigation Bar (Chats · Friends · Center Cyan + FAB · Rooms · More) */}
       <nav
         aria-label="Mobile navigation"
-        className="zapp-nav lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 border-t border-[var(--zapp-border)] grid grid-cols-5 items-center px-1"
+        className="zapp-nav lg:hidden shrink-0 relative z-40 w-full border-t border-[var(--zapp-border)] bg-[var(--zapp-nav)] overflow-visible"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        {(
-          [
-            { id: 'rooms', label: 'Rooms', icon: UsersRound, count: 0 },
-            { id: 'chats', label: 'Chats', icon: MessageSquare, count: 0 },
-            {
-              id: 'gaming',
-              label: 'Gaming',
-              icon: Gamepad2,
-              count: incomingGamingInvites.length,
-            },
-            { id: 'store', label: 'Store', icon: ShoppingBag, count: 0 },
-            {
-              id: 'friends',
-              label: 'Friends',
-              icon: Users,
-              count: incomingRequests.length,
-            },
-          ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[]
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = nav === tab.id;
-          return (
+        {isWoodenNature ? (
+          <>
+            <WoodenLeafCorner position="bl" size="sm" className="z-10" />
+            <WoodenLeafCorner position="br" size="sm" className="z-10" />
+          </>
+        ) : visualSkin !== 'original' ? (
+          <>
+            <MaterialDecorCorner skin={visualSkin} position="bl" size="sm" className="z-10" />
+            <MaterialDecorCorner skin={visualSkin} position="br" size="sm" className="z-10" />
+          </>
+        ) : null}
+        <div className="h-[66px] grid grid-cols-5 items-center px-1.5 relative z-20">
+          {(
+            [
+              { id: 'chats', label: 'Chats', icon: MessageSquare, count: 0 },
+              {
+                id: 'friends',
+                label: 'Friends',
+                icon: Users,
+                count: incomingRequests.length,
+              },
+            ] as { id: MainNav; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[]
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = nav === tab.id && !showMoreSheet && !showQuickActions;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                data-wn-active={active ? 'true' : 'false'}
+                onPointerEnter={() => prefetchMainNav(tab.id)}
+                onTouchStart={() => prefetchMainNav(tab.id)}
+                onFocus={() => prefetchMainNav(tab.id)}
+                onClick={() => {
+                  setShowMoreSheet(false);
+                  setShowQuickActions(false);
+                  setNav(tab.id);
+                }}
+                className={`relative flex flex-col items-center justify-center h-full min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--zapp-primary)] ${
+                  active
+                    ? isMaterialSkin
+                      ? 'wn-dock-tile-active'
+                      : 'text-[var(--zapp-accent)]'
+                    : isMaterialSkin
+                      ? ''
+                      : 'text-[var(--zapp-muted)]'
+                }`}
+              >
+                {active && !isMaterialSkin && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-[var(--zapp-primary)]"
+                  />
+                )}
+                <span className="relative">
+                  <Icon className="w-5 h-5" />
+                  {tab.count > 0 && (
+                    <span
+                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
+                        isMaterialSkin ? 'wn-unread-badge' : ''
+                      }`}
+                      style={
+                        isMaterialSkin
+                          ? undefined
+                          : {
+                              backgroundColor: 'var(--zapp-badge)',
+                              color: 'var(--zapp-badge-text)',
+                            }
+                      }
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </span>
+                <span className="text-[11px] font-semibold mt-1 whitespace-nowrap">
+                  {tab.label}
+                </span>
+              </button>
+            );
+          })}
+
+          {/* Center Elevated + Action Button */}
+          <div className="flex items-center justify-center relative">
             <button
-              key={tab.id}
               type="button"
-              onClick={() => setNav(tab.id)}
-              className={`relative flex flex-col items-center justify-center h-full min-h-[44px] transition-colors active:scale-95 ${
-                active ? 'text-[var(--zapp-accent)]' : 'text-[var(--zapp-muted)]'
-              }`}
+              onClick={() => {
+                setShowMoreSheet(false);
+                setShowQuickActions(true);
+              }}
+              aria-label="Quick actions: new chat, create room, or post status"
+              aria-expanded={showQuickActions}
+              aria-haspopup="dialog"
+              className="zapp-fab-glow -mt-6 w-14 h-14 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--zapp-primary)]"
             >
-              {active && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0 inset-x-4 h-0.5 rounded-full"
-                  style={{ backgroundColor: 'var(--zapp-primary)' }}
-                />
-              )}
-              <Icon className="w-5 h-5" />
-              <span className="text-[10px] font-semibold mt-1 whitespace-nowrap">
-                {tab.count > 0 ? `${tab.label} (${tab.count})` : tab.label}
-              </span>
+              <Plus className="w-7 h-7 stroke-[2.6]" />
             </button>
-          );
-        })}
+          </div>
+
+          {/* Rooms / Discover Tab */}
+          {(() => {
+            const active = nav === 'rooms' && !showMoreSheet && !showQuickActions;
+            return (
+              <button
+                type="button"
+                data-wn-active={active ? 'true' : 'false'}
+                onPointerEnter={() => prefetchMainNav('rooms')}
+                onTouchStart={() => prefetchMainNav('rooms')}
+                onFocus={() => prefetchMainNav('rooms')}
+                onClick={() => {
+                  setShowMoreSheet(false);
+                  setShowQuickActions(false);
+                  setNav('rooms');
+                }}
+                className={`relative flex flex-col items-center justify-center h-full min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--zapp-primary)] ${
+                  active
+                    ? isMaterialSkin
+                      ? 'wn-dock-tile-active'
+                      : 'text-[var(--zapp-accent)]'
+                    : isMaterialSkin
+                      ? ''
+                      : 'text-[var(--zapp-muted)]'
+                }`}
+              >
+                {active && !isMaterialSkin && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-[var(--zapp-primary)]"
+                  />
+                )}
+                <span className="relative">
+                  <UsersRound className="w-5 h-5" />
+                </span>
+                <span className="text-[11px] font-semibold mt-1 whitespace-nowrap">Rooms</span>
+              </button>
+            );
+          })()}
+
+          {/* More Tab */}
+          {(() => {
+            const moreActive =
+              showMoreSheet ||
+              nav === 'gaming' ||
+              nav === 'store' ||
+              nav === 'admin' ||
+              nav === 'profile';
+            return (
+              <button
+                type="button"
+                data-wn-active={moreActive ? 'true' : 'false'}
+                onClick={() => {
+                  setShowQuickActions(false);
+                  setShowMoreSheet(true);
+                }}
+                aria-expanded={showMoreSheet}
+                aria-haspopup="dialog"
+                className={`relative flex flex-col items-center justify-center h-full min-h-[44px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--zapp-primary)] ${
+                  moreActive
+                    ? isMaterialSkin
+                      ? 'wn-dock-tile-active'
+                      : 'text-[var(--zapp-accent)]'
+                    : isMaterialSkin
+                      ? ''
+                      : 'text-[var(--zapp-muted)]'
+                }`}
+              >
+                {moreActive && !isMaterialSkin && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-[var(--zapp-primary)]"
+                  />
+                )}
+                <span className="relative">
+                  <LayoutGrid className="w-5 h-5" />
+                  {incomingGamingInvites.length > 0 && (
+                    <span
+                      className={`absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums ${
+                        isMaterialSkin ? 'wn-unread-badge' : ''
+                      }`}
+                      style={
+                        isMaterialSkin
+                          ? undefined
+                          : {
+                              backgroundColor: 'var(--zapp-badge)',
+                              color: 'var(--zapp-badge-text)',
+                            }
+                      }
+                    >
+                      {incomingGamingInvites.length}
+                    </span>
+                  )}
+                </span>
+                <span className="text-[11px] font-semibold mt-1 whitespace-nowrap">More</span>
+              </button>
+            );
+          })()}
+        </div>
       </nav>
+
+      <QuickActionSheet
+        open={showQuickActions}
+        onClose={() => setShowQuickActions(false)}
+        onNewChat={() => {
+          setActiveChatId(null);
+          setNav('chats');
+          setNewChatRequestKey((k) => k + 1);
+        }}
+        onCreateRoom={() => {
+          setActiveRoomId(null);
+          setNav('rooms');
+          setCreateRoomRequestKey((k) => k + 1);
+        }}
+        onPostStatus={() => {
+          if (currentUser?.uid) {
+            void loadStatusPrivacy(currentUser.uid)
+              .then((priv) => {
+                setStatusDefaultPrivacy({
+                  mode: priv.mode,
+                  excludedUids: priv.excludedUids,
+                  allowedUids: priv.allowedUids,
+                });
+              })
+              .catch(() => {
+                // Use existing default privacy if offline
+              });
+          }
+          setShowStatusCreator(true);
+        }}
+      />
+
+      {showStatusCreator && currentUser && (
+        <Suspense fallback={null}>
+          <StatusCreatorModal
+            currentUser={currentUser}
+            friends={friendsList}
+            blockedUids={blockedUidSet}
+            defaultPrivacy={statusDefaultPrivacy}
+            onSaveDefaultPrivacy={async (next) => {
+              await saveStatusPrivacy(currentUser.uid, next);
+              setStatusDefaultPrivacy(next);
+            }}
+            onCreated={() => {
+              setShowStatusCreator(false);
+              window.dispatchEvent(new Event('zapp:status-updated'));
+              showToast('Status published!');
+            }}
+            onClose={() => setShowStatusCreator(false)}
+          />
+        </Suspense>
+      )}
+
+      <MoreHubSheet
+        open={showMoreSheet}
+        onClose={() => setShowMoreSheet(false)}
+        currentUser={currentUser}
+        isDark={isDark}
+        isAdmin={adminStatus.isAdmin}
+        activeNav={nav}
+        gamingInviteCount={incomingGamingInvites.length}
+        onPrefetch={prefetchMainNav}
+        onNavigate={(target, section) => {
+          if (target === 'profile') {
+            setSettingsInitialSection(section);
+            setSettingsSectionKey((k) => k + 1);
+          }
+          setNav(target);
+        }}
+        onToggleTheme={toggleDarkLight}
+      />
+
       <OfflineIndicator />
     </div>
   );

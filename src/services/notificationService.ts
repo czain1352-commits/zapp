@@ -143,6 +143,8 @@ export function isCategoryEnabledForKind(
   if (!prefs.enabled) return false;
   switch (kind) {
     case 'message':
+    case 'status_reply':
+    case 'status_reaction':
       return prefs.messages;
     case 'room_message':
       return prefs.rooms;
@@ -241,6 +243,9 @@ async function getActiveServiceWorkerRegistration(): Promise<ServiceWorkerRegist
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
   try {
     const existing = await navigator.serviceWorker.getRegistration('./');
+    if (existing?.active) {
+      return existing;
+    }
     if (existing) {
       return await navigator.serviceWorker.ready;
     }
@@ -740,14 +745,21 @@ export async function showSystemNotification(params: {
             ? [{ action: 'open', title: 'View Friends' }]
             : [{ action: 'open', title: 'Open Zapp' }];
 
+  let iconUrl = './pwa-192x192.png';
+  try {
+    iconUrl = new URL('pwa-192x192.png', window.location.href).href;
+  } catch {
+    // Keep relative fallback
+  }
+
   const notifOptions: NotificationOptions & {
     renotify?: boolean;
     vibrate?: number[];
     actions?: { action: string; title: string }[];
   } = {
     body: params.body,
-    icon: './pwa-192x192.png',
-    badge: './pwa-192x192.png',
+    icon: iconUrl,
+    badge: iconUrl,
     tag: params.tag,
     renotify: true,
     silent: !prefs.soundEnabled,
@@ -774,7 +786,7 @@ export async function showSystemNotification(params: {
 
     const n = new Notification(params.title, {
       body: params.body,
-      icon: './pwa-192x192.png',
+      icon: iconUrl,
       tag: params.tag,
       silent: !prefs.soundEnabled,
       requireInteraction: notifOptions.requireInteraction,

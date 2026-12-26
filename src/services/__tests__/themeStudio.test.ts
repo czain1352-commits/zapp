@@ -2,138 +2,164 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { CHAT_THEME_PRESETS, getChatThemePresetById } from '../../theme/chatThemePresets';
 import {
   auditAppPalette,
-  auditChatTheme,
   getContrastRatio,
   pickReadableForeground,
 } from '../../theme/contrastUtils';
 import {
-  DEFAULT_LIGHT_PRESET_ID,
   DEFAULT_THEME_ID,
-  getPresetById,
-  THEME_PRESETS,
+  getSimpleThemeById,
+  resolveSimpleThemePalette,
+  SIMPLE_THEMES,
 } from '../../theme/themePresets';
+import { detectSystemColorScheme } from '../../theme/ThemeProvider';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 
-const EXPECTED_APP_THEMES = [
-  'Midnight Sapphire',
-  'Royal Violet',
-  'Arctic Blue',
-  'Emerald Night',
-  'Obsidian Silver',
-  'Ocean Depth',
-  'Aurora',
-  'Pearl Light',
-  'Graphite Studio',
-  'Deep Space',
+const EXPECTED_THEMES = [
+  { id: 'classic-blue', name: 'Classic Blue' },
+  { id: 'whatsapp-green', name: 'WhatsApp Green' },
+  { id: 'ocean-teal', name: 'Ocean Teal' },
+  { id: 'royal-purple', name: 'Royal Purple' },
+  { id: 'rose-pink', name: 'Rose Pink' },
+  { id: 'fresh-mint', name: 'Fresh Mint' },
 ];
 
-const EXPECTED_CHAT_THEMES = [
-  'Midnight Chat',
-  'Ocean Blue',
-  'Royal Purple',
-  'Emerald Messages',
-  'Soft Pearl',
-  'Graphite',
-  'Deep Cyan',
-  'Classic Minimal',
-];
-
-describe('App Theme Studio presets', () => {
-  it('contains the exact 10 curated App Themes with unique IDs and names', () => {
-    assert.equal(THEME_PRESETS.length, 10);
-    const ids = new Set(THEME_PRESETS.map((t) => t.id));
-    const names = THEME_PRESETS.map((t) => t.name);
-    assert.equal(ids.size, 10);
-    assert.deepEqual(names, EXPECTED_APP_THEMES);
-    assert.equal(DEFAULT_THEME_ID, 'midnight-sapphire');
-    assert.equal(DEFAULT_LIGHT_PRESET_ID, 'pearl-light');
+describe('Simple 6-Theme System', () => {
+  it('contains exactly the 6 simple colorful themes with unique IDs and names', () => {
+    assert.equal(SIMPLE_THEMES.length, 6);
+    const ids = new Set(SIMPLE_THEMES.map((t) => t.id));
+    const names = new Set(SIMPLE_THEMES.map((t) => t.name));
+    assert.equal(ids.size, 6);
+    assert.equal(names.size, 6);
+    assert.deepEqual(
+      SIMPLE_THEMES.map((t) => ({ id: t.id, name: t.name })),
+      EXPECTED_THEMES,
+    );
+    assert.equal(DEFAULT_THEME_ID, 'classic-blue');
   });
 
-  it('passes WCAG AA (>= 4.5:1) contrast checks across all 10 App Themes', () => {
-    for (const preset of THEME_PRESETS) {
-      const audit = auditAppPalette(preset.palette);
-      assert.deepEqual(
-        audit.warnings,
-        [],
-        `${preset.name} contrast warnings: ${JSON.stringify(audit.warnings)}`,
-      );
-      assert.ok(audit.minRatio >= 4.5, `${preset.name} min ratio was ${audit.minRatio}`);
+  it('passes WCAG AA (>= 4.5:1) contrast checks across all 12 theme palettes (6 themes × Light & Dark)', () => {
+    for (const theme of SIMPLE_THEMES) {
+      for (const isDark of [false, true]) {
+        const modeLabel = isDark ? 'Dark' : 'Light';
+        const resolved = resolveSimpleThemePalette(theme.id, isDark);
+        const audit = auditAppPalette(resolved.palette);
+        assert.deepEqual(
+          audit.warnings,
+          [],
+          `${theme.name} (${modeLabel}) contrast warnings: ${JSON.stringify(audit.warnings)}`,
+        );
+        assert.ok(
+          audit.minRatio >= 4.5,
+          `${theme.name} (${modeLabel}) min contrast ratio was ${audit.minRatio}`,
+        );
+      }
     }
   });
 
-  it('maps retired legacy preset IDs cleanly without breaking saved preferences', () => {
-    assert.equal(getPresetById('obsidian-slate').id, 'midnight-sapphire');
-    assert.equal(getPresetById('royal-purple').id, 'royal-violet');
-    assert.equal(getPresetById('diamond-white').id, 'pearl-light');
-    assert.equal(getPresetById('deep-ocean').id, 'ocean-depth');
-    assert.equal(getPresetById('unknown-future-id').id, 'midnight-sapphire');
+  it('maps retired legacy theme and world IDs cleanly to the 6 simple themes', () => {
+    assert.equal(getSimpleThemeById('midnight-sapphire').id, 'classic-blue');
+    assert.equal(getSimpleThemeById('pearl-light').id, 'classic-blue');
+    assert.equal(getSimpleThemeById('royal-violet').id, 'royal-purple');
+    assert.equal(getSimpleThemeById('ocean-world').id, 'ocean-teal');
+    assert.equal(getSimpleThemeById('forest-world').id, 'fresh-mint');
+    assert.equal(getSimpleThemeById('fire-world').id, 'rose-pink');
+    assert.equal(getSimpleThemeById('unknown-future-id').id, 'classic-blue');
+    assert.equal(getSimpleThemeById(undefined).id, 'classic-blue');
   });
 });
 
-describe('Chat Theme Studio presets', () => {
-  it('contains the exact 8 curated Chat Themes with unique IDs and names', () => {
-    assert.equal(CHAT_THEME_PRESETS.length, 8);
-    const ids = new Set(CHAT_THEME_PRESETS.map((t) => t.id));
-    const names = CHAT_THEME_PRESETS.map((t) => t.name);
-    assert.equal(ids.size, 8);
-    assert.deepEqual(names, EXPECTED_CHAT_THEMES);
-    assert.equal(getChatThemePresetById('midnight-chat')?.name, 'Midnight Chat');
-    assert.equal(getChatThemePresetById('missing-chat-theme'), undefined);
-  });
-
-  it('passes WCAG AA (>= 4.5:1) contrast checks across all 8 Chat Themes', () => {
-    for (const preset of CHAT_THEME_PRESETS) {
-      const audit = auditChatTheme(preset);
-      assert.deepEqual(
-        audit.warnings,
-        [],
-        `${preset.name} contrast warnings: ${JSON.stringify(audit.warnings)}`,
-      );
-      assert.ok(audit.minRatio >= 4.5, `${preset.name} min ratio was ${audit.minRatio}`);
-    }
-  });
-});
-
-describe('Contrast utilities and readability warnings', () => {
+describe('Contrast utilities', () => {
   it('auto-selects readable foreground colors for light and dark backgrounds', () => {
-    assert.equal(pickReadableForeground('#080E1E', '#111827'), '#FFFFFF');
+    assert.equal(pickReadableForeground('#0F172A', '#111827'), '#FFFFFF');
     assert.equal(pickReadableForeground('#FFFFFF', '#E5E7EB'), '#0F172A');
-    assert.ok(getContrastRatio(pickReadableForeground('#2563EB', '#2222AA'), '#2563EB') >= 4.5);
+    assert.ok(getContrastRatio(pickReadableForeground('#0077B6', '#1111AA'), '#0077B6') >= 4.5);
   });
 
-  it('detects low-contrast custom app and chat palettes', () => {
-    const badApp = auditAppPalette({
-      ...THEME_PRESETS[0].palette,
+  it('detects low-contrast palettes reliably', () => {
+    const badPalette = auditAppPalette({
+      ...SIMPLE_THEMES[0].dark,
       text: '#1C2438',
-      card: '#141F3B',
+      card: '#1C283D',
     });
-    assert.ok(badApp.warnings.length > 0);
-    assert.ok(badApp.minRatio < 4.5);
-
-    const badChat = auditChatTheme({
-      ...CHAT_THEME_PRESETS[0],
-      outgoingText: '#3B82F6',
-      outgoingStart: '#2563EB',
-    });
-    assert.ok(badChat.warnings.length > 0);
-    assert.ok(badChat.minRatio < 4.5);
+    assert.ok(badPalette.warnings.length > 0);
+    assert.ok(badPalette.minRatio < 4.5);
   });
 });
 
-describe('Theme separation & splash startup invariants', () => {
-  it('ensures ChatThemeQuickModal never mutates the main App Theme', () => {
+describe('System Theme detection, UI simplification, and splash invariants', () => {
+  it('detects dark/light OS preference and falls back safely to Light Mode', () => {
+    const darkMock = {
+      matchMedia: () => ({ matches: true }) as unknown as MediaQueryList,
+    };
+    const lightMock = {
+      matchMedia: () => ({ matches: false }) as unknown as MediaQueryList,
+    };
+    const unsupportedMock = {};
+
+    assert.deepEqual(detectSystemColorScheme(darkMock), {
+      supported: true,
+      prefersDark: true,
+    });
+    assert.deepEqual(detectSystemColorScheme(lightMock), {
+      supported: true,
+      prefersDark: false,
+    });
+    assert.deepEqual(detectSystemColorScheme(unsupportedMock), {
+      supported: false,
+      prefersDark: false,
+    });
+  });
+
+  it('wires live prefers-color-scheme listener and cleans legacy storage keys in ThemeProvider', () => {
+    const source = fs.readFileSync(path.join(ROOT, 'src/theme/ThemeProvider.tsx'), 'utf8');
+    assert.match(source, /prefers-color-scheme: dark/);
+    assert.match(source, /addEventListener\('change'/);
+    assert.match(source, /addListener\(listener\)/);
+    assert.match(source, /zapp_visual_studio_v1/);
+    assert.match(source, /zapp_world_theme_active_v1/);
+    assert.match(source, /zapp_world_custom_themes_v1/);
+    assert.equal(/VisualStudio|WorldThemeStudio|worldThemes|softDesign/.test(source), false);
+  });
+
+  it('exposes only Themes in PersonalizationHub without Visual Studio or complex studios', () => {
+    const source = fs.readFileSync(
+      path.join(ROOT, 'src/features/personalization/PersonalizationHub.tsx'),
+      'utf8',
+    );
+    assert.match(source, /SimpleThemesScreen/);
+    assert.equal(
+      /ZappVisualStudioPanel|WorldThemesStudio|ThemeStudioPanels|Glow Studio|Motion Studio|Ultra Background/.test(
+        source,
+      ),
+      false,
+    );
+  });
+
+  it('keeps SimpleThemesScreen focused on title, 3 modes, 6 cards, Apply, and Reset', () => {
+    const source = fs.readFileSync(
+      path.join(ROOT, 'src/features/personalization/SimpleThemesScreen.tsx'),
+      'utf8',
+    );
+    assert.match(source, />\s*Themes\s*</);
+    assert.match(source, /Light Mode/);
+    assert.match(source, /Dark Mode/);
+    assert.match(source, /System Theme/);
+    assert.match(source, /Apply Theme/);
+    assert.match(source, /Reset to Default/);
+    assert.match(source, /SIMPLE_THEMES/);
+  });
+
+  it('keeps ChatThemeQuickModal aligned to SIMPLE_THEMES and applySimpleTheme', () => {
     const source = fs.readFileSync(
       path.join(ROOT, 'src/features/chat/ChatThemeQuickModal.tsx'),
       'utf8',
     );
-    assert.match(source, /applyChatThemePreset/);
-    assert.match(source, /CHAT_THEME_PRESETS/);
-    assert.equal(/\bapplyThemePreset\b/.test(source), false);
-    assert.equal(/\bTHEME_PRESETS\b/.test(source), false);
+    assert.match(source, /SIMPLE_THEMES/);
+    assert.match(source, /applySimpleTheme/);
+    assert.equal(/CHAT_THEME_PRESETS|gradient|aurora/i.test(source), false);
   });
 
   it('preserves Zapp logo, #1a1f6b fallback, single splash, and zero artificial delay in index.html', () => {

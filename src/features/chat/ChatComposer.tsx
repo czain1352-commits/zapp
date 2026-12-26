@@ -31,10 +31,12 @@ import { ringtoneService } from '../../services/ringtoneService';
 import { ComposerMediaMode, MediaComposerModal } from './MediaComposerModal';
 import { RecordedVoicePayload, VoiceRecorderControl } from './VoiceRecorderBar';
 import type { PickerTab } from './EmojiStickerPicker';
+import { useZappTheme } from '../../theme/ThemeProvider';
 
-const EmojiStickerPicker = React.lazy(() =>
-  import('./EmojiStickerPicker').then((m) => ({ default: m.EmojiStickerPicker })),
-);
+const loadEmojiStickerPicker = () =>
+  import('./EmojiStickerPicker').then((m) => ({ default: m.EmojiStickerPicker }));
+
+const EmojiStickerPicker = React.lazy(loadEmojiStickerPicker);
 
 interface ChatComposerProps {
   currentUid: string;
@@ -67,6 +69,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   onSendMedia,
   onNotice,
 }) => {
+  const { isMaterialSkin, activeMaterial } = useZappTheme();
   const [text, setText] = useState('');
   const [sendingText, setSendingText] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -90,7 +93,23 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
   const voiceSuccessTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    const warm = () => {
+      void loadEmojiStickerPicker();
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    let timer: number | undefined;
+    let idleId: number | undefined;
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(warm, { timeout: 400 });
+    } else {
+      timer = window.setTimeout(warm, 300);
+    }
     return () => {
+      if (idleId !== undefined) w.cancelIdleCallback?.(idleId);
+      if (timer !== undefined) window.clearTimeout(timer);
       if (closeModalTimerRef.current) clearTimeout(closeModalTimerRef.current);
       if (voiceSuccessTimerRef.current) clearTimeout(voiceSuccessTimerRef.current);
     };
@@ -323,11 +342,15 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
 
   return (
     <div
-      className="px-3 sm:px-4 py-2.5 border-t"
-      style={{
-        backgroundColor: 'var(--zapp-chat-header)',
-        borderColor: 'var(--zapp-chat-border)',
-      }}
+      className={`px-3 sm:px-4 py-2.5 border-t ${isMaterialSkin ? 'wn-composer-shell' : ''}`}
+      style={
+        isMaterialSkin
+          ? undefined
+          : {
+              backgroundColor: 'var(--zapp-chat-header)',
+              borderColor: 'var(--zapp-chat-border)',
+            }
+      }
     >
       {/* Hidden native file inputs */}
       <input
@@ -432,7 +455,7 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
       <form onSubmit={handleSubmitText} className="flex items-center gap-2 relative">
         {!isRecording && (
           <>
-            {/* Compact Attachment Menu Trigger */}
+            {/* Compact Circular Attachment Menu Trigger */}
             <div ref={menuContainerRef} className="relative">
               <button
                 type="button"
@@ -442,23 +465,23 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   setPickerTab(null);
                 }}
                 aria-label="Attach photos, video, or files"
-                className={`w-11 h-11 rounded-2xl flex items-center justify-center border transition shrink-0 ${
+                className={`w-11 h-11 rounded-full flex items-center justify-center border transition-colors shrink-0 ${
                   attachMenuOpen
-                    ? 'zapp-accent-bg text-white border-transparent rotate-45 shadow-sm'
-                    : 'bg-[var(--zapp-surface-2)] border-[var(--zapp-border)] text-[var(--zapp-text-muted)] hover:text-[var(--zapp-text)]'
+                    ? 'zapp-pill-primary border-transparent rotate-45'
+                    : 'zapp-icon-circle text-[var(--zapp-muted)] hover:text-[var(--zapp-accent)]'
                 }`}
               >
                 <Plus className="w-5 h-5 transition-transform" />
               </button>
 
               {attachMenuOpen && (
-                <div className="absolute bottom-13 left-0 z-30 w-48 rounded-2xl zapp-card-surface border border-[var(--zapp-border)] shadow-xl p-1.5 space-y-0.5 animate-in fade-in slide-in-from-bottom-2 duration-150">
+                <div className="bg-[var(--zapp-card)] border border-[var(--zapp-border)] shadow-lg absolute bottom-14 left-0 z-30 w-52 rounded-2xl p-1.5 space-y-0.5 zapp-enter">
                   <button
                     type="button"
                     onClick={() => photoInputRef.current?.click()}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-surface-2)] transition text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-card-hover)] transition text-left"
                   >
-                    <span className="w-7 h-7 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+                    <span className="w-8 h-8 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                       <ImageIcon className="w-4 h-4" />
                     </span>
                     Photos (Multi)
@@ -466,9 +489,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   <button
                     type="button"
                     onClick={() => videoInputRef.current?.click()}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-surface-2)] transition text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-card-hover)] transition text-left"
                   >
-                    <span className="w-7 h-7 rounded-lg bg-sky-500/15 text-sky-500 flex items-center justify-center">
+                    <span className="w-8 h-8 rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center">
                       <Film className="w-4 h-4" />
                     </span>
                     Video
@@ -476,9 +499,9 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-surface-2)] transition text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold hover:bg-[var(--zapp-card-hover)] transition text-left"
                   >
-                    <span className="w-7 h-7 rounded-lg bg-violet-500/15 text-violet-500 flex items-center justify-center">
+                    <span className="w-8 h-8 rounded-full bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center">
                       <Paperclip className="w-4 h-4" />
                     </span>
                     Document / Audio
@@ -487,14 +510,20 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
               )}
             </div>
 
-            {/* Text Input + Inline Emoji Toggle */}
+            {/* Clean Pill Text Input + Inline Emoji Toggle */}
             <div
-              className="flex-1 flex items-center border rounded-2xl px-2 focus-within:ring-2 transition"
-              style={{
-                backgroundColor: 'var(--zapp-chat-input)',
-                borderColor: 'var(--zapp-chat-input-border)',
-                color: 'var(--zapp-chat-input-text)',
-              }}
+              className={`flex-1 flex items-center border rounded-full px-1.5 focus-within:border-[var(--zapp-primary)] focus-within:ring-2 focus-within:ring-[rgba(var(--zapp-primary-rgb),0.18)] transition-colors ${
+                isMaterialSkin ? 'wn-composer-pill' : ''
+              }`}
+              style={
+                isMaterialSkin
+                  ? undefined
+                  : {
+                      backgroundColor: 'var(--zapp-chat-input)',
+                      borderColor: 'var(--zapp-chat-input-border)',
+                      color: 'var(--zapp-chat-input-text)',
+                    }
+              }
             >
               <button
                 type="button"
@@ -504,10 +533,20 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                   setPickerTab((prev) => (prev ? null : 'emoji'));
                 }}
                 aria-label="Open Zapp Emojis and Stickers"
-                className="w-9 h-9 rounded-xl flex items-center justify-center transition shrink-0 opacity-85 hover:opacity-100"
-                style={{
-                  color: pickerTab ? 'var(--zapp-chat-accent)' : 'var(--zapp-chat-input-text)',
-                }}
+                className={`w-9 h-9 rounded-full flex items-center justify-center transition shrink-0 ${
+                  pickerTab
+                    ? 'bg-[var(--zapp-accent-soft)]'
+                    : isMaterialSkin
+                      ? 'hover:bg-white/10'
+                      : 'opacity-80 hover:opacity-100 hover:bg-[var(--zapp-card-hover)]'
+                }`}
+                style={
+                  isMaterialSkin && activeMaterial
+                    ? { color: activeMaterial.preview.highlightColor }
+                    : {
+                        color: pickerTab ? 'var(--zapp-chat-accent)' : 'var(--zapp-chat-input-text)',
+                      }
+                }
               >
                 <Smile className="w-5 h-5" />
               </button>
@@ -525,24 +564,30 @@ export const ChatComposer: React.FC<ChatComposerProps> = ({
                 }}
                 placeholder={placeholder}
                 maxLength={2000}
-                className="flex-1 bg-transparent px-2 py-2.5 text-sm outline-none min-w-0 placeholder:opacity-60"
-                style={{ color: 'var(--zapp-chat-input-text)' }}
+                className="flex-1 bg-transparent px-2 py-2.5 text-sm outline-none min-w-0 placeholder:opacity-55"
+                style={isMaterialSkin ? undefined : { color: 'var(--zapp-chat-input-text)' }}
               />
             </div>
           </>
         )}
 
-        {/* Right Action: Send when typing, Hold-to-Record Mic when empty */}
+        {/* Right Action: Circular Glowing Send when typing, Hold-to-Record Mic when empty */}
         {hasText && !isRecording ? (
           <button
             type="submit"
             disabled={sendingText || disabled}
             aria-label="Send message"
-            className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-sm hover:opacity-95 active:scale-95 disabled:opacity-40 transition"
-            style={{
-              backgroundColor: 'var(--zapp-chat-out-start)',
-              color: 'var(--zapp-chat-out-text)',
-            }}
+            className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 hover:brightness-95 active:scale-95 disabled:opacity-40 transition ${
+              isMaterialSkin ? 'wn-gold-btn' : ''
+            }`}
+            style={
+              isMaterialSkin
+                ? undefined
+                : {
+                    backgroundColor: 'var(--zapp-chat-out-start)',
+                    color: 'var(--zapp-chat-out-text)',
+                  }
+            }
           >
             <Send className="w-4 h-4" />
           </button>

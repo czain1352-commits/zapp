@@ -21,6 +21,7 @@ import {
   triggerBinaryDownload,
 } from '../../services/analyticsExports';
 import { recordAdminAuditLog } from '../../services/adminAuthService';
+import { GlassSurface, NeonPillButton, SegmentedPillTabs } from '../../components/ui';
 
 const DATE_PRESETS: Array<{ id: AnalyticsDatePreset; label: string }> = [
   { id: 'today', label: 'Today' },
@@ -112,12 +113,12 @@ export const AdminAnalyticsPanel: React.FC<{
 
   if (!report) {
     return (
-      <div className="zapp-card rounded-2xl p-10 text-center space-y-3">
+      <GlassSurface variant="base" radius="3xl" padding="lg" className="text-center space-y-3">
         <Activity className="w-8 h-8 mx-auto text-[var(--zapp-muted)]" />
         <p className="text-sm text-[var(--zapp-muted)]">
           {loading ? 'Loading live analytics dataset...' : 'Click Refresh to load analytics.'}
         </p>
-      </div>
+      </GlassSurface>
     );
   }
 
@@ -170,68 +171,64 @@ export const AdminAnalyticsPanel: React.FC<{
     <div className="space-y-6">
       {/* Privacy Banner & Controls */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {DATE_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setPreset(p.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                preset === p.id
-                  ? 'zapp-btn-primary'
-                  : 'bg-[var(--zapp-surface)] text-[var(--zapp-muted)] hover:text-[var(--zapp-text)]'
-              }`}
-            >
-              {p.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="overflow-x-auto zapp-no-scrollbar">
+            <SegmentedPillTabs
+              ariaLabel="Analytics date range"
+              size="sm"
+              variant="chips"
+              items={DATE_PRESETS.map((p) => ({ id: p.id, label: p.label }))}
+              value={preset}
+              onChange={(next) => setPreset(next)}
+            />
+          </div>
           {preset === 'custom' && (
             <div className="flex items-center gap-1.5 ml-1">
               <input
                 type="date"
                 value={customStart}
                 onChange={(e) => setCustomStart(e.target.value)}
-                className="zapp-input h-8 px-2 rounded-lg text-xs"
+                className="zapp-input h-8 px-2.5 rounded-full text-xs"
               />
               <span className="text-xs text-[var(--zapp-muted)]">to</span>
               <input
                 type="date"
                 value={customEnd}
                 onChange={(e) => setCustomEnd(e.target.value)}
-                className="zapp-input h-8 px-2 rounded-lg text-xs"
+                className="zapp-input h-8 px-2.5 rounded-full text-xs"
               />
             </div>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <NeonPillButton
+            size="sm"
+            variant="secondary"
             disabled={exporting !== null}
+            leadingIcon={<FileSpreadsheet className="w-3.5 h-3.5" />}
             onClick={() => void handleExportExcel()}
-            className="zapp-btn-secondary h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            <span>{exporting === 'xlsx' ? 'Exporting...' : 'Excel (.xlsx)'}</span>
-          </button>
-          <button
-            type="button"
+            {exporting === 'xlsx' ? 'Exporting...' : 'Excel (.xlsx)'}
+          </NeonPillButton>
+          <NeonPillButton
+            size="sm"
+            variant="secondary"
             disabled={exporting !== null}
+            leadingIcon={<FileText className="w-3.5 h-3.5" />}
             onClick={() => void handleExportPdf()}
-            className="zapp-btn-secondary h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
           >
-            <FileText className="w-3.5 h-3.5" />
-            <span>{exporting === 'pdf' ? 'Generating...' : 'PDF (.pdf)'}</span>
-          </button>
-          <button
-            type="button"
+            {exporting === 'pdf' ? 'Generating...' : 'PDF (.pdf)'}
+          </NeonPillButton>
+          <NeonPillButton
+            size="sm"
+            variant="primary"
             disabled={loading}
+            leadingIcon={<RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />}
             onClick={onRefresh}
-            className="zapp-btn-primary h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap disabled:opacity-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
-          </button>
+            {loading ? 'Refreshing...' : 'Refresh'}
+          </NeonPillButton>
         </div>
       </div>
 
@@ -271,18 +268,18 @@ export const AdminAnalyticsPanel: React.FC<{
             { label: 'Returning Users', value: report.users.returningUsers, sub: `Weekly ${formatDelta(report.users.weeklyGrowthPct)}` },
             { label: 'Inactive (30d)', value: report.users.inactiveAccounts, sub: `Monthly ${formatDelta(report.users.monthlyGrowthPct)} · Yearly ${formatDelta(report.users.yearlyGrowthPct)}` },
           ].map((card) => (
-            <div key={card.label} className="zapp-card rounded-2xl p-4 space-y-1">
+            <GlassSurface key={card.label} variant="base" radius="2xl" padding="sm" className="space-y-1">
               <p className="text-xs text-[var(--zapp-muted)]">{card.label}</p>
               <p className="text-2xl font-bold tabular-nums">{card.value.toLocaleString()}</p>
               <p className="text-[11px] text-[var(--zapp-muted)] truncate">{card.sub}</p>
-            </div>
+            </GlassSurface>
           ))}
         </div>
       </section>
 
       {/* C & D: Feature Analytics + Premium & Commerce Analytics */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <section className="zapp-card rounded-2xl p-5 space-y-4">
+        <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-4">
           <h3 className="text-sm font-semibold">Feature Analytics</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
@@ -301,9 +298,9 @@ export const AdminAnalyticsPanel: React.FC<{
               </div>
             ))}
           </div>
-        </section>
+        </GlassSurface>
 
-        <section className="zapp-card rounded-2xl p-5 space-y-4">
+        <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-4">
           <h3 className="text-sm font-semibold">Premium, Affiliate &amp; Referral Analytics</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
@@ -322,12 +319,12 @@ export const AdminAnalyticsPanel: React.FC<{
               </div>
             ))}
           </div>
-        </section>
+        </GlassSurface>
       </div>
 
       {/* E. Live Activity Monitor + System Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <section className="lg:col-span-2 zapp-card rounded-2xl p-5 space-y-4">
+        <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="lg:col-span-2 space-y-4">
           <h3 className="text-sm font-semibold">Live Activity Monitor</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
@@ -349,9 +346,9 @@ export const AdminAnalyticsPanel: React.FC<{
               </div>
             ))}
           </div>
-        </section>
+        </GlassSurface>
 
-        <section className="zapp-card rounded-2xl p-5 space-y-3">
+        <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-3">
           <h3 className="text-sm font-semibold">System Alerts</h3>
           <div className="space-y-2">
             {systemAlerts.map((a, idx) => (
@@ -368,13 +365,13 @@ export const AdminAnalyticsPanel: React.FC<{
               </div>
             ))}
           </div>
-        </section>
+        </GlassSurface>
       </div>
 
       {/* F. Growth Graph, Funnel, Retention, Country & Device Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Dynamic Growth & Activity Chart */}
-        <section className="zapp-card rounded-2xl p-5 space-y-4">
+        <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">
               Activity &amp; Growth Trend ({report.breakdown.dailySeries.length}{' '}
@@ -408,10 +405,10 @@ export const AdminAnalyticsPanel: React.FC<{
               );
             })}
           </div>
-        </section>
+        </GlassSurface>
 
         {/* Retention + Funnel */}
-        <section className="zapp-card rounded-2xl p-5 space-y-4">
+        <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">Retention &amp; Activity Funnel</h3>
             <span className="text-xs font-semibold tabular-nums">
@@ -438,12 +435,12 @@ export const AdminAnalyticsPanel: React.FC<{
               </div>
             ))}
           </div>
-        </section>
+        </GlassSurface>
       </div>
 
       {/* Country & Device Analytics */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <section className="zapp-card rounded-2xl p-5 space-y-3">
+        <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-3">
           <h3 className="text-sm font-semibold">Device &amp; OS Breakdown</h3>
           {report.breakdown.devices.length === 0 ? (
             <p className="text-xs text-[var(--zapp-muted)]">No device sessions in selected range.</p>
@@ -459,9 +456,9 @@ export const AdminAnalyticsPanel: React.FC<{
               ))}
             </div>
           )}
-        </section>
+        </GlassSurface>
 
-        <section className="zapp-card rounded-2xl p-5 space-y-3">
+        <GlassSurface as="section" variant="base" radius="3xl" padding="md" className="space-y-3">
           <h3 className="text-sm font-semibold">Country Distribution</h3>
           {report.breakdown.countries.length === 0 ? (
             <p className="text-xs text-[var(--zapp-muted)]">No country metadata in selected range.</p>
@@ -477,7 +474,7 @@ export const AdminAnalyticsPanel: React.FC<{
               ))}
             </div>
           )}
-        </section>
+        </GlassSurface>
       </div>
 
       {/* Quick Excel Download Footnote */}
